@@ -7,7 +7,7 @@ import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval
 import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
+import { isGrip, isHumanoid, isIk, isOverlay, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -45,7 +45,7 @@ export type PlaceResult = { doc: AnimationDoc; added: string[]; end: number } | 
 type RoleLayer = Extract<ResolvedLayer, { type: 'player' | 'entity' }>;
 
 const BABY_HEIGHT = 1;
-const isRole = (l: { type: string }): l is RoleLayer => l.type === 'player' || l.type === 'entity';
+export const isRole = (l: { type: string }): l is RoleLayer => l.type === 'player' || l.type === 'entity';
 export const canUseClips = (l: { type: string }) => isRole(l) || l.type === 'model';
 const isRoot = (p: string) => CLIP_ROOT_PROPS.some((r) => r === p);
 
@@ -83,7 +83,7 @@ function splitEase(ease: AnimEasing | undefined, x: number, solve: EaseEval): [A
   return [out.slice(0, 4) as [number, number, number, number], out.slice(4) as [number, number, number, number]];
 }
 
-const key = (t: number, v: number, ease?: AnimEasing): ClipKey => (ease === undefined || ease === 'linear' ? { t, v } : { t, v, ease });
+export const key = (t: number, v: number, ease?: AnimEasing): ClipKey => (ease === undefined || ease === 'linear' ? { t, v } : { t, v, ease });
 const valueAt = (keys: readonly ClipKey[], t: number, solve: EaseEval) => sampleTrack({ keys }, 0, t, solve);
 
 /** 在 t 处加一个键，曲线的样子不变；首尾之外、已经有键的地方不加 */
@@ -143,7 +143,7 @@ function append(out: ClipKey[], next: readonly ClipKey[]): void {
 }
 
 /** 循环的轨道摊成普通的键，直到 end：往里放片段以后，一轮不再是原来那一轮 */
-function unroll(track: { keys: readonly ClipKey[]; loop?: KeyedTrack['loop'] }, end: number, solve: EaseEval): ClipKey[] | null {
+export function unrollTrack(track: { keys: readonly ClipKey[]; loop?: KeyedTrack['loop'] }, end: number, solve: EaseEval): ClipKey[] | null {
   const keys = track.keys;
   const first = keys[0]!.t;
   const span = keys.at(-1)!.t - first;
@@ -172,12 +172,12 @@ const mirrorName = (name: string) => (/^(mainHand|offHand)/.test(name)
 /** 沿左右方向的位移、绕前后和上下方向的转角要变号 */
 const mirrorSign = (prop: string) => (isRoleProp(prop) && !isGrip(prop) ? (/(Y|Z)$/.test(prop) ? -1 : 1) : /^(x|rotY|rotZ|(mainHand|offHand)(X|RotY|RotZ))$/.test(prop) ? -1 : 1);
 
-function mirrorTracks<T extends Partial<Record<string, readonly ClipKey[]>>>(tracks: T): T {
+export function mirrorTracks<T extends Partial<Record<string, readonly ClipKey[]>>>(tracks: T): T {
   return Object.fromEntries(Object.entries(tracks).map(([p, keys]) => [mirrorName(p), keys!.map((k) => ({ ...k, v: k.v * mirrorSign(p) }))])) as unknown as T;
 }
 
 /** 改速度、重复。重复时整个角色的位移接着上一轮走，关节每轮从头来 */
-function stretch(keys: readonly ClipKey[], length: number, speed: number, repeat: number, carry: boolean): ClipKey[] {
+export function stretchKeys(keys: readonly ClipKey[], length: number, speed: number, repeat: number, carry: boolean): ClipKey[] {
   const rise = carry ? keys.at(-1)!.v - keys[0]!.v : 0;
   const out: ClipKey[] = [];
   if (keys.length === 1) return [{ ...keys[0]!, t: 0 }];
@@ -248,7 +248,7 @@ function offsetBy(old: ClipKey[], clip: readonly ClipKey[], w: Window, solve: Ea
 }
 
 /** 写回轨道：没动过的键保留原样（可能绑定着参数） */
-function finish(keys: ClipKey[], raw: readonly (Keyframe & { shown: number })[]): Track | null {
+export function finishKeys(keys: ClipKey[], raw: readonly (Keyframe & { shown: number })[]): Track | null {
   const out: Keyframe[] = [];
   for (const k of keys) {
     const t = round(k.t);
@@ -265,7 +265,7 @@ function writeTrack(layer: Layer, shown: ResolvedLayer, prop: AnimProp, clip: re
   const resolved = shown.props[prop] as ResolvedTrack | undefined;
   const fallback = PROP_DEFAULTS[prop];
   const old = typeof resolved === 'object'
-    ? unroll({ keys: resolved.keys.map((k) => key(k.t, k.v, k.ease)), loop: resolved.loop }, Math.max(until, w.end + w.fadeOut), solve)
+    ? unrollTrack({ keys: resolved.keys.map((k) => key(k.t, k.v, k.ease)), loop: resolved.loop }, Math.max(until, w.end + w.fadeOut), solve)
     : [key(0, resolved ?? fallback)];
   if (!old) return 'tooMany';
   const constant = typeof resolved !== 'object';
@@ -275,7 +275,7 @@ function writeTrack(layer: Layer, shown: ResolvedLayer, prop: AnimProp, clip: re
   if (constant && w.at > KEY_EPSILON && next.length > 1 && next[0]!.v === next[1]!.v) next.shift();
   const raw = layer.props[prop];
   const bound = isKeyed(raw) && typeof resolved === 'object' ? raw.keys.map((k, i) => ({ ...k, shown: resolved.keys[i]!.v })) : [];
-  const track = finish(next, bound);
+  const track = finishKeys(next, bound);
   if (!track) return 'tooMany';
   layer.props[prop] = track;
   return null;
@@ -400,7 +400,7 @@ export function placeClip(source: AnimationDoc, layerId: string, from: string | 
       return null;
     }
     written++;
-    return writeTrack(l, view, prop, stretch(keys, clip.length, speed, repeat, additive), w, resolved.duration, solve, additive, builtin?.keep.some((p) => p === prop) ?? false);
+    return writeTrack(l, view, prop, stretchKeys(keys, clip.length, speed, repeat, additive), w, resolved.duration, solve, additive, builtin?.keep.some((p) => p === prop) ?? false);
   };
   for (const [prop, keys] of Object.entries(tracks) as [keyof ClipTracks, ClipKey[]][]) {
     const root = isRoot(prop);
@@ -442,7 +442,7 @@ export interface SaveOptions {
 /** 图层（和它的骨骼）的关键帧从哪一刻到哪一刻；没有关键帧时为 null */
 export function clipRange(doc: AnimationDoc, layerId: string): { from: number; to: number } | null {
   const times = doc.layers.filter((l) => l.id === layerId || (l.type === 'bone' && l.parent === layerId))
-    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
+    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p) && !isOverlay(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
   return times.length > 0 ? { from: Math.min(...times), to: Math.max(...times) } : null;
 }
 
@@ -465,7 +465,7 @@ export function cutClip(source: AnimationDoc, layerId: string, { from, to, only 
     const track = l.props[prop] as ResolvedTrack | undefined;
     if (track === undefined || l.links?.[prop] || (only && !only.has(`${l.id}.${prop}`))) return null;
     if (typeof track === 'number') return track === fallback ? null : [key(0, track)];
-    const flat = unroll({ keys: track.keys.map((k) => key(k.t, k.v, k.ease)), loop: track.loop }, to, solve);
+    const flat = unrollTrack({ keys: track.keys.map((k) => key(k.t, k.v, k.ease)), loop: track.loop }, to, solve);
     return flat && slice(flat, from, to, solve).map((k) => ({ ...k, v: round(k.v) }));
   };
   const tracks: ClipTracks = {};

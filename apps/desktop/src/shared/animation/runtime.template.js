@@ -62,6 +62,11 @@ function resolveAnimation(doc, values) {
       if (typeof l.offset === 'number') l.offset *= scale;
       if (typeof l.length === 'number') l.length *= scale;
       if (l.shatter) l.shatter.at *= scale;
+      for (const o of l.overlays || []) {
+        o.at *= scale;
+        o.length *= scale;
+        for (const p in o.tracks) for (const k of o.tracks[p]) k.t *= scale;
+      }
       if (l.remap && Array.isArray(l.remap.keys)) for (const k of l.remap.keys) [k.t, k.v] = [k.t * scale, k.v * scale];
       for (const p of Object.keys(l.props || {})) {
         const tr = l.props[p];
@@ -1049,13 +1054,42 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
   }
+  // ---- 动作叠加层（docs/animation-editor.md 6.22.2，同 overlays.ts 的 poseValue、gaitShare）----
+  const BENT = { rightElbow: 'rightArm', leftElbow: 'leftArm', rightKnee: 'rightLeg', leftKnee: 'leftLeg' };
+  function overlaysOf(def, tracks) {
+    return (def.overlays || []).filter((o) => !o.off).map((o) => {
+      const own = {};
+      const touched = new Set();
+      for (const prop in o.tracks) {
+        const part = BENT[prop] || prop.slice(0, -1);
+        if (o.parts && !o.parts.includes(part)) continue;
+        own[prop] = compileTrack({ keys: o.tracks[prop] }, 0);
+        touched.add(part);
+      }
+      return { at: o.at, add: o.mode === 'add', weight: tracks['overlay' + o.slot], tracks: own, touched, w: 0 };
+    });
+  }
+  function overlaid(o, prop, v, t) {
+    const tr = o.tracks[prop];
+    if (!tr) return v;
+    const own = sampleOwn(tr, t - o.at);
+    return o.add ? v + own * o.w : v + (own - v) * o.w;
+  }
+  /** 行走自带的摆动给被换掉的部位让开多少 */
+  function gaitShare(overlays, part) {
+    let share = 1;
+    for (const o of overlays) if (!o.add && o.touched.has(part)) share *= 1 - o.w;
+    return share;
+  }
   async function roleDraw(def, surface, stage, tracks, into) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
     const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
     const human = player || rig.hands;
-    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    // 动作叠加层：弯肘、弯膝只在叠加层里写了也要加
+    const overlays = overlaysOf(def, tracks);
+    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter((name) => has(name) || overlays.some((o) => o.tracks[name])).map((name) => ({ name, track: tracks[name] })) : [];
     const bends = {};
     const grip = {};
     const gripTracks = [];
@@ -1087,7 +1121,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const joints = Object.entries(rig.parts).map(([name, part]) => {
       const rotation = { x: 0, y: 0, z: 0 };
       parts[part] = rotation;
-      return { rotation, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
+      const axes = [['x', name + 'X'], ['y', name + 'Y'], ['z', name + 'Z']];
+      return { rotation, axes, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
@@ -1128,6 +1163,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         j.rotation.z = sample(j.z, t);
       }
       for (const b of bendTracks) bends[b.name] = sample(b.track, t);
+      for (const o of overlays) {
+        o.w = Math.min(1, Math.max(0, sample(o.weight, t)));
+        if (o.w === 0) continue;
+        for (const j of joints) for (const [axis, prop] of j.axes) j.rotation[axis] = overlaid(o, prop, j.rotation[axis], t);
+        for (const b of bendTracks) bends[b.name] = overlaid(o, b.name, bends[b.name], t);
+      }
       for (const g of gripTracks) g.to[g.key] = sample(g.track, t);
       if (player) {
         if (action !== 'still') {
@@ -1138,10 +1179,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           parts.leftArm.z += idle.leftArm.z || 0;
         }
         const swing = Math.cos(phase) * stride / DEG;
-        parts.rightArm.x -= swing;
-        parts.leftArm.x += swing;
-        parts.rightLeg.x += swing * 1.4;
-        parts.leftLeg.x -= swing * 1.4;
+        parts.rightArm.x -= swing * gaitShare(overlays, 'rightArm');
+        parts.leftArm.x += swing * gaitShare(overlays, 'leftArm');
+        parts.rightLeg.x += swing * 1.4 * gaitShare(overlays, 'rightLeg');
+        parts.leftLeg.x -= swing * 1.4 * gaitShare(overlays, 'leftLeg');
       } else {
         if (hasAge) controls.age = age;
         // 这批模型的 walk 由 cos(0.6662 × walk) 驱动。没有 age 的四足模型用头部的微动待机。

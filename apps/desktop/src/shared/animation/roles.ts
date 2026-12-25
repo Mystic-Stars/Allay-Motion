@@ -36,15 +36,20 @@ export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
 export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;
 export const IK_PROPS = LIMB_NAMES.flatMap((limb) => IK_PARTS.map((part) => `${limb}${part}` as const));
 export const isIk = (p: string): p is typeof IK_PROPS[number] => IK_PROPS.some((k) => k === p);
+/** 动作叠加层最多四层，各有一条强度（docs/animation-editor.md 6.22.2） */
+export const OVERLAY_SLOTS = 4;
+export const OVERLAY_PROPS = ['overlay1', 'overlay2', 'overlay3', 'overlay4'] as const;
+export const isOverlay = (p: string): p is typeof OVERLAY_PROPS[number] => OVERLAY_PROPS.some((k) => k === p);
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
+  overlay1: 1, overlay2: 1, overlay3: 1, overlay4: 1,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...OVERLAY_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);

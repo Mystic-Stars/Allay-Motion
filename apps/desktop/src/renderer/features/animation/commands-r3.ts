@@ -8,7 +8,8 @@ import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipEr
 import { MotionCategorySchema, MotionNameSchema } from '../../../shared/motions';
 import { motionOf, saveMotion } from './motionLibrary';
 import { holdLimb, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
-import { LIMB_NAMES } from '../../../shared/animation/roles';
+import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from '../../../shared/animation/overlays';
+import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
 import i18next from 'i18next';
 import { z } from 'zod';
@@ -98,6 +99,21 @@ function clipWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: C
   if (error) notify('error', i18next.t(`anim.clips.errors.${error as ClipError}`));
   return ok ?? false;
 }
+
+/** 动作叠加层的改动：做不成时告诉用户原因 */
+function overlayWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: OverlayError }): boolean {
+  let error: OverlayError | null = null;
+  const ok = write((doc) => {
+    const r = fn(doc);
+    if (!('error' in r)) return { doc: r.doc, out: true };
+    error = r.error;
+    return null;
+  });
+  if (error) notify('error', i18next.t(`anim.overlays.errors.${error as OverlayError}`));
+  return ok ?? false;
+}
+const Slot = z.int().min(1).max(OVERLAY_SLOTS);
+const OverlayParts = z.array(z.enum(JOINTS)).min(1);
 
 /** 手脚目标的改动：做不成时告诉用户原因 */
 function limbWrite(fn: (doc: AnimationDoc) => LimbResult): boolean {
@@ -434,6 +450,51 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), ...PlaceOptionsShape, bones: z.array(z.string().max(256)).max(512).optional() }),
     output: z.boolean(),
     run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, motionOf(clip) ?? clip, { ...options, at: at ?? editTime() }, easeEval)),
+  }),
+  defineCommand({
+    id: 'animAddOverlay',
+    titleKey: 'anim.overlays.add',
+    effect: 'write',
+    undoLabelKey: 'anim.history.addOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // at 不给是播放头；parts 不给是上半身（动作里没有上半身就是全部）
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), name: z.string().trim().min(1).max(60), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), mode: z.enum(['replace', 'add']).optional(), parts: OverlayParts.optional(), ...PlaceOptionsShape }),
+    output: z.boolean(),
+    run: ({ layer, clip, at, inPlace: _inPlace, ...options }) => overlayWrite((doc) => addOverlay(doc, layer, motionOf(clip) ?? clip, { ...options, at: at ?? editTime() })),
+  }),
+  defineCommand({
+    id: 'animSetOverlay',
+    titleKey: 'anim.overlays.title',
+    effect: 'write',
+    undoLabelKey: 'anim.history.overlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: OverlayParts.optional(), off: z.boolean().optional(), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
+    output: z.boolean(),
+    run: ({ layer, slot, ...patch }) => overlayWrite((doc) => setOverlay(doc, layer, slot, patch)),
+  }),
+  defineCommand({
+    id: 'animRemoveOverlay',
+    titleKey: 'anim.overlays.remove',
+    effect: 'write',
+    undoLabelKey: 'anim.history.removeOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot }),
+    output: z.boolean(),
+    run: ({ layer, slot }) => overlayWrite((doc) => removeOverlay(doc, layer, slot)),
+  }),
+  defineCommand({
+    id: 'animMergeOverlay',
+    titleKey: 'anim.overlays.merge',
+    effect: 'write',
+    undoLabelKey: 'anim.history.mergeOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot }),
+    output: z.boolean(),
+    run: ({ layer, slot }) => overlayWrite((doc) => mergeOverlay(doc, layer, slot, easeEval)),
   }),
   defineCommand({
     id: 'animSaveClip',

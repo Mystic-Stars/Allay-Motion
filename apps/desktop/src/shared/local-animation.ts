@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
 import { PlaceOptionsShape } from './animation/clips';
-import { LIMB_NAMES } from './animation/roles';
+import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
 import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
@@ -41,6 +41,9 @@ const ids = z.array(id).min(1).max(MAX_OPERATIONS);
 const keys = { id, props: z.array(prop).min(1).optional(), from: time.optional(), to: time.optional() };
 export const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
 
+const slot = z.int().min(1).max(OVERLAY_SLOTS);
+const { inPlace: _inPlace, ...OverlayTiming } = PlaceOptionsShape;
+
 export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields, index: z.int().min(0).max(MAX_LAYERS).optional() }),
   z.strictObject({ op: z.literal('update'), id, fields }),
@@ -50,6 +53,10 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
   z.strictObject({ op: z.literal('placeClip'), id, clip: id, at: time, ...PlaceOptionsShape }),
+  z.strictObject({ op: z.literal('addOverlay'), id, clip: id, at: time, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: z.array(z.enum(JOINTS)).min(1).optional(), ...OverlayTiming }),
+  z.strictObject({ op: z.literal('setOverlay'), id, slot, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: z.array(z.enum(JOINTS)).min(1).optional(), off: z.boolean().optional(), at: time.optional() }),
+  z.strictObject({ op: z.literal('removeOverlay'), id, slot }),
+  z.strictObject({ op: z.literal('mergeOverlay'), id, slot }),
   z.strictObject({ op: z.literal('saveClip'), id, name: z.string().trim().min(1).max(60), from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setIk'), id, limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional() }),
   z.strictObject({ op: z.literal('holdLimb'), id, limb: z.enum(LIMB_NAMES), at: time, to: time.optional() }),
