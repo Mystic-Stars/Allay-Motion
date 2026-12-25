@@ -3,8 +3,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@allay/u
 import { ScrollArea } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsClockwise, ArrowsOutCardinal, Cursor, Plus, Resize, SelectionAll, Sliders, X, type Icon } from '@phosphor-icons/react';
+import { ScrubNumberField } from '@allay/ui/editor';
+import { ArrowsClockwise, ArrowsOutCardinal, CaretDown, Cursor, Ghost, Plus, Resize, SelectionAll, Sliders, X, type Icon } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
+import { MAX_GHOSTS } from '../../../shared/animation/onion';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { sceneOf } from '../../../shared/animation/scene3d';
 import type { AnimProp } from '../../../shared/animation/schema';
@@ -84,6 +86,36 @@ function Side({ side, command, disabled }: { side: ViewSide | null; command: str
   );
 }
 
+/** 洋葱皮的开关，旁边的小箭头里设前后各几个姿势 */
+function OnionControl() {
+  const { t } = useTranslation();
+  const on = useStage((s) => s.onion);
+  const range = useStage((s) => s.onionRange);
+  const key = useShortcutFor('animToggleOnion');
+  const count = (side: 'before' | 'after') => (
+    <label className="grid grid-cols-[1fr_72px] items-center gap-3 px-2 py-1 text-sm text-fg-muted">
+      {t(`anim.stage.onionRange.${side}`)}
+      <ScrubNumberField value={range[side]} min={0} max={MAX_GHOSTS} step={1} decimals={0} label={t(`anim.stage.onionRange.${side}`)} testId={`stage-onion-${side}`} onChange={(v) => useStage.setState({ onionRange: { ...range, [side]: Math.round(v) }, onion: true })} />
+    </label>
+  );
+  return (
+    <span className="flex items-center">
+      <button type="button" className={cn('grid size-6 place-items-center rounded-md text-fg-subtle hover:text-foreground', on && 'text-primary-text')} aria-pressed={on} aria-label={t('anim.stage.onion')} title={`${t('anim.stage.onionHint')}${key ? ` (${shortcutLabel(key)})` : ''}`} data-testid="stage-onion" onClick={() => trigger('animToggleOnion')}>
+        <Ghost size={ICON.md} />
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<button type="button" className="grid h-6 w-3.5 place-items-center rounded-md text-fg-subtle hover:text-foreground" aria-label={t('anim.stage.onionSettings')} title={t('anim.stage.onionSettings')} data-testid="stage-onion-settings" />}>
+          <CaretDown size={ICON.xs} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52" data-testid="stage-onion-menu">
+          {count('before')}
+          {count('after')}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
 /** 标题行右边：从哪一面看、选框开关、数值栏开关 */
 export function StageViewControls() {
   const { t } = useTranslation();
@@ -103,6 +135,7 @@ export function StageViewControls() {
       <button type="button" className={toggle(overlays)} aria-pressed={overlays} aria-label={t('anim.stage.overlays')} title={t('anim.stage.overlaysHint')} data-testid="stage-overlays" onClick={() => trigger('animToggleOverlays')}>
         <SelectionAll size={ICON.md} />
       </button>
+      <OnionControl />
       <button type="button" className={toggle(numbers)} aria-pressed={numbers} aria-label={t('anim.stage.numbers')} title={`${t('anim.stage.numbersHint')}${key ? ` (${shortcutLabel(key)})` : ''}`} data-testid="stage-numbers-toggle" onClick={() => trigger('animToggleNumbers')}>
         <Sliders size={ICON.md} />
       </button>

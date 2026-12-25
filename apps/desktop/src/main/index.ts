@@ -15,6 +15,7 @@ import { ProjectService } from './project/service';
 import { ExportService } from './export/export-service';
 import { CoverService } from './export/cover-service';
 import { createIpcRegistrar } from './ipc';
+import { MotionStore } from './motion-store';
 import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
 import { EMBEDDED_UNIFONT_FILE, EmbeddedUnifont, UserFontStore } from './resources/fonts';
@@ -204,6 +205,7 @@ if (!app.requestSingleInstanceLock()) {
   // 测试可以换成自己生成的目录（只在未打包时生效，同其他测试开关）
   const templates = new TemplateService({ builtinDir: testSwitches.templatesDir ?? join(bundledResources, 'templates'), userDataDir: userData, appVersion: app.getVersion(), log });
   const presets = new PresetStore(userData, log);
+  const motions = new MotionStore(userData, log);
   const templatesReady = templates.init().then(
     () => startup.mark('templates-ready'),
     (error: unknown) => log.error('templates', 'init failed', { error }),
@@ -437,6 +439,7 @@ if (!app.requestSingleInstanceLock()) {
         openFiles.markReady();
       },
       presets,
+      motions,
       projects,
       closeGuard,
       editGranted: (grant) => services.granted(grant),

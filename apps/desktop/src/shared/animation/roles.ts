@@ -6,7 +6,7 @@ const PLAYER = {
   parts: { head: 'head', body: 'body', rightArm: 'rightArm', leftArm: 'leftArm', rightLeg: 'rightLeg', leftLeg: 'leftLeg' }, size: [1.05, 2, 0.55], variants: [],
 } as const satisfies Rig;
 export const ROLES: Readonly<Record<'player' | Creature, Rig>> = { player: PLAYER, ...CREATURE_RIGS };
-type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
+export type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
 export const rigOf = (layer: RoleLayer): Rig => ROLES[layer.type === 'player' ? 'player' : layer.entity];
 /** 静止时占多大（格） */
 export const roleSize = (layer: RoleLayer) => {
@@ -72,6 +72,10 @@ export const FACE_COLORS = ['iris', 'white', 'lid', 'brow', 'mouth'] as const;
 export const HIT_PROPS = ['hurt', 'fall'] as const;
 export const isHit = (p: string): p is typeof HIT_PROPS[number] => HIT_PROPS.some((k) => k === p);
 export const FALLS = ['right', 'left', 'back', 'front'] as const;
+/** 动作叠加层最多四层，各有一条强度（docs/animation-editor.md 6.22.2） */
+export const OVERLAY_SLOTS = 4;
+export const OVERLAY_PROPS = ['overlay1', 'overlay2', 'overlay3', 'overlay4'] as const;
+export const isOverlay = (p: string): p is typeof OVERLAY_PROPS[number] => OVERLAY_PROPS.some((k) => k === p);
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
@@ -80,10 +84,11 @@ export const ROLE_DEFAULTS = {
   hurt: 0, fall: 0,
   gaze: 1, gazeX: 0, gazeY: 0, gazeZ: 0,
   ...Object.fromEntries(FACE_PROPS.map((key) => [key, 0])) as Record<FaceProp, number>,
+  overlay1: 1, overlay2: 1, overlay3: 1, overlay4: 1,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS, ...HIT_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS, ...HIT_PROPS, ...OVERLAY_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
