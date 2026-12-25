@@ -3153,6 +3153,56 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     resetScript();
   }
+  /** 转成关键帧：这几个时刻脚本写出的值。没写的时刻取关键帧的值 */
+  const samplesAt = (times) => {
+    const known = () => [...scripted.controlled.values()].reduce((sum, props) => sum + props.size, 0);
+    let count;
+    // 途中才第一次写到的属性要从头取
+    do {
+      count = known();
+      for (const t of times) {
+        clocks(t);
+        scriptAt(t);
+      }
+    } while (known() !== count);
+    const copies = [];
+    const wanted = [];
+    for (const def of scripted.originals) {
+      const l = layers.find((x) => x.def === def);
+      const [id, clone] = def.id.split('~');
+      const role = clone !== undefined || layers.some((x) => x.def.id === `${id}~1`);
+      const own = scripted.columns.has(def.id);
+      if (clone === undefined && !own && !role && !scripted.controlled.has(id)) continue;
+      l.copies.forEach((c, i) => {
+        const copy = own ? i : role ? Number(clone || 0) : -1;
+        const props = new Set(scripted.controlled.get(id));
+        const e = c.offset.elements;
+        const offset = [e[12], e[13], e[14]];
+        if (copy >= 0) {
+          const block = def.type === 'block' && def.repeat && def.repeat.blocks ? def.repeat.blocks[c.block].id : undefined;
+          const plain = e.every((v, k) => (k >= 12 && k < 15) || Math.abs(v - (k % 5 === 0 ? 1 : 0)) < 1e-9);
+          copies.push({ layer: id, copy, delay: c.delay, offset, plain, ...(block !== undefined && { block }) });
+          // 晚开始的、排开了的那几份，自己的关键帧和链接也要各算各的
+          if (offset.some((v) => v !== 0)) for (const p of ['x', 'y', 'z']) props.add(p);
+          if (c.delay > 0) for (const [p, track] of Object.entries(def.props || {})) if (typeof track === 'object') props.add(p);
+          if (c.delay > 0) for (const p of Object.keys(def.links || {})) props.add(p);
+        }
+        for (const prop of props) wanted.push({ def, column: own ? i : -1, track: { layer: id, copy, prop, values: new Float64Array(times.length) } });
+      });
+    }
+    const lenses = [...scripted.controlled.keys()].filter((key) => key === '$camera' || key.endsWith('.camera')).map((key) => {
+      const def = key === '$camera' ? null : scripted.originals.find((d) => `${d.id}.camera` === key);
+      return { lens: scripted.live.camera(def), axes: CAMERA_AXES.map((prop) => ({ layer: key, copy: -1, prop, values: new Float64Array(times.length) })) };
+    });
+    times.forEach((t, i) => {
+      clocks(t);
+      scriptAt(t);
+      for (const w of wanted) w.track.values[i] = scripted.live.read(w.def, w.track.prop, w.column);
+      for (const { lens, axes } of lenses) for (const a of axes) a.values[i] = lens.read(a.prop);
+    });
+    resetScript();
+    return { known: count, tracks: [...wanted.map((w) => w.track), ...lenses.flatMap((x) => x.axes)], copies };
+  };
   /** 临时换上这一份自己的值；返回换回去的函数 */
   function wearCopy(l, copy) {
     const worn = [];
@@ -3282,6 +3332,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     },
     ...(scripted && {
       // 编辑器问：脚本控制了哪些属性、输出了什么
+      scriptSamples: samplesAt,
       script: () => ({ controlled: Object.fromEntries([...scripted.controlled].map(([id, props]) => [id, [...props]])), logs: [...scripted.host.logs] }),
     }),
     dispose() {

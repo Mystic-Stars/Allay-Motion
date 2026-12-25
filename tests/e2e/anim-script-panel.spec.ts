@@ -112,3 +112,40 @@ test('T-ANIM-185 从例子开始写脚本：边改边看，参数在检查器里
   await ready(page);
   expect(await hash(page, 1)).toBe(plain);
 });
+
+test('T-ANIM-187 100 份副本转成关键帧：换成普通图层，能手调，一步撤销回到脚本', async () => {
+  test.setTimeout(120_000);
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew');
+  const code = `const all = copies('box', 100);\nonFrame((t) => { for (const c of all) { const a = t * 2 + c.index * 0.4; c.x = Math.cos(a) * (200 + c.index * 6); c.y = Math.sin(a * 1.3) * 400; c.rotZ = t * 90; } });`;
+  await dispatch(page, 'animSetText', { text: JSON.stringify({ ...doc, script: { code } }) });
+  await dispatch(page, 'animOpenScript');
+  await ready(page);
+  const scripted = await hash(page, 1);
+  await shot(page, 'bake-before');
+  await page.getByTestId('script-bake').click();
+  await shot(page, 'bake-dialog');
+  await page.getByTestId('script-bake-run').click();
+  await expect.poll(() => script(page), { timeout: 20_000 }).toBeUndefined();
+  await expect(page.getByTestId('notice')).toContainText('100');
+  await ready(page);
+  await hash(page, 1);
+  await shot(page, 'bake-after');
+  const read = async () => JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; type: string; props: Record<string, { keys: { t: number; v: number }[] }> }[] };
+  const { layers } = await read();
+  expect(layers).toHaveLength(101);
+  const one = layers.find((l) => l.type === 'rect')!;
+  // 手调一个关键帧：画面跟着变
+  const before = await hash(page, 0);
+  await dispatch(page, 'animSetText', { text: JSON.stringify({ ...(await read()), layers: layers.map((l) => (l === one ? { ...l, props: { ...l.props, x: { keys: l.props.x!.keys.map((k, i) => (i === 0 ? { ...k, v: k.v + 300 } : k)) } } } : l)) }) });
+  await ready(page);
+  expect(await hash(page, 0)).not.toBe(before);
+  await dispatch(page, 'undo');
+  await dispatch(page, 'undo');
+  expect((await script(page))!.code).toBe(code);
+  await ready(page);
+  expect(await hash(page, 1)).toBe(scripted);
+});

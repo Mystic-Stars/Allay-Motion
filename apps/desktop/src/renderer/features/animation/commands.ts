@@ -7,6 +7,8 @@ import { editTime, editDuration } from './composition';
 import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FileJs, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
+import { DEFAULT_BAKE_TOLERANCE } from '../../../shared/animation/bake';
+import { bakeCurrentScript } from './bakeCurrent';
 import { defaultShape } from '../../../shared/animation/path';
 import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
@@ -379,6 +381,18 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
         if (code === null || code.trim() === '') delete doc.script;
         else doc.script = { ...doc.script, code };
       }),
+  }),
+  defineCommand({
+    id: 'animBakeScript',
+    titleKey: 'anim.commands.bakeScript',
+    effect: 'write',
+    undoLabelKey: 'anim.history.bakeScript',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    /** 位置的误差上限（设计单位） */
+    input: z.strictObject({ tolerance: z.number().min(0.05).max(20).default(DEFAULT_BAKE_TOLERANCE) }),
+    output: z.union([z.strictObject({ ok: z.literal(true), keys: z.int(), layers: z.int() }), z.strictObject({ ok: z.literal(false), reason: z.string(), text: z.string() })]),
+    run: ({ tolerance }) => bakeCurrentScript(tolerance, 'command'),
   }),
   defineCommand({
     id: 'animSetScriptValue',

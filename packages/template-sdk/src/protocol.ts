@@ -171,6 +171,19 @@ export const ScriptReportSchema = z.strictObject({
 });
 export type ScriptReport = z.infer<typeof ScriptReportSchema>;
 
+/** 转成关键帧时一次最多取多少个时刻：分批取，每批都在看门狗的时限里 */
+export const MAX_SCRIPT_SAMPLES = 120;
+export const ScriptSampleTimesSchema = z.array(z.number().min(0).max(MAX_DURATION_SECONDS)).min(1).max(MAX_SCRIPT_SAMPLES);
+/** 脚本在这几个时刻写出的值 */
+export const ScriptSamplesSchema = z.strictObject({
+  /** 写到过多少条属性：取完一遍后变多了，说明前面几批漏了，要重取 */
+  known: z.int().min(0),
+  /** copy 是第几份副本，不是副本时为 −1；镜头的 layer 是 $camera 或 “图层编号.camera”，角度是度 */
+  tracks: z.array(z.strictObject({ layer: z.string().max(200), copy: z.int().min(-1), prop: z.string().max(64), values: z.instanceof(Float64Array) })).max(200_000),
+  copies: z.array(z.strictObject({ layer: z.string().max(200), copy: z.int().min(0), delay: z.number().min(0), offset: z.tuple([z.number(), z.number(), z.number()]), /** 只有平移，没有转角和缩放 */ plain: z.boolean(), block: z.string().max(200).optional() })).max(4096 * 16),
+});
+export type ScriptSamples = z.infer<typeof ScriptSamplesSchema>;
+
 // ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
 const PaintLayerId = z.string().min(1).max(100);
 const paintSize = z.number().int().min(1).max(4096);

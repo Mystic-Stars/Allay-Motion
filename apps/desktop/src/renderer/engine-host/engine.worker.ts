@@ -19,6 +19,7 @@ const api: EngineWorkerApi = {
   load: (req) => engine.load(req),
   setParams: (params, script) => engine.setParams(params, script),
   scriptReport: () => engine.scriptReport(),
+  scriptSamples: (times) => engine.scriptSamples(times),
   contentBounds: (times) => engine.contentBounds(times),
   warnings: () => engine.warnings(),
   paintSource: (layer, at) => engine.paintSource(layer, at),

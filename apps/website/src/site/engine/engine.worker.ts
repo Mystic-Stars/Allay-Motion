@@ -12,6 +12,7 @@ const api: EngineApi = {
   load: (req) => engine.load(req),
   setParams: (params, script) => engine.setParams(params, script),
   scriptReport: () => engine.scriptReport(),
+  scriptSamples: (times) => engine.scriptSamples(times),
   contentBounds: () => engine.contentBounds(),
   paintSource: (layer) => engine.paintSource(layer),
   setPaint: (paint) => engine.setPaint(paint),
