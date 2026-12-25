@@ -86,6 +86,7 @@ describe('T-ANIM-MLIB 预览的小人', () => {
   it('每个部件的角都落在真正的角色模型上：转角的次序、弯肘弯膝的方向都一致', async () => {
     const tex = { texture: async () => makeDataTexture(64, 64, new Uint8Array(64 * 64 * 4).fill(255)) } as never;
     const handle = await createPlayerHandle(tex, 'x' as never, { bend: true } as never, () => undefined, (async () => null) as never);
+    if (!handle) throw new Error('no player model');
     const turn = { rightArm: [-70, 25, 40], leftArm: [30, -15, -50], rightLeg: [-60, 10, 12], leftLeg: [25, 0, -8], head: [20, 35, -10], body: [8, 20, 5] };
     const bends = { rightElbow: 70, leftElbow: 35, rightKnee: 80, leftKnee: 20 };
     const still = (v: number) => [{ t: 0, v }];
