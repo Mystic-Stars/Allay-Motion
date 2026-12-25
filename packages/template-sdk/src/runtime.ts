@@ -269,8 +269,28 @@ export interface PlayerPose {
   reach?: LimbGoals;
   /** 表情；创建时要写 face，否则不起作用 */
   face?: FacePose;
+  /** 披风怎么飘；创建时要写 cape，否则不起作用。不写时自然垂着 */
+  cape?: CapePose;
+  /** 部件再转一点 */
+  swing?: PartSwings;
 }
 
+/**
+ * 部件或骨骼名 → 在别的姿势都摆好以后再绕自己的关节转多少：转轴方向 × 度数，方向是 handle.object 的父坐标（同 anchor）。
+ * 头发、尾巴跟着晃用；下级跟着上级一起转。手脚要够到目标时先转再够
+ */
+export type PartSwings = Readonly<Record<string, readonly [number, number, number]>>;
+/** 披风：贴图 ID（披风的 64 × 32 格式，或任何一张图，整张铺上去）；不给或取不到时是一块纯色 */
+export interface PlayerCape {
+  texture?: string;
+  /** #RRGGBB，默认暗红 */
+  color?: string;
+}
+/** 披风的样子：[往后抬多少度（0 贴着后背，90 水平），往角色左边歪多少度]。上下两头分开给，中间均匀变过去，就弯了 */
+export interface CapePose {
+  top?: readonly [number, number];
+  bottom?: readonly [number, number];
+}
 /** 脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看 */
 export type FaceRect = readonly [number, number, number, number];
 /** 会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸 */
@@ -364,6 +384,8 @@ export interface PlayerOptions {
   bend?: boolean;
   /** 会动的五官（pose.face）；没有身体网格时不起作用 */
   face?: PlayerFace;
+  /** 披风（pose.cape）；穿着鞘翅时不画，和游戏一样 */
+  cape?: PlayerCape;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
   textures?: TextureSwaps;
 }
@@ -463,6 +485,8 @@ export interface EntityPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方，同 PlayerPose.reach */
   reach?: LimbGoals;
+  /** 部件再转一点，同 PlayerPose.swing */
+  swing?: PartSwings;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
@@ -489,6 +513,8 @@ export interface ModelPlayback {
   bones?: Readonly<Record<string, ModelBonePose>>;
   /** 骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用 */
   reach?: Readonly<Record<string, ModelBoneGoal>>;
+  /** 骨骼再转一点，同 PlayerPose.swing；在 bones 之后、reach 之前 */
+  swing?: PartSwings;
 }
 
 export interface ModelBoneGoal extends LimbGoal {

@@ -5,6 +5,7 @@ import { createModelAnimator, type ModelData } from '@allay/assets';
 import type { ModelBoneGoal, ModelHandle, ModelPlayback } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { createAnchors } from './anchor';
+import { applySwings } from './swing';
 import { registerLit } from './lighting';
 import { facesGeometry, gather, modelTextureId } from './model-geometry';
 import { createObjectCopies } from './object-copies';
@@ -153,6 +154,10 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     upper.quaternion.slerp(r.swing.multiply(upper.quaternion), weight);
   };
 
+  // 文件里上级不一定排在下级前面
+  const depth = (i: number): number => (data.bones[i]!.parent < 0 ? 0 : 1 + depth(data.bones[i]!.parent));
+  const named = data.bones.map((b, i) => ({ entry: [b.name, bones[i]!] as const, depth: depth(i) })).sort((a, b) => a.depth - b.depth).map((b) => b.entry);
+
   let unknown = false;
   let poses = 0;
   const setPose = (play: ModelPlayback = {}) => {
@@ -183,6 +188,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     });
     given.clear();
     for (const g of bones) g.userData.reach = false;
+    applySwings(object, named, play.swing);
     for (const [bone, goal] of Object.entries(play.reach ?? {})) reach(bone, goal);
   };
   setPose();

@@ -2,6 +2,7 @@
 import { createAnchors } from '../../../packages/engine/src/anchor';
 import { addLimbBends } from '../../../packages/engine/src/limb-bend';
 import { createPlayerModel } from '../../../packages/engine/src/player-model';
+import { applySwings } from '../../../packages/engine/src/swing';
 import { THREE } from './anim-runtime';
 
 type Object3D = InstanceType<typeof THREE.Object3D>;
@@ -26,7 +27,7 @@ export function playerRig() {
   const P = mesh.geometry.getAttribute('position');
   const ends = Array.from({ length: P.count }, (_, i) => i).filter((i) => Math.abs(P.getY(i) - 10) < 1e-4);
   return {
-    handle: { object: model.object, anchor, setPose: (p: Parameters<typeof model.setPose>[0]) => { last = structuredClone(p); model.setPose(p); bend(p.bends, p.reach); }, idleArms: () => ({ rightArm: [0, 0, 0], leftArm: [0, 0, 0] }) },
+    handle: { object: model.object, anchor, setPose: (p: Parameters<typeof model.setPose>[0]) => { last = structuredClone(p); model.setPose(p); applySwings(model.object, Object.entries(model.parts), p.swing); bend(p.bends, p.reach); }, idleArms: () => ({ rightArm: [0, 0, 0], leftArm: [0, 0, 0] }) },
     /** 右手掌的中心 */
     palm: () => {
       const sum = new THREE.Vector3();

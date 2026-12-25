@@ -4,8 +4,8 @@
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
-import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, FACE_PROPS, hasGaze, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
+import { FLAGS, JOINTS, PICKS } from './creatures';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, FACE_PROPS, hasGaze, hasVariant, isWoolColor, jointsOf, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -546,6 +546,19 @@ const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
   return z.union([material, z.strictObject({ material, color: hex.optional(), enchanted: z.boolean().optional() })]);
 };
+/**
+ * 延迟跟随（docs/animation-editor.md 6.30）：部件或骨骼的末端晚一点才跟上，头发、尾巴、挂件就会晃。只由时间算，不累积。
+ * amount 幅度；lag 大约晚多少秒；bounce 0 不回弹、1 来回荡很久；hang 往正下方垂的程度（挂件用 1）；limit 最多偏多少度
+ */
+export const SwaySchema = z.strictObject({
+  amount: finite.min(0).max(3).default(1),
+  lag: finite.min(0.02).max(1).default(0.15),
+  bounce: finite.min(0).max(1).default(0.5),
+  hang: finite.min(0).max(1).default(0),
+  limit: finite.min(1).max(120).default(60),
+});
+export type Sway = z.infer<typeof SwaySchema>;
+
 const roleFields = {
   ...LayerBase, blend, face,
   size: bindable(finite.min(1).max(4000)).default(200),
@@ -566,6 +579,8 @@ const roleFields = {
    * delay 目标动了以后头大约晚多少秒跟上
    */
   gaze: LimbAimSchema.extend({ limit: finite.min(0).max(180).default(75), body: finite.min(0).max(1).default(0.2), delay: finite.min(0).max(2).default(0.15) }).optional(),
+  /** 哪些部件晚一点跟上（6.30） */
+  sway: z.partialRecord(z.enum(JOINTS), SwaySchema).optional(),
 };
 
 /** 脸上的一块：[x, y, 宽, 高]，左上角 (0, 0)，一共 8 × 8 */
@@ -680,6 +695,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     elytraSpread: finite.min(0).max(1).default(0),
     /** 表情（docs/animation-editor.md 6.29）：五官在皮肤的哪里、什么颜色；动的是 eyeX、mouthOpen… 属性 */
     expression: FaceSchema.optional(),
+    /** 披风（6.30）：贴图是披风的格式或任何一张图，不写时是 color 的纯色；怎么飘自动算，amount 是幅度 */
+    cape: z.strictObject({ texture: imageRef.default(''), color: hex.default('#A12722'), amount: finite.min(0).max(3).default(1) }).optional(),
   }),
   z.strictObject({
     ...roleFields, type: z.literal('entity'), entity: z.enum(CREATURES),
@@ -796,6 +813,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     bone: z.string().max(256).default(''),
     /** 让这块骨骼的末端够到目标，上一层的骨骼跟着弯。tip 是末端离轴心的位置（模型像素），不写时按形状算 */
     ik: LimbAimSchema.extend({ tip: z.tuple([finite, finite, finite]).optional() }).optional(),
+    /** 晚一点跟上（6.30） */
+    sway: SwaySchema.optional(),
   }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
@@ -1168,6 +1187,7 @@ export const AnimationDocShape = z
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
       if (l.type !== 'player' && FACE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'face tracks require a player' });
+      if ((l.type === 'player' || l.type === 'entity') && l.sway) for (const j of Object.keys(l.sway)) if (!jointsOf(l).some((k) => k === j)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'sway', j], message: `this character has no ${j}` });
       if (l.type === 'entity' && l.gaze && !hasGaze(l)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'gaze'], message: `unsupported gaze for ${l.entity}: it has no head to turn` });
       for (const { path, aim } of limbAims(l)) {
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);
@@ -1201,6 +1221,13 @@ export const AnimationDocShape = z
       soundIds.add(snd.id);
     });
   });
+
+/** 图层上的一张图：图片图层的图、玩家的披风。本机图片（file:）在保存、做成模板时要换掉，都从这里找 */
+export function layerImage(l: { type: string }): { get(): string; set(v: string): void } | null {
+  const [holder, key] = l.type === 'image' ? [l, 'image'] : l.type === 'player' ? [(l as { cape?: object }).cape, 'texture'] : [];
+  const at = holder as Record<string, unknown> | undefined;
+  return at && key && typeof at[key] === 'string' ? { get: () => at[key] as string, set: (v) => (at[key] = v) } : null;
+}
 
 /** 图层上写着的手脚目标、头看着的目标，和它们在图层里的位置 */
 export function limbAims(l: { type: string; ik?: unknown; gaze?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {

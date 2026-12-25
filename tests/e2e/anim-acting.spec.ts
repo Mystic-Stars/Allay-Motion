@@ -242,3 +242,26 @@ test('T-ANIM-202 表情：打开、快速表情、框五官、改颜色，能撤
   await film(page, 'face', steps(0, 1.5, 16));
   await film(page, 'blink', steps(0.5, 3.5, 91).slice(0, 48));
 });
+
+test('T-ANIM-203 披风和延迟跟随：检查器里打开，改幅度，能撤销', async () => {
+  const page = await start();
+  const me = await actor(page, {}, { rotY: 245, y: 0 });
+  await page.getByTestId('anim-cape-on').click();
+  await expect.poll(async () => (await near(page, me)).cape).toEqual({ texture: '', color: '#A12722', amount: 1 });
+  await ready(page);
+  await page.getByTestId('anim-cape-amount').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('cape-panel.png') });
+  await dispatch(page, 'animUpdateLayer', { layer: me, fields: { size: 420, action: 'run' } });
+  await keys(page, me, 'x', [[0.2, 620], [1.1, -420]]);
+  await keys(page, me, 'stride', [[0.15, 0], [0.3, 1], [1, 1], [1.2, 0]]);
+  await film(page, 'cape', steps(0.1, 2.2, 20));
+  await page.getByTestId('anim-sway-on').click();
+  await expect.poll(async () => (await near(page, me)).sway).toMatchObject({ head: { amount: 1, lag: 0.15 } });
+  await dispatch(page, 'undo');
+  expect(await near(page, me)).not.toHaveProperty('sway');
+  const wolf = String(await dispatch(page, 'animAddLayer', { type: 'entity' }));
+  await dispatch(page, 'animUpdateLayer', { layer: wolf, fields: { entity: 'minecraft:fox', size: 300, action: 'still', sway: { tail: { amount: 1.5, bounce: 0.8 } } } });
+  await dispatch(page, 'animSetPropValues', { layer: wolf, values: { rotY: 100, y: -200 } });
+  await keys(page, wolf, 'x', [[0.2, -500], [0.8, 200]]);
+  await film(page, 'tail', steps(0.1, 1.9, 16));
+});

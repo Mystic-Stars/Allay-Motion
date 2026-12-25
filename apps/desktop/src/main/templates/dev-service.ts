@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ANIMATION_FILE_NAME, animationTemplateFiles } from '../../shared/animation/compile';
-import { MAX_ANIMATION_CHARS, parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
+import { layerImage, MAX_ANIMATION_CHARS, parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
 import { analyzeTemplateCode, TemplateCodeError } from '../../shared/template-code';
 import { TEMPLATE_API_DTS_NAME, TEMPLATE_JSCONFIG_NAME, templateJsconfigText } from '../../shared/template-dev';
 import type { CreateFromAnimationResult, ReadAnimationResult, ReadSourceResult, UpdateFromAnimationRequest, TemplateDevChange, TemplateDevResult, WriteSourceRequest, WriteSourceResult } from '../../shared/templates';
@@ -235,15 +235,15 @@ export class TemplateDevService {
   private async collectImages(doc: AnimationDoc, resolveFile: (ref: string) => string | null): Promise<{ name: string; bytes: Uint8Array }[] | { ok: false; error: 'invalid'; detail: string }> {
     const assets: { name: string; bytes: Uint8Array }[] = [];
     for (const l of doc.layers) {
-      if (l.type !== 'image' || typeof l.image !== 'string') continue;
-      const m = /^file:([0-9a-fA-F-]{36})$/.exec(l.image);
+      const slot = layerImage(l);
+      const m = slot && /^file:([0-9a-fA-F-]{36})$/.exec(slot.get());
       if (!m) continue;
       const path = resolveFile(m[1]!);
       const image = path ? await readImageFile(path) : null;
       if (!image) return { ok: false, error: 'invalid', detail: `layer "${l.name}": the image cannot be read` };
       const name = `image-${l.id}.${image.ext}`;
       assets.push({ name, bytes: image.bytes });
-      l.image = `asset:${name}`;
+      slot.set(`asset:${name}`);
     }
     return assets;
   }

@@ -13,6 +13,7 @@ import { useModelBones } from '../models/modelBones';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
 import { BoneAimFields } from './LimbFields';
+import { SwayFields } from './SwayFields';
 
 const IMPORT = '__import__';
 const NONE = '__none__';
@@ -174,6 +175,7 @@ export function BoneFields({ doc, layer, set }: { doc: AnimationDoc; layer: Extr
       {!known && bones.length > 0 && <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.boneMissing')}</p>}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.boneHint')}</p>
       <BoneAimFields layer={layer} />
+      <SwayFields sway={layer.sway} onChange={(sway) => set({ sway })} />
     </>
   );
 }

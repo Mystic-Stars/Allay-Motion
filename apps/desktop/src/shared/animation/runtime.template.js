@@ -917,6 +917,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (handle.bones.includes(bone.def.bone)) {
         bones.push(bone);
         reaching = reaching || !!bone.def.ik;
+        swaying = swaying || (!!bone.def.sway && !def.repeat && !def.shatter);
       }
       else if (bone.def.bone) ctx.warn(`model layer ${def.id} has no bone named ${JSON.stringify(bone.def.bone)}`);
     };
@@ -943,6 +944,48 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       return out;
     }
     let reaching = false;
+    let swaying = false;
+    /** 晚一点跟上的骨骼：把模型摆成前面各个时刻的样子，量它们的末端在哪里，写进 play.swing。会改 play 和模型的姿势 */
+    const flow = (l, at) => {
+      const now = at === undefined ? l.time : at;
+      delete play.swing;
+      delete play.reach;
+      const live = new Map();
+      for (const b of bones) {
+        const e = b.timed ? 1e-9 : 0;
+        const time = at === undefined ? b.time : at;
+        if (b.def.sway && b.def.hidden !== true && time >= b.from - e && time < b.to - e) live.set(b.def.bone, b.def.sway);
+      }
+      if (live.size === 0) return;
+      const stand = (t, exact) => {
+        play.seconds = (t - from) * speed;
+        play.bones = posed(exact ? at : t);
+        handle.setPose(play);
+      };
+      const spot = (bone, where) => new THREE.Vector3().setFromMatrixPosition(handle.anchor(bone, where));
+      stand(now, true);
+      const rest = [...live].map(([bone, set]) => ({ bone, set, pivot: spot(bone, 'pivot'), end: spot(bone, 'end') }));
+      const world = blocksAt(l, now);
+      const inverse = world.clone().invert();
+      const down = downIn(inverse);
+      const groups = new Map();
+      for (const r of rest) {
+        const key = `${r.set.lag}/${r.set.bounce}`;
+        groups.set(key, [...(groups.get(key) || []), r]);
+      }
+      const swing = {};
+      for (const group of groups.values()) {
+        const weights = lagWeights(group[0].set.lag, group[0].set.bounce, 24);
+        const points = group.map(() => []);
+        for (const { back } of weights) {
+          stand(now - back);
+          const then = blocksAt(l, now - back);
+          group.forEach((r, i) => points[i].push(spot(r.bone, 'end').applyMatrix4(then)));
+        }
+        group.forEach((r, i) => (swing[r.bone] = swingTo(r.pivot, r.end, trail(weights, r.end.clone().applyMatrix4(world), points[i], CUT * sizeOf(world)).applyMatrix4(inverse), r.set, down)));
+      }
+      play.swing = swing;
+    };
     const place = new THREE.Matrix4();
     /**
      * 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用。
@@ -972,16 +1015,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     /** 所有图层都摆好以后再算（目标可能排在后面） */
     const aim = (l) => {
-      if (!reaching || !holder.visible) return;
+      if (!(reaching || swaying) || !holder.visible) return;
+      if (swaying) {
+        flow(l);
+        play.seconds = (l.time - from) * speed;
+        play.bones = posed();
+      }
       // 编辑器在画面上拖目标时用（packages/engine/src/rig.ts）
-      pivot.userData.goals = reach(l);
+      if (reaching) pivot.userData.goals = reach(l);
       handle.setPose(play);
     };
     const setPose = (t) => {
       if (!def.animation && bones.length === 0) return;
       play.seconds = (t - from) * speed;
       if (bones.length > 0) play.bones = posed();
-      if (!reaching) handle.setPose(play);
+      if (!reaching && !swaying) handle.setPose(play);
     };
     /** 摆成 at 那一刻的姿势，不看这一帧（碎裂用） */
     const poseAt = (at) => {
@@ -993,6 +1041,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     /** 骨骼在哪里（docs/animation-editor.md 6.27）。at 不写时是这一帧；needs 是要先够到的目标 */
     const anchor = (l, bone, at, needs, out) => {
+      if (swaying) flow(l, at);
       if (reaching) reach(l, at, undefined, needs);
       play.seconds = ((at === undefined ? l.time : at) - from) * speed;
       if (bones.length > 0) play.bones = posed(at);
@@ -1119,7 +1168,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const { blink, ...looks } = (player && def.expression) || {};
     const face = player && def.expression ? {} : null;
     const blinkSeed = blink ? (blink.seed !== undefined ? blink.seed : mix(0, ...[...def.id].map((c) => c.charCodeAt(0)))) : 0;
-    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
@@ -1165,11 +1214,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
     };
     const hasAge = !player && handle.controls.includes('age');
+    let phaseAt = 0;
     /** 把 t 时刻的步态、关节写进 pose；v 按名字取那一刻的属性 */
     const fill = (t, v) => {
       const seconds = t * def.speed;
       const age = action === 'still' ? 0 : seconds * 20;
       const phase = seconds * (run ? 1.65 : 1) * Math.PI * 2;
+      phaseAt = phase;
       const stride = moving ? Math.min(1, Math.max(0, v('stride'))) * (run ? 0.9 : 0.55) : 0;
       for (const j of joints) {
         j.rotation.x = v(j.x);
@@ -1327,7 +1378,55 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       head.x = own[0] + head.x * w;
       head.y = own[1] + head.y * w;
     };
-    const waits = limbs.length > 0 || !!head;
+    // ---- 披风和延迟跟随（docs/animation-editor.md 6.30）----
+    const swingers = Object.entries(def.sway || {}).filter(([joint]) => rig.parts[joint]).map(([joint, set]) => ({ part: rig.parts[joint], set, weights: lagWeights(set.lag, set.bounce, 32) }));
+    // 披风上面跟得紧，下面拖得久，所以是弯的
+    const capeLags = player && def.cape ? [lagWeights(0.1, 0.45, 32), lagWeights(0.2, 0.6, 40)] : [];
+    const flows = swingers.length > 0 || capeLags.length > 0;
+    /** pose 是这一刻的姿势（还没有够到目标）；写进 pose.swing、pose.cape */
+    const flow = (l, v, at) => {
+      const time = at === undefined ? l.time : at;
+      delete pose.swing;
+      if (limbs.length > 0) pose.reach = {};
+      handle.setPose(pose);
+      const world = blocksAt(l, time);
+      const inverse = world.clone().invert();
+      const down = downIn(inverse);
+      const fast = CUT * sizeOf(world);
+      // 整个角色怎么走过来的；部件自己的关键帧不看
+      const lagged = (weights, p) => trail(weights, p.clone().applyMatrix4(world), weights.map(({ back }) => p.clone().applyMatrix4(blocksAt(l, time - back))), fast).applyMatrix4(inverse);
+      // anchor 的坐标脚底是原点，图层的原点在身体中间
+      const lift = new THREE.Vector3(0, pivot.position.y, 0);
+      if (swingers.length > 0) {
+        const swing = {};
+        const spot = (part, where) => new THREE.Vector3().setFromMatrixPosition(handle.anchor(part, where)).add(lift);
+        for (const { part, set, weights } of swingers) {
+          const end = spot(part, 'end');
+          swing[part] = swingTo(spot(part, 'pivot'), end, lagged(weights, end), set, down);
+        }
+        pose.swing = swing;
+      }
+      if (capeLags.length > 0) {
+        const body = new THREE.Quaternion().setFromRotationMatrix(handle.anchor(rig.parts.body, 'pivot')).invert();
+        // 披风中间的一点：转身时它也在动
+        const p = new THREE.Vector3(0, 0.8, -0.3).add(lift);
+        const pace = moving ? (run ? 5.6 : 4.3) * def.speed * Math.abs(v('stride')) : 0;
+        const air = action === 'still' ? 0 : 1;
+        const [top, bottom] = capeLags.map((weights, i) => {
+          const d = p.clone().sub(lagged(weights, p));
+          // 原地走路也当作在往前走
+          d.z = Math.max(d.z, pace * weights.reduce((s, o) => s + o.back * o.w, 0));
+          const to = down.clone().addScaledVector(d, -def.cape.amount).applyQuaternion(body);
+          const back = Math.atan2(Math.max(-to.z, 0) + 0.1 + 0.15 * d.length(), -to.y) / DEG;
+          const side = Math.atan2(to.x, Math.hypot(to.y, to.z) + 0.2) / DEG;
+          // 走路一步一颠，站着有一点风
+          const beat = pace > 0 ? Math.sin(2 * phaseAt - i * 0.9) * Math.min(4, pace) : Math.sin(time * 1.3 - i * 0.8);
+          return [Math.min(back, 100 + 50 * Math.tanh((back - 100) / 50)) + air * def.cape.amount * beat, side + air * def.cape.amount * 0.7 * Math.sin(time * 0.9 - i)];
+        });
+        pose.cape = { top, bottom };
+      }
+    };
+    const waits = limbs.length > 0 || !!head || flows;
     /** 有手脚目标、看着目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
     const aim = (l, t) => {
       if (!waits || !holder.visible) return;
@@ -1336,6 +1435,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (limbs.length > 0) pose.reach = {};
         gazeOn(l, now(t));
       }
+      if (flows) flow(l, now(t));
       if (limbs.length > 0) pose.reach = reach(l, limbs, now(t));
       handle.setPose(pose);
     };
@@ -1353,6 +1453,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (needs.includes('gaze')) gazeOn(l, v, at);
         else pose[turnKey] = 0;
       }
+      if (swingers.length > 0) flow(l, v, at);
       if (limbs.length > 0) pose.reach = goals || {};
       handle.setPose(pose);
       const m = handle.anchor(name, where, out);
@@ -1463,6 +1564,64 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     return out;
   }
+
+  // ---- 延迟跟随（docs/animation-editor.md 6.30）----
+  // 末端停在“它前一小段时间位置的加权平均”那里：权重是弹簧受一下推的反应，所以会跟、会过头、会停。
+  // 不从头累积，只看 [t − 一小段, t]，单独算哪一帧都一样。
+
+  /** 往前看的各个时刻和权重（和是 1）。lag 大约晚多少秒，bounce 越大晃得越久 */
+  function lagWeights(lag, bounce, most) {
+    const zeta = 1 - 0.65 * bounce;
+    const w0 = (2 * zeta) / lag;
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const span = Math.min(2.5, 5.5 / (zeta * w0));
+    const n = Math.min(most, Math.max(8, Math.ceil(span / Math.min(0.04, lag / 4))));
+    const out = Array.from({ length: n }, (_, i) => {
+      const back = (span * (i + 0.5)) / n;
+      return { back, w: Math.exp(-zeta * w0 * back) * (wd > 1e-6 ? Math.sin(wd * back) / wd : back) * Math.cos((Math.PI / 2) * (back / span)) ** 2 };
+    });
+    const sum = out.reduce((s, o) => s + o.w, 0);
+    for (const o of out) o.w /= sum;
+    return out;
+  }
+  /** 加权平均的位置。points 是各个时刻的位置，now 是现在的；比 fast（每秒）还快的算剪接，剪接之前的不看 */
+  function trail(weights, now, points, fast) {
+    const out = new THREE.Vector3();
+    let last = now;
+    let seen = 0;
+    let cut = false;
+    weights.forEach(({ back, w }, i) => {
+      if (!cut && points[i].distanceTo(last) > fast * (back - seen)) cut = true;
+      if (!cut) last = points[i];
+      seen = back;
+      out.addScaledVector(last, w);
+    });
+    return out;
+  }
+  /** 角色、模型自己的坐标（格）在 t 时刻的矩阵 */
+  const blocksAt = (l, t) => chainAt(l, t, new THREE.Matrix4()).multiply(new THREE.Matrix4().makeScale(l.unit, l.unit, l.unit));
+  /** 每秒这么多（格）以上算剪接 */
+  const CUT = 80;
+  const sizeOf = (m) => Math.cbrt(Math.abs(m.determinant())) || 1;
+  /** 从 a 转到 b：转轴 × 度数。most 是最多多少度，快到时慢慢停 */
+  function turnTo(a, b, most) {
+    const angle = a.angleTo(b) / DEG;
+    if (!(angle > 1e-4)) return new THREE.Vector3();
+    const axis = new THREE.Vector3().crossVectors(a, b);
+    if (axis.lengthSq() < 1e-12) axis.set(1, 0, 0);
+    return axis.setLength(most === undefined ? angle : most * Math.tanh(angle / most));
+  }
+  const spin = (v) => new THREE.Quaternion().setFromAxisAngle(v.clone().normalize(), v.length() * DEG);
+  /** 从 pivot 指向 end 的一截怎么转：先往正下方（down）垂 hang 这么多，再因为末端落后到 to 而甩开，最多 limit 度 */
+  function swingTo(pivotP, endP, to, set, down) {
+    const from = endP.clone().sub(pivotP);
+    if (from.lengthSq() < 1e-12) return [0, 0, 0];
+    const hung = from.clone();
+    if (set.hang > 0) hung.applyQuaternion(spin(turnTo(from, down).multiplyScalar(set.hang)));
+    const away = turnTo(hung, to.clone().sub(endP).multiplyScalar(set.amount).add(hung), set.limit);
+    return turnTo(from, hung.applyQuaternion(spin(away))).toArray();
+  }
+  const downIn = (inverse) => new THREE.Vector3(0, -1, 0).transformDirection(inverse);
 
   // ---- 挂在部位上（docs/animation-editor.md 6.27）----
   // 图层的父级是角色或模型、写了 attach 时，变换从那个部位算起：世界 = 父级 · 部位 · 图层自己。
