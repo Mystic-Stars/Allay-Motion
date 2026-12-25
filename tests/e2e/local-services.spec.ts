@@ -14,7 +14,7 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinn
 // 经 SSH 登录的会话里 Chromium 会关掉 WebGPU，要这几个开关（同 cover.spec.ts）
 const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'get_script_guide', 'get_script', 'set_script', 'bake_script', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
   'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'get_editor_state', 'select_layers', 'undo_last_edit', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -551,6 +551,81 @@ test('T-STR-MCP-4 用方块搭一个结构放进动画：左右前后和写的�
   } finally {
     await app.close();
     expect(existsSync(join(dir, 'structures', 'index.json')) ? readFileSync(join(dir, 'structures', 'index.json'), 'utf8').includes('draft') : false).toBe(false);
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-ANIM-189 用脚本让 100 个方块飞：试跑、写入、取连续帧，转成关键帧后画面对得上，能撤销', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const faces = Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#all', cullface: f }]));
+  makeCatalogGame(join(dir, 'game', '.minecraft'), '1.21.1', '2024-08-08T00:00:00+00:00', Object.entries({ red: '#E05050', lime: '#70D050', blue: '#4070E0' }).flatMap(([name, color]) => [
+    { name: `assets/minecraft/textures/block/${name}_wool.png`, data: solidPng(color) },
+    { name: `assets/minecraft/blockstates/${name}_wool.json`, data: JSON.stringify({ variants: { '': { model: `minecraft:block/${name}_wool` } } }) },
+    { name: `assets/minecraft/models/block/${name}_wool.json`, data: JSON.stringify({ textures: { all: `minecraft:block/${name}_wool` }, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces }] }) },
+  ]));
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, resources: { vanilla: { consent: true, enabled: true, dir: null }, packs: [] } }));
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_GAME_APPDATA: join(dir, 'game') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { client: { call, content, write, frames } } = await grantedClient(app, page, entries[0]!.id);
+    await expect.poll(() => page.evaluate(() => { const s = window.__allayTest!.resourceState(); return s?.detecting === false && s.hasAssets; }), { timeout: 30_000 }).toBe(true);
+    let { revision } = await write('create_animation', { duration: 2 });
+    ({ revision } = await write('edit_layers', { revision, operations: [{ op: 'add', layer: { id: 'cube', type: 'block', block: 'minecraft:red_wool', size: 70 } }] }));
+    ({ revision } = await write('update_animation', { revision, changes: { camera: { type: 'perspective', fov: 40 } } }));
+    expect(z.object({ guide: z.object({ examples: z.record(z.string(), z.string()) }) }).parse(await call('get_script_guide')).guide.examples.swarm).toContain('copies(');
+
+    const code = `const all = copies('cube', 100, { blocks: ['minecraft:red_wool', 'minecraft:lime_wool', 'minecraft:blue_wool'] });
+const speed = param('speed', 1, { min: 0, max: 4 });
+onFrame((t) => {
+  for (const c of all) {
+    const a = c.index / c.count * Math.PI * 6 + t * speed * 1.5;
+    const r = 180 + 420 * random(c.index);
+    c.set({ x: Math.cos(a) * r, y: Math.sin(a * 2 + c.index) * r * 0.6, z: Math.sin(a) * r, rotX: t * 60 + c.index * 7, rotY: t * 90 + c.index * 20 });
+  }
+});`;
+    // 跑起来才知道的错：第 6 行，什么都没改
+    const { content: [first] } = await content('set_script', { revision, dryRun: true, code: code.replace('random(c.index)', 'c.radius.value') });
+    expect(JSON.parse((first as { text: string }).text)).toMatchObject({ error: 'invalid', issues: [{ path: 'code', message: expect.stringMatching(/^line 6, column \d+: /) }] });
+    expect(await call('get_script')).toMatchObject({ revision, status: 'none' });
+    const Ran = z.object({ revision: z.number(), msPerFrame: z.number(), controls: z.record(z.string(), z.array(z.string())) });
+    expect(Ran.parse(await call('set_script', { revision, dryRun: true, code })).revision).toBe(revision);
+    const wrote = Ran.parse(await call('set_script', { revision, code }));
+    expect(wrote.controls.cube!.sort()).toEqual(['rotX', 'rotY', 'x', 'y', 'z']);
+    expect(await call('get_script')).toMatchObject({ status: 'running', params: [{ key: 'speed', value: 1 }] });
+
+    const times = [0.8, 0.9, 1, 1.1, 1.2, 1.3];
+    const shots = async (name: string) => {
+      const images = await frames({ times, maxEdge: 480, background: '#101418' });
+      if (process.env.ALLAY_SHOT) images.forEach((im, i) => writeFileSync(join(process.env.ALLAY_SHOT!, `mcp-${name}-${i}.png`), Buffer.from(im.data, 'base64')));
+      return images;
+    };
+    const scripted = await shots('script');
+    expect(new Set(scripted.map((f) => f.data)).size).toBe(times.length);
+    const baked = z.object({ revision: z.number(), keys: z.number(), bakedLayers: z.number() }).parse(await call('bake_script', { revision: wrote.revision }));
+    expect(baked.bakedLayers).toBe(100);
+    expect(await call('get_script')).toMatchObject({ code: null });
+    // 差别只在方块的边上：半个像素以内的误差
+    const off = await page.evaluate(async (pairs) => {
+      const pixels = async (im: { data: string; mimeType: string }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(im.data), (c) => c.charCodeAt(0))], { type: im.mimeType }));
+        const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        g.drawImage(bitmap, 0, 0);
+        return g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      };
+      return Promise.all(pairs.map(async ([a, b]) => {
+        const [x, y] = [await pixels(a!), await pixels(b!)];
+        let far = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i]! - y[i]!) + Math.abs(x[i + 1]! - y[i + 1]!) + Math.abs(x[i + 2]! - y[i + 2]!) > 60) far++;
+        return far / (x.length / 4);
+      }));
+    }, (await shots('baked')).map((b, i) => [scripted[i]!, b]));
+    for (const share of off) expect(share).toBeLessThan(0.01);
+    expect(await call('undo_last_edit', { revision: baked.revision })).toHaveProperty('revision');
+    expect(await call('get_script')).toMatchObject({ code });
+  } finally {
+    await app.close();
     removeUserDataDir(dir);
   }
 });

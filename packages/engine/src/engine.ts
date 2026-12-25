@@ -494,8 +494,13 @@ export class Engine implements EngineApi {
   async scriptSamples(times: number[]): Promise<ScriptSamples | null> {
     const at = ScriptSampleTimesSchema.parse(times);
     await this.idle();
-    const samples = this.active?.instance.scriptSamples?.(at);
-    return samples ? ScriptSamplesSchema.parse(samples) : null;
+    try {
+      const samples = this.active?.instance.scriptSamples?.(at);
+      return samples ? ScriptSamplesSchema.parse(samples) : null;
+    } catch (error) {
+      const diagnostic = this.loaded && scriptDiagnostic('update', error, this.loaded);
+      throw diagnostic ? templateError('the script failed', diagnostic, error) : error;
+    }
   }
 
   /** script 不写是沿用现在的脚本，null 是去掉 */

@@ -392,7 +392,7 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     /** 位置的误差上限（设计单位） */
     input: z.strictObject({ tolerance: z.number().min(0.05).max(20).default(DEFAULT_BAKE_TOLERANCE) }),
     output: z.union([z.strictObject({ ok: z.literal(true), keys: z.int(), layers: z.int() }), z.strictObject({ ok: z.literal(false), reason: z.string(), text: z.string() })]),
-    run: ({ tolerance }) => bakeCurrentScript(tolerance, 'command'),
+    run: ({ tolerance }) => bakeCurrentScript(tolerance, { source: 'command' }),
   }),
   defineCommand({
     id: 'animSetScriptValue',

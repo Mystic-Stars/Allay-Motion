@@ -46,6 +46,8 @@ import { listAssets } from './localAssets';
 import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
 import type { HighFrames } from './localFrames';
+import { bakeScriptFor, readScript, scriptGate, setScript } from './localScript';
+import { scriptGuide } from '../../shared/animation/script-guide';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
 import { NOT_MY_SKIN, swapSkin, writeSkin } from './localSkins';
 import { defineCommand, dispatch } from './registry';
@@ -192,6 +194,8 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
       notes = edited.notes;
       if (edited.ids.length > ids.length) notes = [...(notes ?? []), `ids lists the first ${MAX_OPERATIONS} of ${edited.ids.length} new layers`];
     }
+    const refused = scriptGate(animation.doc, next);
+    if (refused) return refused;
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
     if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
@@ -419,6 +423,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     const format = animationFormat(action.args.layer);
     return format === null ? invalid('layer', 'unknown layer type') : AnimationResult.parse({ format: JSON.parse(JSON.stringify(format)) });
   }
+  if (action.name === 'get_script_guide') return AnimationResult.parse({ guide: JSON.parse(JSON.stringify(scriptGuide())) });
   if (action.name === 'create_animation') return create(owner, action.args);
   if (action.name === 'list_assets') {
     const page = await listAssets(action.args);
@@ -453,6 +458,25 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       if (!held()) return { error: 'inactive' };
       // 等的时候用户改过就是 conflict；撤销记录的来源要重新标
       return withOrigin({ labelKey: localAnimationCommand.titleKey, source: 'main' }, () => write(owner, useProjectStore.getState(), action, structures));
+    }
+    case 'get_script':
+      await previewReady();
+      return held() ? readScript() : { error: 'inactive' };
+    case 'set_script':
+    case 'bake_script': {
+      if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
+      if (saving) return pending(owner);
+      const busy = () => userEditing() || exportTaskActive();
+      if (template.animation.issues.length > 0 || busy()) return { error: 'busy' };
+      if (action.name === 'set_script') {
+        return setScript({ ...project, template }, action.args, held, (doc) =>
+          withOrigin({ labelKey: 'anim.history.script', source: 'main' }, () => {
+            const now = useProjectStore.getState();
+            // 外面那份已经带着真的引用，不经占位还原
+            return write(owner, now, { name: 'update_animation', args: { revision: project.revision, changes: { script: doc.script ? (JSON.parse(JSON.stringify(doc.script)) as Record<string, never>) : null } } });
+          }));
+      }
+      return bakeScriptFor(action.args.tolerance, () => held() && !saving && !busy(), held, () => recordClientStep(owner.connection, project));
     }
     case 'get_editor_state':
       return editorState(owner.connection);
