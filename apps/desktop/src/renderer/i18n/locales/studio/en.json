@@ -244,6 +244,34 @@
       },
       "inPlace": "In place"
     },
+    "overlays": {
+      "title": "Motion overlays",
+      "add": "Overlay at playhead",
+      "addHint": "Adds a motion on top of the existing one and leaves its keyframes alone. By default only the upper body is affected, such as waving while walking.",
+      "strength": "Strength",
+      "at": "Start",
+      "mode": "Blend",
+      "modes": {
+        "replace": "Replace",
+        "add": "Add"
+      },
+      "parts": "Body parts",
+      "on": "On",
+      "remove": "Delete overlay",
+      "merge": "Merge into keyframes",
+      "mergeHint": "Writes this overlay and the active ones below it into the keyframes of the character. The picture stays the same.",
+      "hint": "Strength can be keyframed. Movement and turning of the whole character are not overlaid.",
+      "errors": {
+        "clip": "This motion no longer exists.",
+        "layer": "Only characters and mobs can have motion overlays.",
+        "locked": "The layer is locked. Unlock it first.",
+        "full": "A character can have four overlays. Merge or delete one first.",
+        "parts": "This motion moves none of the parts of this character.",
+        "slot": "This overlay is off or no longer exists.",
+        "linked": "The strength or a property to write is linked to another layer. Remove the link first.",
+        "tooMany": "Too many keyframes. Use fewer repeats."
+      }
+    },
     "motions": {
       "title": "My motions",
       "group": "My motions · {{name}}",
@@ -537,6 +565,10 @@
       "plantFeet": "Plant steps",
       "facing": "Turn while moving",
       "placeClip": "Place motion clip",
+      "addOverlay": "Add motion overlay",
+      "overlay": "Edit motion overlay",
+      "removeOverlay": "Delete motion overlay",
+      "mergeOverlay": "Merge motion overlay",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
       "structure": "Edit structure",

@@ -300,6 +300,41 @@ test('T-ANIM-MLIB 动作库：存进去，换一个工程还在；搜索、预�
   await expect(library.getByRole('listitem')).toHaveCount(0);
 });
 
+test('T-ANIM-MOVL 动作叠加层：走路时叠一段挥手，去掉一个部位，关掉，合并，逐步撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  const id = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const layer = async () => (await docJson(page)).layers.find((l) => l.id === id) as unknown as { props: Record<string, unknown>; overlays?: { slot: number; parts?: string[]; off?: boolean }[] };
+  await page.getByTestId('anim-clip-place').click();
+  await expect.poll(async () => (await layer()).props).toHaveProperty('rightArmX.keys');
+  const walking = (await layer()).props;
+  await page.getByTestId('anim-clip').click();
+  await page.getByRole('option', { name: '挥手' }).click();
+  await page.getByTestId('anim-overlay-add').click();
+  const row = page.getByTestId('anim-overlay-1');
+  await expect(row).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('overlay.png') });
+  const { overlay1, ...rest } = (await layer()).props;
+  expect(rest).toEqual(walking);
+  expect(overlay1).toHaveProperty('keys');
+  await row.getByTestId('anim-overlay-part-head').click();
+  await expect.poll(async () => (await layer()).overlays![0]!.parts).not.toContain('head');
+  await row.getByTestId('anim-overlay-on').click();
+  await expect.poll(async () => (await layer()).overlays![0]!.off).toBe(true);
+  await expect(row.getByTestId('anim-overlay-merge')).toBeDisabled();
+  await row.getByTestId('anim-overlay-on').click();
+  await row.getByTestId('anim-overlay-merge').click();
+  await expect(row).toHaveCount(0);
+  expect((await layer()).props.rightArmZ).not.toEqual(walking.rightArmZ);
+  expect((await layer()).props.leftLegX).toEqual(walking.leftLegX);
+  for (let i = 0; i < 5; i++) await dispatch(page, 'undo');
+  expect(await layer()).not.toHaveProperty('overlays');
+  expect((await layer()).props).toEqual(walking);
+});
+
 test('T-ANIM-112 手脚目标：在检查器里打开、建目标、按住、松开、踩实步伐，每一步都能撤销', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);

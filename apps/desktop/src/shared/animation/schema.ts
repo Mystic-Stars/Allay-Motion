@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, BENDS, CREATURES, hasVariant, isWoolColor, JOINTS, LIMB_NAMES, OVERLAY_SLOTS, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, ROTATIONS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -539,6 +539,30 @@ const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).opt
  */
 const face = z.strictObject({ smooth: finite.min(0).max(5).default(0.35), lead: finite.min(0).max(2).default(0) }).optional();
 
+const ClipKeysSchema = z
+  .array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite, ease: AnimEasingSchema.optional() }))
+  .min(1)
+  .max(MAX_KEYS)
+  .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
+
+/**
+ * 动作叠加层（docs/animation-editor.md 6.22.2）：叠在角色原来动作上的一段关节关键帧，t 从 0 起，从 at 开始。强度是属性 overlay1–overlay4（slot 对应哪一条）。
+ * parts 是只影响哪些部位，不写是片段里有的全部。先写的先叠
+ */
+export const OVERLAY_POSE = [...ROTATIONS, ...BENDS] as const;
+const OverlaySchema = z.strictObject({
+  slot: z.int().min(1).max(OVERLAY_SLOTS),
+  name: z.string().trim().min(1).max(60),
+  at: finite.min(0).max(MAX_ANIMATION_DURATION),
+  length: finite.positive().max(MAX_ANIMATION_DURATION),
+  mode: z.enum(['replace', 'add']).default('replace'),
+  parts: z.array(z.enum(JOINTS)).min(1).max(JOINTS.length).optional(),
+  off: z.boolean().optional(),
+  tracks: z.partialRecord(z.enum(OVERLAY_POSE), ClipKeysSchema),
+});
+export type Overlay = z.infer<typeof OverlaySchema>;
+export type OverlayTracks = Overlay['tracks'];
+
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
@@ -559,6 +583,7 @@ const roleFields = {
   textures,
   /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
   ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
+  overlays: z.array(OverlaySchema).min(1).max(OVERLAY_SLOTS).refine((list) => new Set(list.map((o) => o.slot)).size === list.length, 'each overlay needs its own slot').optional(),
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -923,11 +948,6 @@ export type CameraMotion = NonNullable<Perspective['motion']>;
 /** 动作片段能带的整个角色的运动：都是相对开头的变化，位移按格算，z 是往角色的正面，x 是往角色的左边 */
 export const CLIP_ROOT_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ'] as const;
 export const MAX_CLIPS = 64;
-const ClipKeysSchema = z
-  .array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite, ease: AnimEasingSchema.optional() }))
-  .min(1)
-  .max(MAX_KEYS)
-  .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
 export type ClipKey = z.infer<typeof ClipKeysSchema>[number];
 /** 动作片段（docs/animation-editor.md 6.22）：存下来的一段关键帧，t 从 0 起。画面不用它，放到图层上时烘成关键帧 */
 export const ClipSchema = z.strictObject({

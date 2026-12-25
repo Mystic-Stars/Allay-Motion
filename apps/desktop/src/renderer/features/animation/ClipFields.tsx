@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clipDefaults, clipOf, clipRange, travels } from '../../../shared/animation/clips';
 import { isBuiltinClip } from '../../../shared/animation/clip-library';
+import { OVERLAY_SLOTS } from '../../../shared/animation/roles';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useModelBones } from '../models/modelBones';
@@ -75,6 +76,8 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
         <Button variant="secondary" disabled={layer.locked || !clip} data-testid="anim-clip-place" onClick={() => trigger('animPlaceClip', { layer: layer.id, clip, ...options, ...(bones.length > 0 && { bones: bones.map((b) => b.name) }) })}>{t('anim.clips.place')}</Button>
         <Button variant="secondary" disabled={!some && !clipRange(doc, layer.id)} data-testid="anim-clip-save" onClick={() => setSaving(true)}>{t(some ? 'anim.clips.saveKeys' : 'anim.clips.save')}…</Button>
       </div>
+      {layer.type !== 'model' && <Button variant="secondary" className="w-full" disabled={layer.locked || !content || (layer.overlays?.length ?? 0) >= OVERLAY_SLOTS} title={t('anim.overlays.addHint')} data-testid="anim-overlay-add"
+        onClick={() => trigger('animAddOverlay', { layer: layer.id, clip, name: own?.name ?? motions.find((m) => m.id === clip)?.name ?? t(`anim.clips.names.${clip}`), speed: options.speed, repeat: options.repeat, mirror: options.mirror, fadeIn: options.fadeIn, hold: options.hold, fadeOut: options.fadeOut })}>{t('anim.overlays.add')}</Button>}
       {own && <Button size="sm" variant="ghost" className="text-danger" data-testid="anim-clip-remove" onClick={() => trigger('animRemoveClip', { id: own.id })}>{t('anim.clips.remove')}</Button>}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t(isBuiltinClip(clip) && !own && layer.type === 'model' ? 'anim.clips.modelHint' : 'anim.clips.hint')}</p>
       {saving && <MotionDialog edit={{ kind: 'keys', layer: layer.id, ...(some && { keys }) }} onClose={() => setSaving(false)} />}

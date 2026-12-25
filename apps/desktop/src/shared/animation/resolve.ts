@@ -72,6 +72,10 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
     for (const l of out.layers) {
       if (l.from !== undefined) l.from = st(l.from);
       if (l.to !== undefined) l.to = st(l.to);
+      if ('overlays' in l && l.overlays) for (const o of l.overlays) {
+        [o.at, o.length] = [st(o.at), st(o.length)];
+        for (const keys of Object.values(o.tracks)) for (const k of keys) k.t = st(k.t);
+      }
       if ('shatter' in l && l.shatter) l.shatter.at = st(l.shatter.at);
       if (l.type === 'group') {
         if (l.offset !== undefined) l.offset = st(l.offset);

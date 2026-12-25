@@ -10,6 +10,7 @@ import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
 import { hasLimbs, holdLimb, plantFeet, setBoneAim, setLimb, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
+import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from './overlays';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
 import { applyScenePreset, isScene, type PresetLight } from './scene3d';
@@ -66,6 +67,17 @@ const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
   bound: ['ids', 'the position is bound to a parameter'],
   linked: ['ids', 'the position is linked to another layer; remove the link first'],
   matteSource: ['ids', 'a layer uses one of these as its matte; split both together'],
+};
+
+const OVERLAY_ERRORS: Record<OverlayError, [string, string]> = {
+  clip: ['clip', 'unknown motion; use a built-in clip, an id from clips, or a motion from list_motions'],
+  layer: ['id', 'only player and entity layers have motion overlays'],
+  locked: ['id', 'the layer is locked'],
+  full: ['id', 'the character already has four overlays; merge or remove one'],
+  parts: ['parts', 'the motion moves none of these parts on this character'],
+  slot: ['slot', 'there is no active overlay in this slot'],
+  linked: ['slot', 'the strength or a property to write is linked to another layer; remove the link first'],
+  tooMany: ['clip', 'too many keyframes; use fewer repeats'],
 };
 
 /** 选出一个图层的一段关键帧 */
@@ -156,6 +168,18 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         if ('error' in placed) return fail([CLIP_ERRORS[placed.error][0]], CLIP_ERRORS[placed.error][1]);
         ids.push(...placed.added);
         next = placed.doc;
+        break;
+      }
+      case 'addOverlay':
+      case 'setOverlay':
+      case 'removeOverlay':
+      case 'mergeOverlay': {
+        const { op: _op, id: _id, ...rest } = op;
+        const changed = 'clip' in rest ? addOverlay(doc, op.id, opts.motion?.(rest.clip) ?? rest.clip, { ...rest, name: rest.name ?? rest.clip })
+          : op.op === 'setOverlay' ? setOverlay(doc, op.id, op.slot, op)
+            : op.op === 'mergeOverlay' ? mergeOverlay(doc, op.id, op.slot, opts.ease) : removeOverlay(doc, op.id, rest.slot);
+        if ('error' in changed) return fail([OVERLAY_ERRORS[changed.error][0]], OVERLAY_ERRORS[changed.error][1]);
+        next = changed.doc;
         break;
       }
       case 'saveClip': {
