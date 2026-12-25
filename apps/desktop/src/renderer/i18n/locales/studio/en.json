@@ -141,6 +141,21 @@
         "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
       }
     },
+    "sway": {
+      "on": "Follow with delay",
+      "hint": "Trails behind the motion so hair, tails and pendants sway",
+      "amount": "Amount",
+      "lag": "Lag",
+      "bounce": "Bounce",
+      "hang": "Hang down",
+      "limit": "Max bend"
+    },
+    "cape": {
+      "on": "Cape",
+      "texture": "Cape texture",
+      "color": "Cape color",
+      "amount": "Cape motion"
+    },
     "face": {
       "title": "Face",
       "on": "Animated face",

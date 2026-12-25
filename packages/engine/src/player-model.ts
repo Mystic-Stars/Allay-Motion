@@ -17,7 +17,9 @@ import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
 import { attachArmor, poseElytra } from './player-armor';
+import { attachCape } from './player-cape';
 import { attachFace } from './player-face';
+import { applySwings } from './swing';
 import { makeDataTexture, textureInfo } from './resources';
 import { HEAD_DEFAULT } from './entity-models';
 import { addLimbBends, setHandGrip } from './limb-bend';
@@ -447,6 +449,8 @@ export async function createPlayerHandle(
     }
   }
   const face = opts?.face && loaded.texture ? attachFace(model.parts.head, loaded.texture, opts.face, LEVEL_LIGHTS) : null;
+  const chest = typeof armor?.chest === 'object' ? armor.chest.material : armor?.chest;
+  const cape = opts?.cape && loaded.texture && chest !== 'elytra' ? await attachCape(model.parts.body, opts.cape, chest !== undefined, resources, LEVEL_LIGHTS, warn) : null;
   const bend = opts?.bend === true ? addLimbBends(model.parts, model.object) : null;
   const raised = { right: items?.mainHand !== undefined, left: items?.offHand !== undefined };
   const setPose = (p: PlayerPose) => {
@@ -456,7 +460,9 @@ export async function createPlayerHandle(
     if (raised.left) model.parts.leftArm.rotation.x -= Math.PI / 10;
     poseElytra(model.parts, p.elytraSpread ?? 0, p.crouch === true);
     syncHandSlots(slots);
+    applySwings(model.object, Object.entries(model.parts), p.swing);
     bend?.(p.bends, p.reach);
+    cape?.(p.cape);
     face?.setPose(p.face);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
