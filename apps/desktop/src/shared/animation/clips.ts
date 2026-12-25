@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { BUILTIN_CLIPS, isBuiltinClip } from './clip-library';
 import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
+import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
 import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
@@ -358,7 +359,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
     if (bones.length === 0) bones = Object.entries(toBones(tracks, names));
     if (bones.length === 0) return { error: 'target' };
   }
-  tracks = face(tracks, sample('rotY'), solve);
+  tracks = face(tracks, sample('rotY') + facingYaw(shown, at, solve, resolved), solve);
 
   let linked = 0;
   let written = 0;
@@ -454,7 +455,7 @@ export function saveClip(source: AnimationDoc, layerId: string, { from, to, name
   }
   if (Object.keys(tracks).length === 0 && Object.keys(bones).length === 0) return { error: 'empty' };
   const id = uniqueClipId(source);
-  const clip: Clip = { id, name, length: round(to - from), tracks: face(tracks, -at('rotY'), solve), ...(Object.keys(bones).length > 0 && { bones }) };
+  const clip: Clip = { id, name, length: round(to - from), tracks: face(tracks, -(at('rotY') + facingYaw(layer, from, solve, resolved)), solve), ...(Object.keys(bones).length > 0 && { bones }) };
   return { doc: { ...structuredClone(source), clips: [...(source.clips ?? []), clip] }, id };
 }
 
