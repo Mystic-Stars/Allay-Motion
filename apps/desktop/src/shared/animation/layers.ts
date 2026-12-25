@@ -67,6 +67,7 @@ export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void
   for (const link of Object.values(layer.links ?? {})) if (link) for (const from of linkSources(link)) from.source = ids.get(from.source) ?? from.source;
   for (const { aim } of limbAims(layer)) if (aim.target) aim.target = ids.get(aim.target) ?? aim.target;
   if (layer.type === 'fx' && layer.target) layer.target = ids.get(layer.target) ?? layer.target;
+  if (layer.type === 'fx' && layer.start) layer.start = ids.get(layer.start) ?? layer.start;
   if (layer.type !== 'group') return;
   // 场景的对焦目标、镜头跟踪目标也跟着换成副本里的
   for (const aim of [layer.look?.focus, layer.camera?.motion]) if (aim?.target) aim.target = ids.get(aim.target) ?? aim.target;
@@ -171,6 +172,7 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if (l.type === 'bone' && l.ik?.target === id) delete l.ik;
     if (l.matte?.source === id) delete l.matte;
     if (l.type === 'fx' && l.target === id) delete l.target;
+    if (l.type === 'fx' && l.start === id) delete l.start;
     if (l.links) {
       for (const prop of ANIM_PROPS) {
         const link = l.links[prop];

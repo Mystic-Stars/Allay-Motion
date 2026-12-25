@@ -49,6 +49,7 @@ const COLORS: Record<AnimProp, string> = {
   opacity: 'var(--fg-muted)',
   open: 'var(--stage-enter)',
   crack: 'var(--stage-exit)',
+  slack: 'var(--primary)',
   progress: 'var(--stage-hold)',
   facing: 'var(--stage-hold)',
   draw: 'var(--primary-text)',

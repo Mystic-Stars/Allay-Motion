@@ -1,6 +1,8 @@
 // 特效图层（docs/animation-editor.md 第 13 节）的种类和缺省值。解释器（runtime.template.js）用的就是这里的表（compile.ts 嵌进去），
 // 检查器显示、格式说明也从这里取，免得几处各写一份。
-export const FX_KINDS = ['explosion', 'smoke', 'sparks', 'trail', 'beam', 'debris'] as const;
+export const FX_KINDS = ['explosion', 'smoke', 'sparks', 'trail', 'beam', 'debris', 'rope'] as const;
+/** 绳子的样子：拴绳、钓鱼线、锁链 */
+export const ROPE_STYLES = ['lead', 'line', 'chain'] as const;
 export type FxKind = (typeof FX_KINDS)[number];
 /** 同时在空中的粒子最多几颗 */
 export const MAX_FX_PARTICLES = 2000;
@@ -11,7 +13,7 @@ export const BEAM_TEXTURE = 'minecraft:entity/beacon/beacon_beam';
 export interface FxNumbers {
   /** 爆炸、一下子碎开的碎屑：一次放出几颗；其余：同时在空中的有几颗 */
   count: number;
-  /** 一颗的边长；光束的粗细 */
+  /** 一颗的边长；光束的粗细；绳子是一格多大 */
   size: number;
   /** 初速度；光束的花纹每秒移动多远 */
   speed: number;
@@ -27,7 +29,7 @@ export interface FxNumbers {
   gravity: number;
   /** 空气阻力：每秒速度剩下 e^−drag */
   drag: number;
-  /** 光束的长度；有 target 时不用 */
+  /** 光束的长度，绳子垂下来的长度；有 target 时不用 */
   reach: number;
   /** 碎屑：掉到图层下面多远就落地停住；0 是一直往下掉 */
   rest: number;
@@ -41,6 +43,7 @@ export const FX_DEFAULTS: Readonly<Record<FxKind, FxNumbers>> = {
   beam: { count: 0, size: 60, speed: 240, life: 0, emit: 0, spread: 0, radius: 0, gravity: 0, drag: 0, reach: 1200, rest: 0 },
   // 按边长 160 的一个方块配的
   debris: { count: 60, size: 20, speed: 330, life: 0.9, emit: 0, spread: 360, radius: 72, gravity: 2200, drag: 0.6, reach: 0, rest: 80 },
+  rope: { count: 0, size: 160, speed: 0, life: 0, emit: 0, spread: 0, radius: 0, gravity: 0, drag: 0, reach: 320, rest: 0 },
 };
 /** 每种特效用得到的数值，按检查器里的顺序 */
 export const FX_FIELDS: Readonly<Record<FxKind, readonly (keyof FxNumbers)[]>> = {
@@ -50,6 +53,7 @@ export const FX_FIELDS: Readonly<Record<FxKind, readonly (keyof FxNumbers)[]>> =
   trail: ['count', 'size', 'speed', 'life', 'emit', 'spread', 'radius', 'gravity', 'drag'],
   beam: ['size', 'reach', 'speed'],
   debris: ['count', 'size', 'speed', 'life', 'emit', 'radius', 'gravity', 'drag', 'rest'],
+  rope: ['size', 'reach'],
 };
 /** 界面里新建、换种类时写进图层的颜色（贴图多是灰度的，颜色乘上去） */
 export const FX_COLORS: Readonly<Record<FxKind, { color: string; colorTo?: string }>> = {
@@ -59,6 +63,7 @@ export const FX_COLORS: Readonly<Record<FxKind, { color: string; colorTo?: strin
   trail: { color: '#9FE8FF' },
   beam: { color: '#7FE0FF' },
   debris: { color: '#FFFFFF' },
+  rope: { color: '#FFFFFF' },
 };
 
 /**
@@ -81,7 +86,7 @@ export interface FxPart {
 const names = (prefix: string, list: readonly number[]) => list.map((i) => `minecraft:particle/${prefix}${i}`);
 const PUFF = names('generic_', [7, 6, 5, 4, 3, 2, 1, 0]);
 /** 一个图层最多 16 张贴图（一次绘制里能取的贴图数），爆炸的 16 帧隔一帧用一张 */
-export const FX_PARTS: Readonly<Record<Exclude<FxKind, 'beam'>, readonly FxPart[]>> = {
+export const FX_PARTS: Readonly<Record<Exclude<FxKind, 'beam' | 'rope'>, readonly FxPart[]>> = {
   explosion: [
     { share: 0.2, frames: names('explosion_', [0, 2, 4, 6, 8, 10, 12, 14]), by: 'age', size: 3.6, speed: 0.35, life: 0.4, grow: [0.8, 1.1], fade: 0, shade: 0.4, lit: false },
     { share: 0.8, frames: PUFF, by: 'age', size: 1, speed: 1, life: 1, grow: [1, 0.8], fade: 0.3, shade: 0.6, lit: true },

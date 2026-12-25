@@ -111,6 +111,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   opacity: { step: 0.01, min: 0, max: 1 },
   open: { step: 0.01, min: -0.2, max: 1.2 },
   crack: { step: 0.1, min: 0, max: 1 },
+  slack: { step: 0.01, min: 0, max: 4 },
   progress: { step: 0.001, min: 0, max: 1 },
   facing: { step: 0.01, min: 0, max: 1 },
   draw: { step: 0.001, min: 0, max: 1 },

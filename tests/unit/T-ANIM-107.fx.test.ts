@@ -37,7 +37,7 @@ const mean = (list: number[][], k: number) => list.reduce((n, p) => n + p[k]!, 0
 
 describe('T-ANIM-107 特效图层', () => {
   it('倒着拖、跳着放、只画一帧，和顺着放的完全一样；换种子才变', async () => {
-    for (const kind of FX_KINDS.filter((k) => k !== 'beam')) {
+    for (const kind of FX_KINDS.filter((k) => k !== 'beam' && k !== 'rope')) {
       const layers = [mover, fx({ kind, target: 'm' }, { y: 40, rotZ: 20 })];
       const run = await start(layers);
       const forward = [0.1, 0.4, 0.9, 1.1].map((t) => particles(run, t));

@@ -9,7 +9,7 @@ import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent
 import { Input, ScrollArea } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Boat, Bone, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, SelectionAll, type Icon } from '@phosphor-icons/react';
+import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Boat, Bone, LinkSimple, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, SelectionAll, type Icon } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
@@ -34,7 +34,7 @@ import { useRowWindow } from './rowWindow';
 
 export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
-export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : LAYER_ICONS[layer.type]);
+export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : layer.type === 'fx' && layer.kind === 'rope' ? LinkSimple : LAYER_ICONS[layer.type]);
 
 const ROW_H = 24;
 /** 一行连同行间的缝 */
@@ -71,6 +71,10 @@ export function AddLayerItems() {
           <DropdownMenuItem onClick={() => trigger('animAddLayer', { type: 'entity', entity: 'minecraft:boat' })} data-testid="anim-add-object">
             <DropdownMenuItemIcon icon={Boat} />
             {t('anim.creatures.object')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => trigger('animAddLayer', { type: 'fx', fx: 'rope' })} data-testid="anim-add-rope">
+            <DropdownMenuItemIcon icon={LinkSimple} />
+            {t('anim.fx.kinds.rope')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => trigger('animNewModel')} data-testid="anim-new-model">
             <DropdownMenuItemIcon icon={PencilSimple} />
