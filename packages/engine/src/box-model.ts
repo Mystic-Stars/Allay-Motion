@@ -18,6 +18,8 @@ export interface ModelBox {
   /** 往外扩（不改贴图） */
   grow?: number;
   mirror?: boolean;
+  /** 贴图坐标（连同 uv）按宽、高乘多少：长方体不是一像素对一像素贴的（箭、经验球）、贴图比 texSize 高的（带箱子的船） */
+  uvScale?: readonly [number, number];
   /** 不画的面（模型空间的方向：down 是 y 小的那面，north 是 z 小的那面），床的身子和床腿有不画的面；镜像前按名字算，同游戏 */
   hide?: readonly BoxFaceName[];
 }
@@ -46,7 +48,8 @@ export interface BoxFace {
 /** 一个长方体的六个面（模型像素、贴图像素）；处理镜像 */
 export function modelBoxFaces(b: ModelBox): BoxFace[] {
   const all = boxFaces({ uv: [b.uv[0], b.uv[1]], from: [b.from[0], b.from[1], b.from[2]], size: [b.size[0], b.size[1], b.size[2]], grow: b.grow ?? 0 });
-  const faces = b.hide ? all.filter((_, i) => !b.hide!.includes(BOX_FACE_NAMES[i]!)) : all;
+  const [ku, kv] = b.uvScale ?? [1, 1];
+  const faces = (b.hide ? all.filter((_, i) => !b.hide!.includes(BOX_FACE_NAMES[i]!)) : all).map((f) => (b.uvScale ? { ...f, uv: f.uv.map(([u, v]): [number, number] => [u * ku, v * kv]) } : f));
   if (!b.mirror) return faces;
   const mid = 2 * b.from[0] + b.size[0];
   return faces.map((f) => ({

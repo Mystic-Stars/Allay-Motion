@@ -9,7 +9,7 @@ import { roleSize } from './roles';
 // （中日韩文字 9 个字体像素宽，其余 6 个，高 9 个）。结构按量出的盒子的八个角投影。这些都写进 10.9。
 import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
 import { cameraViewAt, type CameraView } from './camera-math';
-import { placedLight } from './schema';
+import { isPartLayer, placedLight } from './schema';
 import type { Perspective } from './schema';
 import { pinnedLayers } from './scene3d';
 import { linkedFrame } from './property-links';
@@ -152,6 +152,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     case 'structure':
     case 'model':
     case 'bone':
+    case 'cell':
     case 'fx':
       return { hw: 40, hh: 40 };
     case 'shape':
@@ -254,9 +255,9 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       midX: mx,
       midY: my,
       // 骨骼没有自己的位置可点、可拖
-      visible: l.type !== 'bone' && inside && (parentFrame ? parentFrame.visible : true),
+      visible: !isPartLayer(l.type) && inside && (parentFrame ? parentFrame.visible : true),
       opacity: Math.min(1, Math.max(0, v('opacity'))) * parentOpacity,
-      solo: (l.solo === true && l.type !== 'bone') || parentFrame?.solo === true,
+      solo: (l.solo === true && !isPartLayer(l.type)) || parentFrame?.solo === true,
       locked: l.locked === true,
       index: i,
       aspect: axes[1] / (axes[0] || 1),
@@ -484,7 +485,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     if (!f.visible || !f.opacity || sources.has(f.id)) continue;
     const layer = doc.layers[f.index]!;
     // 调整层不画东西，点不到；它下面的图层照常可选
-    if (layer.type === 'adjust' || layer.type === 'bone') continue;
+    if (layer.type === 'adjust' || isPartLayer(layer.type)) continue;
     // 环境光、平行光没有位置，不挡住别的东西
     if (layer.type === 'light' && !placedLight(layer.kind)) continue;
     if (layer.type === 'group' ? !layer.composite : f.locked || (anySolo && !f.solo)) continue;
@@ -573,7 +574,7 @@ export function layerCorners(source: ResolvedDoc, t: number, ease: EaseEval, ids
 export function layerBoxes(source: ResolvedDoc, t: number, ease: EaseEval, ids: ReadonlySet<string>, measured?: MeasuredBounds): Map<string, Point3[]> {
   const { doc, planes, parents, visit } = frameSampler(source, t, ease, 1080, true, undefined, true, measured);
   return new Map(doc.layers.flatMap((l, i): [string, Point3[]][] => {
-    if (!ids.has(l.id) || l.type === 'group' || l.type === 'null' || l.type === 'light' || l.type === 'bone') return [];
+    if (!ids.has(l.id) || l.type === 'group' || l.type === 'null' || l.type === 'light' || isPartLayer(l.type)) return [];
     const frame = visit(i, 0);
     if (!frame.visible || frame.opacity <= 0) return [];
     let box: { min: readonly number[]; max: readonly number[] } | null;

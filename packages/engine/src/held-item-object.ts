@@ -26,9 +26,10 @@ export async function createHeldItemObject(resources: EngineResources, item: Hel
   const group = new THREE.Group();
   group.name = `held:${at}`;
   group.matrixAutoUpdate = false;
-  if (at === 'ground') {
-    const display = resolved ? (resolved.model[0]?.ground ?? NO_TRANSFORM) : PLACED_DISPLAY_DEFAULT[handle.kind].ground;
-    group.matrix.makeScale(16, 16, 16).multiply(displayMatrix(display));
+  if (at === 'ground' || at === 'fixed') {
+    const display = resolved ? (resolved.model[0]?.[at] ?? NO_TRANSFORM) : PLACED_DISPLAY_DEFAULT[handle.kind][at];
+    const size = at === 'fixed' ? 8 : 16;
+    group.matrix.makeScale(size, size, size).multiply(displayMatrix(display));
   } else {
     const display = resolved ? (resolved.model[0]?.[at === 'right' ? 'thirdpersonRight' : 'thirdpersonLeft'] ?? NO_TRANSFORM) : THIRD_PERSON_DEFAULT[handle.kind];
     group.matrix.copy(handMatrix(at).multiply(handDisplayMatrix(display, at)));

@@ -12,10 +12,17 @@ export const StructureInputSchema = z.strictObject({
   blockEntities: boundedList(65_536).optional(),
 }).refine(({ size: [x, y, z], blocks }) => x * y * z <= 256 ** 3 && blocks.length === x * y * z, 'invalid structure volume or blocks length');
 
+/** 能单独动的格子：坐标、除了原来的样子以外还可能换成哪些方块状态 */
+export const MovableCellsSchema = boundedList(256).pipe(z.array(z.strictObject({
+  at: boundedList(3).pipe(z.tuple([z.int(), z.int(), z.int()])),
+  states: boundedList(64).pipe(z.array(z.string().min(1).max(4096))).optional(),
+})));
+
 export const BuildStructureOptionsSchema = z.strictObject({
   hide: boundedList(1024).pipe(z.array(z.string().max(256))).optional(),
   shading: z.boolean().optional(),
   cutaway: z.boolean().optional(),
   luminance: z.boolean().optional(),
   textures: TextureSwapsSchema.optional(),
+  movable: MovableCellsSchema.optional(),
 });

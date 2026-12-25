@@ -199,4 +199,17 @@ be41（2026-12-13）：本机 26.1.2 素材，四页静帧，运行时无警告�
 
 注册表里的生物都有模型了：2026-12-10 这一轮补的 30 种（鱼和水里的、常见的动物和怪、骑乘和大型的、少见的和新的）见上面的表，几何核对源码、一个生物一个提交。
 
-不算生物、不做：盔甲架（armor_stand，形状是固定的姿势架）、船、矿车、投掷物、掉落物、展示实体等。
+不是生物的，动画编辑器要用的几种也做了（几何在 `object-models.ts`，26.4 的数值核对过）：
+
+| 实体 | 变种 | 控制量 | 放法 |
+|---|---|---|---|
+| `minecraft:arrow` | normal、spectral、tipped | — | 箭头朝 +z，原点在箭头后面一点 |
+| `minecraft:trident` | default | — | 叉尖朝 +z |
+| `minecraft:boat` | 11 种木头（bamboo 是筏子）× 有没有 `/chest` | rowLeft、rowRight | 船头朝 +z |
+| `minecraft:minecart` | empty、chest、furnace、hopper、tnt | — | 长边沿 z |
+| `minecraft:armor_stand` | normal、small | arms（不写时有手臂，和游戏不同）、basePlate | 能穿盔甲、拿东西；腿的枢轴照盔甲的 11，比游戏的架子高 1 像素 |
+| `minecraft:item_frame` | normal、glow | turn（0–7） | 背面贴着 −z 那边的墙；`items.mainHand` 是框里的物品 |
+| `minecraft:tnt` | default | lit（点着多少刻，0 是没点） | 每 5 刻闪白，最后 10 刻鼓起来 |
+| `minecraft:experience_orb` | small、medium、large、huge | age | 一片朝 +z 的面，正对镜头由调用方转 |
+
+掉落物和雪球这类投掷物不是实体模型，是动画的物品图层（`docs/animation-editor.md` 12.14）。结构里的实体和展示实体仍不做。
