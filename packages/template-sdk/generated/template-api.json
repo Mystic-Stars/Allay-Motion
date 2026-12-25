@@ -3518,8 +3518,8 @@
       "text": "ArmorMaterial | { material: ArmorMaterial; color?: string; enchanted?: boolean }"
     },
     "AnchorAt": {
-      "doc": "部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底）",
-      "text": "'pivot' | 'center' | 'end'"
+      "doc": "部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底），under 是静止时朝下那一面的中心（头的下巴底下）",
+      "text": "'pivot' | 'center' | 'end' | 'under'"
     },
     "CompositionBlend": {
       "doc": "合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加",

@@ -48,11 +48,15 @@ export function createAnchors(object: THREE.Object3D, parts: Iterable<readonly [
     const box = shapeOf(node, first);
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     const end = center.clone();
+    const under = center.clone();
     if (!box.isEmpty()) {
       const axis = ([0, 1, 2] as const).reduce((best, k) => (Math.abs(center.getComponent(k)) > Math.abs(center.getComponent(best)) ? k : best), 0);
       end.setComponent(axis, (center.getComponent(axis) < 0 ? box.min : box.max).getComponent(axis));
+      const down = new THREE.Vector3(0, -1, 0).applyMatrix4(rest);
+      const low = ([0, 1, 2] as const).reduce((best, k) => (Math.abs(down.getComponent(k)) > Math.abs(down.getComponent(best)) ? k : best), 1);
+      under.setComponent(low, (down.getComponent(low) < 0 ? box.min : box.max).getComponent(low));
     }
-    spots.set(name, { node, rest, points: { pivot: new THREE.Vector3(), center, end } });
+    spots.set(name, { node, rest, points: { pivot: new THREE.Vector3(), center, end, under } });
   }
   const point = new THREE.Vector3();
   return (part, at = 'pivot', out = new THREE.Matrix4()) => {

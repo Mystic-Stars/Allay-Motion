@@ -8,6 +8,10 @@ import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { fxTargets, sceneOf } from '../../../shared/animation/scene3d';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import type { FieldName } from './AnimPropsPanel';
+import { ropePart, socketsOf } from '../../../shared/animation/roles';
+import { isHost } from '../../../shared/animation/attach';
+import { useModelBones } from '../models/modelBones';
+import { partName } from './AttachFields';
 import { Row } from './InspectorFields';
 
 /** 没选目标。图层 id 里不会有下划线 */
@@ -29,6 +33,20 @@ const RANGE: Record<keyof FxNumbers, { min: number; max: number; step: number }>
   flash: { min: 0, max: 8, step: 0.1 },
   every: { min: 0, max: 60, step: 0.1 },
 };
+
+/** 绳子的一头接在角色、模型上时，接在它的哪个部位 */
+function RopePart({ doc, on, value, label, testId, onChange }: { doc: AnimationDoc; on: string | undefined; value: string | undefined; label: string; testId: string; onChange(part: string | undefined): void }) {
+  const { t } = useTranslation();
+  const host = doc.layers.find((l) => l.id === on);
+  const bones = useModelBones(host?.type === 'model' ? host.model : '');
+  if (!isHost(host)) return null;
+  const parts: string[] = host.type === 'model' ? bones.map((b) => b.name) : socketsOf(host);
+  return (
+    <Row label={label}>
+      <EnumField value={value ?? NONE} label={label} testId={testId} options={[{ value: NONE, label: t('anim.fx.whole') }, ...parts.map((p) => ({ value: p, label: partName(t, host, p) }))]} onChange={(v) => onChange(v === NONE ? undefined : v)} />
+    </Row>
+  );
+}
 
 export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
   doc: AnimationDoc;
@@ -57,7 +75,12 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
   const burst = isBurst(layer);
   const values = fxNumbers(layer);
   // 换种类时回到那种特效的缺省值：烟的重力、大小放到光束上没有意义
-  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, ground: undefined, block: kind === 'debris' ? 'minecraft:stone' : kind === 'step' ? 'minecraft:grass_block' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, startPart: undefined, targetPart: undefined, ground: undefined, block: kind === 'debris' ? 'minecraft:stone' : kind === 'step' ? 'minecraft:grass_block' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  /** 换了接着的图层：部位换成新图层的缺省部位 */
+  const tie = (end: 'start' | 'target', id: string) => {
+    const on = doc.layers.find((l) => l.id === id);
+    set({ [end]: on?.id, ...(rope && { [`${end}Part`]: on && ropePart(on) }) });
+  };
   const targets = weather ? [] : fxTargets(doc, layer.id);
   const fields = FX_FIELDS[layer.kind].filter((k) => (k !== 'reach' || bolt || !layer.target) && ((k !== 'splash' && k !== 'overcast' && k !== 'flash') || sceneOf(doc, layer.id) !== null));
   const lit = layer.lit ?? (rope || weather || (hasParticles(layer.kind) && FX_PARTS[layer.kind].at(-1)!.lit));
@@ -78,14 +101,16 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
       )}
       {rope && targets.length > 0 && (
         <Row label={label('start')}>
-          <EnumField value={layer.start ?? NONE} label={label('start')} testId="anim-fx-start" options={[{ value: NONE, label: label('itself') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ start: v === NONE ? undefined : v })} />
+          <EnumField value={layer.start ?? NONE} label={label('start')} testId="anim-fx-start" options={[{ value: NONE, label: label('itself') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => tie('start', v)} />
         </Row>
       )}
+      {rope && <RopePart doc={doc} on={layer.start} value={layer.startPart} label={label('startPart')} testId="anim-fx-start-part" onChange={(v) => set({ startPart: v })} />}
       {targets.length > 0 && (
         <Row label={label(rope ? 'end' : beam ? 'aim' : bolt ? 'strike' : 'target')}>
-          <EnumField value={layer.target ?? NONE} label={label(rope ? 'end' : beam ? 'aim' : bolt ? 'strike' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
+          <EnumField value={layer.target ?? NONE} label={label(rope ? 'end' : beam ? 'aim' : bolt ? 'strike' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => tie('target', v)} />
         </Row>
       )}
+      {rope && <RopePart doc={doc} on={layer.target} value={layer.targetPart} label={label('targetPart')} testId="anim-fx-target-part" onChange={(v) => set({ targetPart: v })} />}
       {fields.map((k) => (
         <Row key={k} label={label(nameOf(k))}>
           <ScrubNumberField value={values[k]} {...RANGE[k]} {...(k === 'count' && weather && { max: MAX_WEATHER_DROPS, step: 50 })} label={label(nameOf(k))} testId={`anim-fx-${k}`} onChange={(v) => set({ [k]: integer(k) ? Math.round(v) : v })} />

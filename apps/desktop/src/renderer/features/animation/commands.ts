@@ -1,6 +1,7 @@
 // 动画工作区的类型化命令（docs/code-editing-and-mcp-plan.md H2；docs/animation-editor.md 第 7 节）。
 // 界面按钮、命令面板、将来内置的 agent 或 MCP 调的是同一套命令：入参、返回值都有 zod schema，write 命令进撤销历史。
 // MCP 本地连接走 app/localAnimation.ts，和这里共用文档操作的纯函数。
+import { ropePart } from '../../../shared/animation/roles';
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
@@ -212,7 +213,7 @@ function ropeFields(parent?: string): Partial<Layer> {
   const home = parent ?? (cur && sceneForNew(cur.doc, 'fx', ui.inside, ui.layer)) ?? ui.inside;
   const start = cur && held && held.type !== 'adjust' && !isPartLayer(held.type) && held.id !== home && compositionOf(cur.doc, held.id) === (home ?? null) ? held : null;
   const size = start && (start.type === 'player' || start.type === 'entity' || start.type === 'block') && typeof start.size === 'number' ? { size: start.size } : {};
-  return { kind: 'rope', name: t('anim.fx.kinds.rope'), color: '#FFFFFF', props: {}, ...size, ...(start && { start: start.id }) } as Partial<Layer>;
+  return { kind: 'rope', name: t('anim.fx.kinds.rope'), color: '#FFFFFF', props: {}, ...size, ...(start && { start: start.id, ...(ropePart(start) && { startPart: ropePart(start) }) }) } as Partial<Layer>;
 }
 
 /** 给模型的一块骨骼加骨骼图层；已经有了就用那一条 */

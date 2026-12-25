@@ -2009,7 +2009,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   // 部位在哪里由引擎的 handle.anchor 量：先把角色摆成那一刻的样子（步态、关节、弯肘、要先够到的目标），量完再摆回来。
 
   /** 部位 → 关节、量关节上的哪一点（同 roles.ts 的 SOCKETS，T-ANIM-200 核对） */
-  const SOCKETS = { head: ['head', 'center'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'], tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'] };
+  const SOCKETS = { head: ['head', 'center'], neck: ['head', 'under'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'], tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'] };
   const anchorM = new THREE.Matrix4();
   const parentOf = (l) => (l.parent >= 0 ? layers[l.parent] : null);
   const targetOf = (aim) => (byId.has(aim.target) ? layers[byId.get(aim.target)] : null);
@@ -2019,7 +2019,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (on.def.type === 'model') return on.bones.filter((b) => b.def.ik).map((b) => ({ name: b.def.id, target: targetOf(b.def.ik) }));
     const out = !ik ? [] : ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((n) => ik[n] && (n === part || (ik.settle === true && n.endsWith('Foot')))).map((name) => ({ name, target: targetOf(ik[name]) }));
     // 头看着目标时，头要转；身体也分担的话，全身都跟着转
-    if (on.def.gaze && (part === 'head' || gazeTurns(on))) out.push({ name: 'gaze', target: targetOf(on.def.gaze) });
+    if (on.def.gaze && (part === 'head' || part === 'neck' || gazeTurns(on))) out.push({ name: 'gaze', target: targetOf(on.def.gaze) });
     return out;
   }
   const turning = new Map();
@@ -2054,11 +2054,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   /** l 挂着的部位在它父级坐标里的矩阵（设计单位）；还没装好、没有这个部位时为 null */
   function anchorOf(l, at, out) {
     const on = parentOf(l);
-    if (!on || !on.anchor) {
-      if (on && on.load) wanted.add(on);
-      return null;
-    }
-    return partOf(on, l.def.attach, at, out);
+    return on && gripOf(on, l.def.attach, at, out);
+  }
+  /** on 的一个部位在 on 的坐标里的矩阵 */
+  function gripOf(on, part, at, out) {
+    if (on.anchor) return partOf(on, part, at, out);
+    if (on.load) wanted.add(on);
+    return null;
   }
   /** 摆成了别的样子、还没摆回来的 */
   const moved = new Set();
@@ -2588,12 +2590,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const light = new THREE.Color();
       const world = new THREE.Vector3();
       const points = Array.from({ length: ROPE_SEGMENTS + 1 }, () => new THREE.Vector3());
-      /** 一头在 t 时刻的位置（所在合成的坐标）。另一头没接东西时返回 false */
+      const grip = new THREE.Matrix4();
+      /** 一头在 t 时刻的位置（所在合成的坐标）；写了部位就在那个部位上，拿不到时是图层的原点。另一头没接东西时返回 false */
       const endAt = (last, t, out) => {
         const id = last ? def.target : def.start;
         const held = byId.has(id) ? layers[byId.get(id)] : null;
         if (last && !held) return false;
         if (held) chainAt(held, t, emitter);
+        const part = last ? def.targetPart : def.startPart;
+        if (held && part && gripOf(held, part, t, grip)) emitter.multiply(grip);
         if (!last && held) emitter.multiply(localThen(self(), t, own));
         else if (!last) chainAt(self(), t, emitter);
         out.setFromMatrixPosition(emitter);
