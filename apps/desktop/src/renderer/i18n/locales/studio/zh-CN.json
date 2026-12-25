@@ -293,9 +293,9 @@
       "category": "分类",
       "categoryHint": "分类，可以不填",
       "previewHint": "指针移上来播放",
-      "exported": "已导出 {{count}} 个动作。",
-      "imported": "已导入 {{count}} 个动作。",
-      "importedSome": "已导入 {{count}} 个动作，{{skipped}} 个已经在库里。",
+      "exported_other": "已导出 {{count}} 个动作。",
+      "imported_other": "已导入 {{count}} 个动作。",
+      "importedSome_other": "已导入 {{count}} 个动作，{{skipped}} 个已经在库里。",
       "errors": {
         "unreadable": "读不了这个文件。",
         "too-large": "动作太大，存不下。缩短时间或减少关键帧再试。",
