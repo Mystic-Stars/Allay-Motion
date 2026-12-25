@@ -50,6 +50,10 @@ export function scriptForRender(source: TemplateSource): { script?: string } {
   return { script: compiled.module };
 }
 
+/** 引擎自带的说法里，写错属性名的那句看不懂；“Error:”这样的开头也不要 */
+const readable = (message: string) =>
+  message.replace(/^(?:[A-Z]\w*)?Error: /, '').replace(/^Cannot (?:add property|assign to read only property) '?([\w$]+)'?.*$/, 'cannot set "$1": there is no such property, or it is fixed once the top of the script has run');
+
 /** 引擎报的错出在脚本里时，换算成原文的行列；不是脚本的错时为 null */
 export function scriptIssueOf(error: unknown, code: string): ScriptIssue | null {
   const d = diagnosticOf(error);
@@ -57,7 +61,7 @@ export function scriptIssueOf(error: unknown, code: string): ScriptIssue | null 
   const compiled = compileScript(code);
   // 数出来的循环行号已经是原文的
   const counted = /at line (\d+)/.exec(d.message);
-  if (counted) return { message: d.message, line: Number(counted[1]) };
+  if (counted) return { message: readable(d.message), line: Number(counted[1]) };
   const at = compiled.ok && d.line !== undefined ? compiled.locate(d.line, d.column ?? 1) : {};
-  return { message: d.message, ...at };
+  return { message: readable(d.message), ...at };
 }

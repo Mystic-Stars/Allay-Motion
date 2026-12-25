@@ -452,7 +452,10 @@
       "viewSelected": "从侧面看选中的图层",
       "searchCommands": "搜索命令",
       "insertKeys": "在当前时刻打关键帧",
-      "toggleHidden": "隐藏或显示选中的图层"
+      "toggleHidden": "隐藏或显示选中的图层",
+      "setScript": "修改动画脚本",
+      "setScriptValue": "调脚本参数",
+      "openScript": "编辑动画脚本"
     },
     "history": {
       "limb": "手脚目标",
@@ -483,7 +486,9 @@
       "start": "开始",
       "byAgent": "助手",
       "scenePreset": "布置灯光",
-      "ground": "落到地面"
+      "ground": "落到地面",
+      "script": "编辑动画脚本",
+      "scriptValue": "调脚本参数"
     },
     "notices": {
       "canvasOverload": "这个画布同一时刻大约放得下 {{max}} 份整幅合成，动画里最多有 {{peak}} 份，这些时刻会画不出来。请把角色、结构和模型放进三维场景，把出现的时间错开，或改用小一点的画布。",
@@ -819,7 +824,15 @@
       "short": "代码",
       "hint": "停手就生效 · Ctrl+S 立即生效",
       "close": "关闭动画代码",
-      "invalid": "代码有问题，预览保持上一份能用的版本："
+      "invalid": "代码有问题，预览保持上一份能用的版本：",
+      "tabs": {
+        "doc": "整份动画",
+        "script": "脚本"
+      },
+      "tabHints": {
+        "doc": "动画文档的原文：图层、关键帧、参数",
+        "script": "一段 JavaScript，每一帧按时间算图层的属性"
+      }
     },
     "codeWindow": {
       "live": "实时预览",
@@ -1917,7 +1930,24 @@
       "issue": "脚本出错，画面用的是上一份能跑的：{{message}}",
       "issueAt": "脚本第 {{line}} 行出错，画面用的是上一份能跑的：{{message}}",
       "renderWaiting": "动画里的脚本还没有运行。请先在预览上方点“运行脚本”。",
-      "renderBroken": "动画里的脚本有错误，请先改好：{{message}}"
+      "renderBroken": "动画里的脚本有错误，请先改好：{{message}}",
+      "title": "动画脚本",
+      "empty": "还没有脚本。直接写，或者从例子开始：",
+      "log": "脚本的输出",
+      "params": "脚本参数",
+      "reset": "恢复“{{name}}”的默认值",
+      "drives": "脚本在写这个属性，画面以脚本为准。在这里改的是脚本读到的原值。点开看脚本",
+      "drivesCamera": "脚本在移动镜头，画面以脚本为准。点开看脚本",
+      "examples": {
+        "swarm": "一群副本飞",
+        "stagger": "依次错开",
+        "orbit": "镜头环绕"
+      },
+      "exampleNeeds": {
+        "swarm": "先添加一个方块、物品之类的图层",
+        "stagger": "先添加两个以上的图层",
+        "orbit": "先把相机换成透视"
+      }
     }
   },
   "cover": {

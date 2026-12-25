@@ -1,0 +1,114 @@
+import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+
+// T-ANIM-185：代码面板的“脚本”页（docs/animation-editor.md 15.7）。从例子开始、边改边看、调参数、标记、撤销、代码窗口。
+
+let launched: Launched | null = null;
+let dir = '';
+test.afterEach(async () => {
+  await launched?.app.close();
+  launched = null;
+  removeUserDataDir(dir);
+});
+
+const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
+const hash = (page: Page, t: number) => page.evaluate((time) => window.__allayTest!.previewHash(time), t);
+const shot = async (page: Page, name: string) => {
+  if (process.env.ALLAY_SHOT) await page.screenshot({ path: join(process.env.ALLAY_SHOT, `${name}.png`) });
+};
+async function dispatch(page: Page, id: string, input?: unknown): Promise<unknown> {
+  const r = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
+  if (!r.ok) throw new Error(`${id}: ${r.message}`);
+  return r.output;
+}
+const doc = {
+  ...newAnimationDoc('Scripted', 'B', { blank: true, duration: 2 }),
+  layers: [{ id: 'box', name: 'box', type: 'rect', width: 60, height: 60, color: '#33aaff', props: {} }],
+};
+const script = async (page: Page) => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { script?: { code: string; values?: Record<string, unknown> } }).script;
+const write = async (page: Page, editor: ReturnType<Page['locator']>, code: string) => {
+  await editor.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(code);
+};
+
+test('T-ANIM-185 从例子开始写脚本：边改边看，参数在检查器里调，被控制的属性有标记，撤销回得去；代码窗口里也能改', async () => {
+  test.setTimeout(120_000);
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { app, page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew');
+  await dispatch(page, 'animSetText', { text: JSON.stringify(doc) });
+  await ready(page);
+  await dispatch(page, 'animOpenScript');
+  await expect(page.getByTestId('anim-code-tab-script')).toHaveAttribute('aria-selected', 'true');
+  // 面板打开后预览变小：基准在这之后取
+  await expect(page.getByTestId('script-examples')).toBeVisible();
+  await ready(page);
+  const plain = await hash(page, 1);
+  await expect(page.getByTestId('script-example-orbit')).toBeDisabled();
+  await page.getByTestId('script-example-swarm').click();
+  await expect(page.getByTestId('script-examples')).toHaveCount(0);
+  await ready(page);
+  const swarm = await hash(page, 1);
+  expect(swarm).not.toBe(plain);
+
+  // 参数：改值不动脚本的文字，能恢复默认
+  await page.getByTestId('props-tab-params').click();
+  const speed = page.getByTestId('script-param-speed');
+  await expect(speed).toBeVisible();
+  await shot(page, 'panel-swarm');
+  await dispatch(page, 'animSetScriptValue', { key: 'speed', value: 3 });
+  await ready(page);
+  expect(await hash(page, 1)).not.toBe(swarm);
+  await page.getByTestId('script-param-reset-speed').click();
+  await ready(page);
+  expect(await hash(page, 1)).toBe(swarm);
+  expect((await script(page))!.values).toBeUndefined();
+
+  // 打字：停手就生效；写错了标出行列，画面留着
+  const editor = page.getByTestId('anim-script-editor').locator('.cm-content');
+  await write(page, editor, `const all = copies('box', 9);\nlog('nine');\nonFrame((t) => { for (const c of all) c.x = (c.index - 4) * 100; });`);
+  await expect.poll(async () => (await script(page))?.code).toContain('nine');
+  await expect(page.getByTestId('anim-script-log')).toHaveText('nine');
+  await ready(page);
+  const row = await hash(page, 1);
+  expect(row).not.toBe(swarm);
+  await write(page, editor, `const all = copies('box', 9);\nonFrame((t) => { for (const c of all) c.xx = 1; });`);
+  await expect(page.getByTestId('anim-script-issue')).toContainText('2');
+  await shot(page, 'panel-issue');
+  expect(await hash(page, 1)).toBe(row);
+  await write(page, editor, `onFrame((t) => { layer('box').x = 200; });`);
+  await expect(page.getByTestId('anim-script-issue')).toHaveCount(0);
+
+  // 标记：检查器里点它能回到脚本
+  await page.getByTestId('anim-code-tab-doc').click();
+  await page.getByTestId('anim-layer').first().click();
+  await page.getByTestId('props-tab-all').click();
+  await page.getByTestId('script-mark-x').first().click();
+  await expect(page.getByTestId('anim-code-tab-script')).toHaveAttribute('aria-selected', 'true');
+  await shot(page, 'panel-mark');
+
+  // 代码窗口
+  const opened = app.waitForEvent('window');
+  await dispatch(page, 'animOpenCodeWindow');
+  const win = await opened;
+  await win.getByTestId('code-window-tab-script').click();
+  const other = win.getByTestId('code-window-script').locator('.cm-content');
+  await expect(other).toContainText("layer('box').x = 200");
+  await write(win, other, `onFrame((t) => { layer('box').x = -200; });`);
+  await expect.poll(async () => (await script(page))?.code).toContain('-200');
+  await expect(editor).toContainText('-200');
+  await shot(win, 'window-script');
+
+  // 撤销一步步回到没有脚本
+  await expect(async () => {
+    await dispatch(page, 'undo');
+    expect(await script(page)).toBeUndefined();
+  }).toPass({ timeout: 20_000, intervals: [50] });
+  await ready(page);
+  expect(await hash(page, 1)).toBe(plain);
+});

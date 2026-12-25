@@ -42,7 +42,7 @@ describe('T-ANIM-7 代码窗口的来源校验', () => {
   });
 
   it('代码窗口发来的消息按 schema 校验', () => {
-    expect(CodeWindowUpSchema.safeParse({ type: 'edit', text: '{}', baseRevision: 1 }).success).toBe(true);
+    expect(CodeWindowUpSchema.safeParse({ type: 'edit', target: 'doc', text: '{}', baseRevision: 1 }).success).toBe(true);
     expect(CodeWindowUpSchema.safeParse({ type: 'edit', text: 1 }).success).toBe(false);
     expect(CodeWindowUpSchema.safeParse({ type: 'eval', code: 'x' }).success).toBe(false);
     expect(CodeWindowUpSchema.safeParse({ type: 'seek', t: 999 }).success).toBe(false);
