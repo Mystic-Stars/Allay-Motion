@@ -162,6 +162,12 @@ const SCENE_FILES: Record<string, unknown> = Object.fromEntries(
 );
 // 有两种状态的方块：lit=true 是荧石的贴图，lit=false 是木板的（T-ANIM-3D-8 的方块状态）
 SCENE_FILES['assets/test/blockstates/lamp.json'] = { variants: { 'lit=false': { model: 'test:block/plank' }, 'lit=true': { model: 'minecraft:block/glowstone' } } };
+const DOOR_BOX = { textures: { t: 'test:scene/plank' }, elements: [{ from: [0, 0, 0], to: [3, 16, 16], faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#t' }])) }] };
+SCENE_FILES['assets/test/models/block/door.json'] = DOOR_BOX;
+SCENE_FILES['assets/test/blockstates/door.json'] = { variants: Object.fromEntries(['lower', 'upper'].flatMap((half) => [[`facing=north,half=${half},hinge=left,open=false`, { model: 'test:block/door', y: 270 }], [`facing=north,half=${half},hinge=left,open=true`, { model: 'test:block/door' }]])) };
+// 箱子的方块模型只有粒子贴图，画面由实体模型来（和游戏里一样）
+SCENE_FILES['assets/minecraft/blockstates/chest.json'] = { variants: { '': { model: 'test:block/none' } } };
+SCENE_FILES['assets/test/models/block/none.json'] = { textures: { particle: 'test:scene/plank' } };
 const readBlockJson: ReadJson = async (path) => SCENE_FILES[path] ?? readStructureJson(path);
 
 /** 三维场景的贴图：按坐标算出来的花纹 */
@@ -238,9 +244,22 @@ async function hutStructure(id: string): Promise<ResourcePayload> {
   const data = { formatVersion: 1, id, format: 'nbt', name: 'hut', size: [3, 3, 3], palette, blocks, dataVersion: null, stats: { solid: 25, distinctStates: 4 }, warnings: [] };
   return { kind: 'structure', data, baked: baked.blocks, warnings: baked.warnings };
 }
+/**
+ * minecraft:test/porch：3 × 2 × 2：后排（z = 0）是整面砖墙，前排（z = 1）是箱子、门的下半、空，门的上半在它上面。
+ * test:door 是虚构的门：关着贴在南面（3 像素厚），打开转到西面
+ */
+async function porchStructure(id: string): Promise<ResourcePayload> {
+  const door = (half: string) => `test:door[facing=north,half=${half},hinge=left,open=false]`;
+  const palette = ['minecraft:air', 'test:brick', 'minecraft:chest[facing=south,type=single,waterlogged=false]', door('lower'), door('upper')];
+  const baked = await bakeBlockStates(palette, readBlockJson);
+  const blocks = Uint16Array.from([1, 1, 1, 2, 3, 0, 1, 1, 1, 0, 4, 0]);
+  const data = { formatVersion: 1, id, format: 'nbt', name: 'porch', size: [3, 2, 2], palette, blocks, dataVersion: null, stats: { solid: 9, distinctStates: 4 }, warnings: [] };
+  return { kind: 'structure', data, baked: baked.blocks, warnings: baked.warnings };
+}
 async function fakeStructure(id: string): Promise<ResourcePayload | null> {
   if (id === 'minecraft:test/hut') return hutStructure(id);
   if (id === 'minecraft:test/many') return manyStructure(id);
+  if (id === 'minecraft:test/porch') return porchStructure(id);
   if (id !== 'minecraft:test/row') return null;
   const palette = ['minecraft:air', 'test:cube_a', 'test:cube_b', 'test:half'];
   const baked = await bakeBlockStates(palette, readStructureJson);
@@ -266,7 +285,7 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
   if (kind === 'model') return fakeModel(id);
   if (kind === 'item-model') return fakeItemModel(id);
   // 不在方块目录里的方块（docs/03-assets.md 3.7.2）：只有上面虚构的 test: 方块状态（原版 ID 照旧没有，别的测试不受影响）
-  if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone')) {
+  if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone' || id.startsWith('minecraft:chest['))) {
     const baked = (await bakeBlockStates([id], readBlockJson)).blocks[0];
     return baked && baked.fallback !== 'placeholder' ? { kind: 'block-model', data: baked } : null;
   }

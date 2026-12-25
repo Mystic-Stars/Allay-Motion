@@ -49,6 +49,10 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('split'), ids, t }).describe('Cut layers in two at t. ids of the result are the later halves'),
   z.strictObject({ op: z.literal('align'), ids, to: z.enum(['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY']), t: t.optional() }).describe('One layer aligns to the canvas, several to each other. Uses what is seen at t'),
   z.strictObject({ op: z.literal('ground'), id: layer, t: t.optional(), path: z.boolean().optional().describe('Follow the ground the whole time instead of only at t') }).describe('Stand a character on the structure below it'),
+  z.strictObject({
+    op: z.literal('blockMotion'), id: layer.describe('A structure, cell or block layer'), motion: z.enum(['open', 'close', 'hide', 'show']), t,
+    at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]).optional().describe('Structure layer only: which block, [x, y, z] from its lowest corner'),
+  }).describe('Swing a door, trapdoor or gate, lift a chest or shulker box lid, flip a lever, press a button, or make one block vanish or appear, with natural timing. On a structure it adds the cell layer when needed and returns its id'),
   z.strictObject({ op: z.literal('scenePreset'), id: layer.describe('A 3D scene'), preset: z.enum(['sunset', 'day', 'night']), look: z.boolean().optional().describe('false changes only the lights, not sky, fog and depth of field') }).describe('Light a 3D scene'),
 ]);
 

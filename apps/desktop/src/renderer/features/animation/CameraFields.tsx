@@ -13,7 +13,7 @@ import { compositionPath, outerForInside } from '../../../shared/animation/compo
 import { docDuration, timeShifts } from '../../../shared/animation/resolve';
 import { focusTargets } from '../../../shared/animation/scene3d';
 import { cloneJson } from '../../../shared/animation/share';
-import { CAMERA_CURVES, CameraDriftSchema, MAX_KEYS, type AnimationDoc, type CameraDrift, type CameraMotion, type Layer, type Perspective } from '../../../shared/animation/schema';
+import { CAMERA_CURVES, CameraDriftSchema, isPartLayer, MAX_KEYS, type AnimationDoc, type CameraDrift, type CameraMotion, type Layer, type Perspective } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
@@ -165,7 +165,7 @@ function MotionFields({ doc, camera, motion, scene, save }: LensProps & { motion
   const keyTime = useRef(time);
   const targets = useMemo(() => {
     const own = scene && new Set([...focusTargets(doc, scene).map((l) => l.id), motion.target]);
-    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust' && layer.type !== 'bone' && (!own || own.has(layer.id)));
+    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust' && !isPartLayer(layer.type) && (!own || own.has(layer.id)));
     const counts = new Map<string, number>();
     for (const { layer } of items) counts.set(layer.name, (counts.get(layer.name) ?? 0) + 1);
     return items.map(({ layer, depth }) => ({

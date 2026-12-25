@@ -355,6 +355,9 @@
       "setSkin": "Set skin",
       "newModel": "New model",
       "editModel": "Edit model",
+      "addCell": "Animate a block of the structure",
+      "pickCell": "Pick a block on the canvas",
+      "blockMotion": "Open, close or hide a block",
       "addBone": "Animate a bone",
       "poseModel": "Pose on the canvas",
       "setModel": "Set model",
@@ -463,6 +466,8 @@
       "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
+      "blockMotion": "Open, close or hide a block",
+      "cell": "Animate a block",
       "bone": "Add bone",
       "newModel": "New model",
       "skin": "Change skin",
@@ -514,6 +519,7 @@
       "structure": "Structure",
       "model": "Model",
       "bone": "Bone",
+      "cell": "Single block",
       "light": "Light",
       "fx": "Effect"
     },
@@ -769,6 +775,7 @@
       "intensity": "Intensity",
       "colorMix": "Color mix",
       "ik": "Goal strength",
+      "open": "Open",
       "goalX": "Goal X",
       "goalY": "Goal Y",
       "goalZ": "Goal Z",
@@ -1282,6 +1289,35 @@
       "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
       "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity.",
       "modelHint": "“Breaks at” counts from the layer's in point. A model breaks into its boxes, and big boxes are cut further; “Pieces per side” is along the longest side of the model. Once broken, the pieces keep the pose of that moment and ignore keyframes and bones, except opacity."
+    },
+    "cells": {
+      "at": "Position",
+      "block": "Block there",
+      "empty": "Nothing here",
+      "outside": "Outside the structure",
+      "pick": "Pick a block to animate",
+      "picking": "Click a block in the picture. Esc cancels.",
+      "pickHint": "Pick a block to open a chest or door, move it, swap it or hide it. You can also double-click it in the picture.",
+      "motion": "At playhead",
+      "motions": {
+        "open": "Open",
+        "close": "Close",
+        "hide": "Hide",
+        "show": "Show"
+      },
+      "replace": "Replace block",
+      "missed": "No block of this structure here",
+      "hint": "X, Y and Z are in blocks and turn around the middle of the block. Outside the visible time the block goes back to how it was built.",
+      "errors": {
+        "layer": "This layer has no block to move",
+        "locked": "This layer is locked",
+        "at": "Pick a block first",
+        "cell": "There is no block here",
+        "repeat": "Turn off the repeater of the structure first",
+        "opens": "This block does not open",
+        "linked": "This property is linked to another layer",
+        "limit": "Too many keyframes or layers, or the property is bound to a parameter"
+      }
     },
     "scene3d": {
       "name": "3D scene",
