@@ -988,6 +988,12 @@ export interface TemplateInstance {
   content?(): Iterable<ContentPart>;
   /** 动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用） */
   script?(): { controlled: Record<string, string[]>; logs: string[] };
+  /** 脚本在这几个时刻写出的值，转成关键帧用（可选，只给动画编辑器用） */
+  scriptSamples?(times: readonly number[]): {
+    known: number;
+    tracks: { layer: string; copy: number; prop: string; values: Float64Array<ArrayBuffer> }[];
+    copies: { layer: string; copy: number; delay: number; offset: [number, number, number]; plain: boolean; block?: string }[];
+  };
   dispose?(): void;
 }
 

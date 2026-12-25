@@ -27,7 +27,10 @@ import {
   LoadRequestSchema,
   ScriptModuleSchema,
   ScriptReportSchema,
+  ScriptSamplesSchema,
+  ScriptSampleTimesSchema,
   type ScriptReport,
+  type ScriptSamples,
   OpaqueSchema,
   ParamValuesSchema,
   ResizeSchema,
@@ -128,6 +131,8 @@ export interface EngineApi {
   setParams(params: ParamValues, script?: string | null): Promise<LoadResult>;
   /** 动画脚本现在控制着什么（TemplateInstance.script）；没有脚本时是 null */
   scriptReport(): Promise<ScriptReport | null>;
+  /** 脚本在这几个时刻写出的值（转成关键帧）；没有脚本时是 null */
+  scriptSamples(times: number[]): Promise<ScriptSamples | null>;
   resize(width: number, height: number): Promise<void>;
   render(t: number, quality?: FrameQuality): Promise<FrameStats>;
   renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer>;
@@ -484,6 +489,13 @@ export class Engine implements EngineApi {
   scriptReport(): Promise<ScriptReport | null> {
     const report = this.active?.instance.script?.();
     return Promise.resolve(report ? ScriptReportSchema.parse(report) : null);
+  }
+
+  async scriptSamples(times: number[]): Promise<ScriptSamples | null> {
+    const at = ScriptSampleTimesSchema.parse(times);
+    await this.idle();
+    const samples = this.active?.instance.scriptSamples?.(at);
+    return samples ? ScriptSamplesSchema.parse(samples) : null;
   }
 
   /** script 不写是沿用现在的脚本，null 是去掉 */

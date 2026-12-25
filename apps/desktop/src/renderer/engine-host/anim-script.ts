@@ -50,9 +50,15 @@ export function scriptForRender(source: TemplateSource): { script?: string } {
   return { script: compiled.module };
 }
 
+/** 常猜错的属性名 */
+const MEANT = new Map([...['rot', 'rotation', 'angle', 'rotate'].map((k) => [k, 'rotX, rotY or rotZ (degrees)'] as const), ...['size', 'width', 'height'].map((k) => [k, 'scale, scaleX, scaleY or scaleZ'] as const), ['alpha', 'opacity'], ['visible', 'opacity']]);
+
 /** 引擎自带的说法里，写错属性名的那句看不懂；“Error:”这样的开头也不要 */
 const readable = (message: string) =>
-  message.replace(/^(?:[A-Z]\w*)?Error: /, '').replace(/^Cannot (?:add property|assign to read only property) '?([\w$]+)'?.*$/, 'cannot set "$1": there is no such property, or it is fixed once the top of the script has run');
+  message
+    .replace(/^(?:[A-Z]\w*)?Error: /, '')
+    .replace(/^Cannot (?:add property|assign to read only property) '?([\w$]+)'?.*$/, (_, name: string) =>
+      MEANT.has(name) ? `there is no property "${name}"; use ${MEANT.get(name)!}` : `cannot set "${name}": there is no such property, or it is fixed once the top of the script has run`);
 
 /** 引擎报的错出在脚本里时，换算成原文的行列；不是脚本的错时为 null */
 export function scriptIssueOf(error: unknown, code: string): ScriptIssue | null {

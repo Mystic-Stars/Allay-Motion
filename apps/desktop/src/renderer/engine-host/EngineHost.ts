@@ -23,7 +23,10 @@ import {
   type ShaderPackData,
   LoadResultSchema,
   ScriptReportSchema,
+  ScriptSamplesSchema,
+  MAX_SCRIPT_SAMPLES,
   type ScriptReport,
+  type ScriptSamples,
   TemplateDiagnosticSchema,
   diagnosticOf,
   type TemplateDiagnostic,
@@ -233,6 +236,32 @@ export class EngineHost {
   /** 动画脚本现在控制着哪些属性、输出了什么 */
   async scriptReport(): Promise<ScriptReport | null> {
     return ScriptReportSchema.nullable().parse(await this.call('scriptReport', this.limit('previewFrame'), () => this.api.scriptReport()));
+  }
+
+  /** 脚本在这些时刻写出的值。分批取；取的途中才第一次写到的属性，前面几批没有，就从头再取 */
+  async scriptSamples(times: readonly number[]): Promise<ScriptSamples | null> {
+    for (let known = -1; ; ) {
+      const parts: ScriptSamples[] = [];
+      for (let i = 0; i < times.length; i += MAX_SCRIPT_SAMPLES) {
+        const part = ScriptSamplesSchema.nullable().parse(await this.call('scriptSamples', this.limit('exportFrame'), () => this.api.scriptSamples(times.slice(i, i + MAX_SCRIPT_SAMPLES))));
+        if (!part) return null;
+        parts.push(part);
+      }
+      const last = parts.at(-1)!;
+      if (last.known === known || parts.every((p) => p.known === last.known)) {
+        const tracks = last.tracks.map((track, k) => {
+          const values = new Float64Array(times.length);
+          let at = 0;
+          for (const p of parts) {
+            values.set(p.tracks[k]!.values, at);
+            at += p.tracks[k]!.values.length;
+          }
+          return { ...track, values };
+        });
+        return { ...last, tracks };
+      }
+      known = last.known;
+    }
   }
 
   /** 图层现在用的贴图（在画面上画贴图用，docs/model-editor.md 1） */

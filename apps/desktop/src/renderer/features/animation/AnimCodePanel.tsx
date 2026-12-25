@@ -14,6 +14,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { CodeSync, endCodeBurst } from './codeText';
 import { codeWindowAvailable } from './codeWindow';
 import { plainCodeView } from './plainCodeView';
+import { ScriptBake } from './ScriptBake';
 import { ScriptPanel } from './ScriptPanel';
 import { useAnimationUi } from './uiState';
 
@@ -102,6 +103,7 @@ export function AnimCodePanel() {
         <Tabs />
         <span title={t('anim.code.hint')} className="min-w-0 truncate text-xs text-fg-subtle">{t('anim.code.hint')}</span>
         <span className="flex-1" />
+        {script && <ScriptBake />}
         {codeWindowAvailable() && (
           <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.openCodeWindow')} title={t('anim.commands.openCodeWindow')} data-testid="anim-code-window" onClick={() => trigger('animOpenCodeWindow')}>
             <AppWindow size={ICON.md - 1} />

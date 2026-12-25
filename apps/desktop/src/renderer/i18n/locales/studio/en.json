@@ -456,7 +456,8 @@
       "toggleHidden": "Hide or show selected layers",
       "setScript": "Edit animation script",
       "setScriptValue": "Adjust script parameter",
-      "openScript": "Edit animation script"
+      "openScript": "Edit animation script",
+      "bakeScript": "Convert script to keyframes"
     },
     "history": {
       "limb": "Limb goal",
@@ -489,7 +490,8 @@
       "scenePreset": "Set up lighting",
       "ground": "Put on ground",
       "script": "Edit animation script",
-      "scriptValue": "Adjust script parameter"
+      "scriptValue": "Adjust script parameter",
+      "bakeScript": "Convert script to keyframes"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -1957,6 +1959,22 @@
         "swarm": "Add a layer such as a block or an item first",
         "stagger": "Add two or more layers first",
         "orbit": "Switch the camera to perspective first"
+      },
+      "bake": "Convert to keyframes",
+      "baking": "Converting…",
+      "bakeHint": "Replaces what the script writes in each frame with ordinary keyframes that you can adjust in the timeline. The script is removed and copies become separate layers. Undo brings it all back in one step.",
+      "tolerance": "Largest error (px)",
+      "baked": "Converted to {{keys}} keyframes on {{layers}} layers. Undo brings the script back.",
+      "bakeErrors": {
+        "none": "This animation has no script",
+        "busy": "The previous conversion is still running",
+        "changed": "The animation changed during the conversion, so nothing was written. Try again",
+        "too-large": "The result is too large to store. Allow a larger error, or use fewer copies",
+        "layers": "The result would have {{count}} layers, which is over the limit. Use fewer copies",
+        "keys": "\"{{layer}}\" moves too irregularly to fit in one track. Allow a larger error, or shorten the animation",
+        "remap": "\"{{layer}}\" is inside a composition with changed speed, so it cannot be converted",
+        "arranged": "The replicator of \"{{layer}}\" rotates or scales its copies, so it cannot be converted. Declare the copies with copies() instead",
+        "script": "Could not convert to keyframes: {{message}}"
       }
     }
   },

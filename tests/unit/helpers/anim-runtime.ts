@@ -46,7 +46,7 @@ function worldOf(o: Object3D): Matrix4 {
 }
 
 /** code 不给时用转成模板的代码（文档嵌在里面）；给了就用它（比如编辑时的预览模板，文档在参数里） */
-export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc), roles?: Partial<Pick<SetupContext['resources'], 'player' | 'entity' | 'model'>>): Promise<Run> {
+export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc), roles?: Partial<Pick<SetupContext['resources'], 'player' | 'entity' | 'model'>>, ease: object = { linear: (x: number) => x, from: () => (x: number) => x, bezier: () => (x: number) => x }): Promise<Run> {
   const mod = (await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)) as { default: TemplateModule };
   const drawn: Drawn[] = [];
   const cues: Run['cues'] = [];
@@ -159,7 +159,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     setShaderLayer: () => undefined,
     random: (key = 'default') => createRng(0, key),
     noise2D: () => 0,
-    ease: { linear: (x: number) => x, from: () => (x: number) => x, bezier: () => (x: number) => x },
+    ease,
     math: {},
     time: { segment: () => 0 },
     audio: { cue: (sound: string | null, at: number, opts?: unknown) => void cues.push({ sound, at, opts }) },
