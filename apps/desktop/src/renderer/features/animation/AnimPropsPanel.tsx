@@ -46,6 +46,8 @@ import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../sh
 import { splitSegment } from '../../../shared/animation/path';
 import { canParent, parentOptions } from './parenting';
 import { PickWhip } from './PickWhip';
+import { ScriptMark } from './ScriptMark';
+import { ScriptParams } from './ScriptParams';
 import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { linkedFrame } from '../../../shared/animation/property-links';
@@ -386,6 +388,7 @@ function DocumentSettings({ doc, resolved, tab }: { doc: AnimationDoc; resolved:
       {on('camera') && <CameraFields doc={doc} />}
       {on('params') && <>
       <ParamsSection doc={doc} />
+      <ScriptParams doc={doc} />
       <Group id="template" title={t('anim.props.asTemplate')}>
         <p className="pb-2 text-xs leading-snug text-fg-subtle">{origin ? t('anim.props.fromTemplateHint', { name: originName ? localized(originName, i18n.language) : origin.id }) : t('anim.props.asTemplateHint')}</p>
         <div className="flex flex-wrap gap-[5px]">
@@ -844,6 +847,7 @@ export function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc
           </button>
         }
         bind={<>
+          <ScriptMark target={layer.id} prop={prop} />
           <button type="button" title={title} aria-label={title} aria-pressed={linked} aria-expanded={open} data-testid={`anim-link-${prop}`} className={cn('grid size-5 shrink-0 place-items-center rounded-sm hover:bg-control', linked ? 'text-primary' : 'text-fg-muted')} onClick={() => setOpen(!open)}><PlugsConnected size={ICON.xs} /></button>
           {target && !linked ? <BindButton doc={doc} target={target} label={`${layer.name} · ${label}`} /> : <span className="size-5 shrink-0" />}
         </>}

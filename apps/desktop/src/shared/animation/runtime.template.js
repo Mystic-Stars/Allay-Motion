@@ -3106,6 +3106,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const cam = def ? def.camera : doc.camera;
         const aim = def ? byDef.get(byId.has(cam.motion.target) ? layers[byId.get(cam.motion.target)].def : null) : target;
         const base = {};
+        const key = def ? `${def.id}.camera` : '$camera';
         const over = () => {
           let o = scripted.cameras.get(def);
           if (!o) scripted.cameras.set(def, (o = { values: {}, look: null }));
@@ -3120,9 +3121,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             const v = base[prop];
             return prop === 'z' ? v - distanceOf(cam) : prop === 'pitch' || prop === 'yaw' || prop === 'roll' ? v / DEG : v;
           },
-          write: (prop, value) => void (over().values[prop] = value),
-          lookAt: (x, y, z) => void (over().look = [x, y, z]),
-          lookAtLayer: (i, copy) => void (over().look = pointOf(byDef.get(scripted.originals[i]), copy)),
+          write(prop, value) {
+            over().values[prop] = value;
+            mark(key, prop);
+          },
+          lookAt(x, y, z) {
+            over().look = [x, y, z];
+            mark(key, 'yaw');
+          },
+          lookAtLayer: (i, copy) => void (mark(key, 'yaw'), over().look = pointOf(byDef.get(scripted.originals[i]), copy)),
         };
       },
     };

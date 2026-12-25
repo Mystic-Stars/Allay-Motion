@@ -4,7 +4,7 @@
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
-import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
+import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FileJs, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
@@ -26,6 +26,8 @@ import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
+import { openScript } from './ScriptMark';
+import { MAX_SCRIPT_CHARS, SCRIPT_PARAM_KEY_RE } from '../../../shared/animation/script';
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
@@ -363,6 +365,40 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     },
   }),
   defineCommand({
+    id: 'animSetScript',
+    titleKey: 'anim.commands.setScript',
+    effect: 'write',
+    undoLabelKey: 'anim.history.script',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 空白的脚本就是没有脚本
+    input: z.strictObject({ code: z.string().max(MAX_SCRIPT_CHARS).nullable() }),
+    output: z.boolean(),
+    run: ({ code }) =>
+      editDoc((doc) => {
+        if (code === null || code.trim() === '') delete doc.script;
+        else doc.script = { ...doc.script, code };
+      }),
+  }),
+  defineCommand({
+    id: 'animSetScriptValue',
+    titleKey: 'anim.commands.setScriptValue',
+    effect: 'write',
+    undoLabelKey: 'anim.history.scriptValue',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // null 是回到脚本里写的默认值
+    input: z.strictObject({ key: z.string().regex(SCRIPT_PARAM_KEY_RE), value: z.union([z.number().refine(Number.isFinite), z.boolean(), z.string().max(500)]).nullable() }),
+    output: z.boolean(),
+    run: ({ key, value }) =>
+      editDoc((doc) => {
+        if (!doc.script) return;
+        const { [key]: _old, ...values } = doc.script.values ?? {};
+        if (value !== null) values[key] = value;
+        doc.script = { code: doc.script.code, ...(Object.keys(values).length > 0 && { values }) };
+      }),
+  }),
+  defineCommand({
     id: 'animAddLayer',
     titleKey: 'anim.commands.addLayer',
     icon: Plus,
@@ -626,6 +662,15 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     effect: 'read',
     enabled: isAnimationActive,
     run: () => useAnimationUi.getState().setCodeOpen(!useAnimationUi.getState().codeOpen),
+  }),
+  defineCommand({
+    id: 'animOpenScript',
+    titleKey: 'anim.commands.openScript',
+    category: 'view',
+    icon: FileJs,
+    effect: 'read',
+    enabled: isAnimationActive,
+    run: openScript,
   }),
 ];
 

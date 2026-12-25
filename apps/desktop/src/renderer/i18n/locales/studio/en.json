@@ -453,7 +453,10 @@
       "viewSelected": "Look at the selected layer",
       "searchCommands": "Search commands",
       "insertKeys": "Insert keyframes here",
-      "toggleHidden": "Hide or show selected layers"
+      "toggleHidden": "Hide or show selected layers",
+      "setScript": "Edit animation script",
+      "setScriptValue": "Adjust script parameter",
+      "openScript": "Edit animation script"
     },
     "history": {
       "limb": "Limb goal",
@@ -484,7 +487,9 @@
       "start": "Start",
       "byAgent": "Assistant",
       "scenePreset": "Set up lighting",
-      "ground": "Put on ground"
+      "ground": "Put on ground",
+      "script": "Edit animation script",
+      "scriptValue": "Adjust script parameter"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -821,7 +826,15 @@
       "short": "Code",
       "hint": "Applies when you pause · Ctrl+S applies now",
       "close": "Close animation code",
-      "invalid": "The code has a problem; the preview keeps the last working version:"
+      "invalid": "The code has a problem; the preview keeps the last working version:",
+      "tabs": {
+        "doc": "Whole animation",
+        "script": "Script"
+      },
+      "tabHints": {
+        "doc": "The text of the animation document: layers, keyframes and parameters",
+        "script": "JavaScript that computes layer properties from the time of each frame"
+      }
     },
     "codeWindow": {
       "live": "Live preview",
@@ -1927,7 +1940,24 @@
       "issue": "The script has an error, so the preview uses the last version that worked: {{message}}",
       "issueAt": "The script has an error on line {{line}}, so the preview uses the last version that worked: {{message}}",
       "renderWaiting": "The script in this animation is not running yet. Choose “Run script” above the preview first.",
-      "renderBroken": "The script in this animation has an error. Fix it first: {{message}}"
+      "renderBroken": "The script in this animation has an error. Fix it first: {{message}}",
+      "title": "Animation script",
+      "empty": "No script yet. Start typing, or begin with an example:",
+      "log": "Script output",
+      "params": "Script parameters",
+      "reset": "Reset \"{{name}}\" to its default",
+      "drives": "The script writes this property, and the picture follows the script. Editing here changes the value the script reads. Click to see the script",
+      "drivesCamera": "The script moves the camera, and the picture follows the script. Click to see the script",
+      "examples": {
+        "swarm": "Flying copies",
+        "stagger": "One after another",
+        "orbit": "Circling camera"
+      },
+      "exampleNeeds": {
+        "swarm": "Add a layer such as a block or an item first",
+        "stagger": "Add two or more layers first",
+        "orbit": "Switch the camera to perspective first"
+      }
     }
   },
   "cover": {

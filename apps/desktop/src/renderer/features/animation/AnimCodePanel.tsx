@@ -4,6 +4,7 @@
 import type { CodeViewDiagnostic, CodeViewHandle, CodeViewProvider } from '@allay/host-api';
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
+import { cn } from '@allay/ui/lib/utils';
 import { AppWindow, WarningCircle, X } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +14,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { CodeSync, endCodeBurst } from './codeText';
 import { codeWindowAvailable } from './codeWindow';
 import { plainCodeView } from './plainCodeView';
+import { ScriptPanel } from './ScriptPanel';
 import { useAnimationUi } from './uiState';
 
 type Issue = { message: string; path: string; line?: number; column?: number };
@@ -61,8 +63,34 @@ function CodeEditor({ provider, label, issues }: { provider: CodeViewProvider; l
   return <div ref={ref} className="min-h-0 flex-1 overflow-hidden" data-testid="anim-code-editor" onBlur={() => sync.current?.flush()} />;
 }
 
+const TABS = ['doc', 'script'] as const;
+
+function Tabs() {
+  const { t } = useTranslation();
+  const tab = useAnimationUi((s) => s.codeTab);
+  return (
+    <div role="tablist" aria-label={t('anim.code.title')} className="flex shrink-0 items-center gap-0.5"
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const next = tab === 'doc' ? 'script' : 'doc';
+        useAnimationUi.setState({ codeTab: next });
+        e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
+      }}>
+      {TABS.map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1} title={t(`anim.code.tabHints.${id}`)} data-tab={id} data-testid={`anim-code-tab-${id}`}
+          className={cn('h-6 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors duration-(--dur-1)', id === tab ? 'bg-control-hi font-semibold text-foreground' : 'text-fg-muted hover:bg-control hover:text-foreground')}
+          onClick={() => useAnimationUi.setState({ codeTab: id })}>
+          {t(`anim.code.tabs.${id}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AnimCodePanel() {
   const { t } = useTranslation();
+  const script = useAnimationUi((s) => s.codeTab === 'script');
   const id = useProjectStore((s) => s.template?.ref.id);
   const issues = useProjectStore((s) => s.template?.animation?.issues ?? NO_ISSUES);
   const view = useCodeView();
@@ -71,6 +99,7 @@ export function AnimCodePanel() {
     <div className="flex h-full min-h-0 flex-col" data-testid="anim-code">
       <div className="flex h-panel-head shrink-0 items-center gap-2 pr-2 pl-3.5">
         <span className="shrink-0 text-[12.5px] font-semibold text-foreground">{label}</span>
+        <Tabs />
         <span title={t('anim.code.hint')} className="min-w-0 truncate text-xs text-fg-subtle">{t('anim.code.hint')}</span>
         <span className="flex-1" />
         {codeWindowAvailable() && (
@@ -84,9 +113,9 @@ export function AnimCodePanel() {
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-xl">
         {/* 编辑器还在加载时先空着，不闪一下文本框 */}
-        {view !== undefined && <CodeEditor key={id} provider={view ?? plainCodeView} label={label} issues={issues} />}
+        {view !== undefined && (script ? <ScriptPanel key={id} provider={view ?? plainCodeView} /> : <CodeEditor key={id} provider={view ?? plainCodeView} label={label} issues={issues} />)}
       </div>
-      {issues.length > 0 && (
+      {!script && issues.length > 0 && (
         <ul className="flex max-h-32 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-3.5 py-2 text-xs" data-testid="anim-code-issues" aria-live="polite">
           <li className="flex items-center gap-1.5 text-fg-muted">
             <WarningCircle size={ICON.sm} weight="fill" className="text-danger" />

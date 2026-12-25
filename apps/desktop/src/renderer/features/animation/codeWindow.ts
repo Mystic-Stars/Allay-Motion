@@ -14,7 +14,9 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { create } from 'zustand';
-import { commitCode, endCodeBurst } from './codeText';
+import { useScriptStatus } from '../preview/previewScript';
+import { commitCode, commitScript, endCodeBurst } from './codeText';
+import { useScriptConsent } from './scriptTrust';
 import { currentAnimation, setAnimationText } from './source';
 import { useAnimationUi } from './uiState';
 
@@ -44,10 +46,17 @@ function stateMessage(): CodeWindowDown {
   const s = useProjectStore.getState();
   const anim = s.template?.animation;
   const settings = useUiStore.getState().settings;
+  const { issue, report } = useScriptStatus.getState();
   return {
     type: 'state',
     text: anim?.text ?? null,
     issues: anim ? anim.issues.slice(0, 20).map((i) => ({ message: i.message.slice(0, 2000), path: i.path.slice(0, 500), ...(i.line ? { line: i.line } : {}), ...(i.column ? { column: i.column } : {}) })) : [],
+    script: {
+      code: anim?.doc.script?.code ?? '',
+      readOnly: useScriptConsent.getState().waiting !== null,
+      issue: issue && { message: issue.message.slice(0, 2000), ...(issue.line ? { line: issue.line } : {}), ...(issue.column ? { column: issue.column } : {}) },
+      logs: [...(report?.logs ?? [])],
+    },
     revision: s.revision,
     title: (anim?.doc.name ?? i18next.t('anim.code.title')).slice(0, 200),
     theme: settings.theme,
@@ -124,7 +133,8 @@ export function startCodeWindowBridge(): void {
         publishTime(true);
         break;
       case 'edit':
-        commitCode(m.text, 'module:code-window');
+        if (m.target === 'script') commitScript(m.text, 'module:code-window');
+        else commitCode(m.text, 'module:code-window');
         break;
       case 'seek':
         useTransportStore.getState().setPlaying(false);
@@ -150,6 +160,8 @@ export function startCodeWindowBridge(): void {
   useUiStore.subscribe((s, prev) => {
     if (s.settings.theme !== prev.settings.theme || s.settings.reducedMotion !== prev.settings.reducedMotion) publishState();
   });
+  useScriptStatus.subscribe(publishState);
+  useScriptConsent.subscribe(publishState);
   i18next.on('languageChanged', () => publishState());
   useTransportStore.subscribe((s, prev) => {
     if (s.time !== prev.time || s.playing !== prev.playing) publishTime(s.playing !== prev.playing);

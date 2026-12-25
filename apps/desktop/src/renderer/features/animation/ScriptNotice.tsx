@@ -5,16 +5,17 @@ import { FileJs, Play, WarningCircle } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { useScriptStatus } from '../preview/previewScript';
 import { allowScript, useScriptConsent } from './scriptTrust';
+import { openScript } from './ScriptMark';
 import { useAnimationUi } from './uiState';
 
 export function ScriptNotice() {
   const { t } = useTranslation();
   const waiting = useScriptConsent((s) => s.waiting !== null);
   const issue = useScriptStatus((s) => s.issue);
-  const codeOpen = useAnimationUi((s) => s.codeOpen);
+  const shown = useAnimationUi((s) => s.codeOpen && s.codeTab === 'script');
   if (!waiting && !issue) return null;
-  const show = !codeOpen && (
-    <Button variant="ghost" size="sm" onClick={() => useAnimationUi.getState().setCodeOpen(true)} data-testid="script-show">
+  const show = !shown && (
+    <Button variant="ghost" size="sm" onClick={openScript} data-testid="script-show">
       {t('anim.script.show')}
     </Button>
   );
