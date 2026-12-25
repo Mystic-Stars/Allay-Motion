@@ -123,7 +123,26 @@ export function projectedCubeHalf(rotXDeg: number, rotYDeg: number, dimensions: 
 }
 
 /** 引擎量出来的内容大小（ContentBounds）：文字是设计单位，结构是格 */
-export type MeasuredBounds = Readonly<Record<string, { readonly min: readonly number[]; readonly max: readonly number[] }>>;
+export type MeasuredBounds = Readonly<Record<string, {
+  readonly min?: readonly number[] | undefined;
+  readonly max?: readonly number[] | undefined;
+  /** 挂在部位上的图层：那个部位在父级坐标里的矩阵（6.27）。没有时按父级的原点算 */
+  readonly socket?: SocketMatrix | undefined;
+}>>;
+/** 4×4，列优先，设计单位 */
+export type SocketMatrix = readonly number[];
+
+/** 从父级的坐标走到部位的坐标 */
+export function mounted(parent: Basis | undefined, socket: SocketMatrix | undefined): Basis {
+  const at = parent ?? basis(undefined, { x: 0, y: 0, z: 0 }, 0, 0, 0, 1);
+  if (!socket) return at;
+  const go = (i: number) => {
+    const axis = (k: 'x' | 'y' | 'z') => socket[i]! * at.right[k] + socket[i + 1]! * at.up[k] + socket[i + 2]! * at.back[k];
+    return { x: axis('x'), y: axis('y'), z: axis('z') };
+  };
+  const o = go(12);
+  return { origin: { x: at.origin.x + o.x, y: at.origin.y + o.y, z: at.origin.z + o.z }, right: go(0), up: go(4), back: go(8) };
+}
 type Extent = { hw: number; hh: number; mx?: number; my?: number };
 
 /** 一个字大约几个字体像素宽：中日韩文字、全角标点 9，其余 6（游戏字体的常见宽度，含字间距） */
@@ -137,7 +156,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     return { hw: c.hw / (Math.abs(ax) || 1), hh: c.hh / (Math.abs(ay) || 1) };
   };
   const m = measured?.[layer.id];
-  if (m && layer.type === 'text') {
+  if (m?.min && m.max && layer.type === 'text') {
     const [x0, y0, x1, y1] = [m.min[0]!, m.min[1]!, m.max[0]!, m.max[1]!];
     return { hw: (x1 - x0) / 2, hh: (y1 - y0) / 2, mx: (x0 + x1) / 2, my: (y0 + y1) / 2 };
   }
@@ -227,10 +246,14 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     const depthAt = v('z') + (on?.z ?? 0);
     const s = v('scale');
     const axes = stretchOf(v);
-    const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on?.rotZ ?? 0), s * axes[0], s * axes[1]));
+    const socket = parentFrame && l.attach !== undefined ? measured?.[l.id]?.socket : undefined;
+    let from = parentFrame ? parentFrame.world : IDENTITY;
+    if (socket) from = multiply(from, { a: socket[0]!, b: socket[1]!, c: socket[4]!, d: socket[5]!, e: socket[12]!, f: socket[13]! });
+    const world = multiply(from, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on?.rotZ ?? 0), s * axes[0], s * axes[1]));
     if (spatial) {
       const rad = Math.PI / 180;
-      const base = parentFrame ? planes[parentFrame.index] : undefined;
+      const on3 = parentFrame ? planes[parentFrame.index] : undefined;
+      const base = socket ? mounted(on3, socket) : on3;
       const pos = { x: v('x') + (on?.x ?? 0), y: v('y') + (on?.y ?? 0), z: depthAt };
       parents[i] = basis(base, { x: 0, y: 0, z: pos.z }, 0, 0, 0, 1);
       // 方块自身的旋转已计入估算外框，子层仍继承完整姿态。
@@ -239,7 +262,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), yaw, measured, axes);
     const unitZ = parentFrame ? depths.get(parentFrame.id)! : 1;
     depths.set(l.id, unitZ * Math.abs(s * axes[2]));
-    const z = (parentFrame ? parentFrame.z : 0) + unitZ * depthAt;
+    const z = (parentFrame ? parentFrame.z : 0) + unitZ * (depthAt + (socket?.[14] ?? 0));
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
     const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
@@ -247,7 +270,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     const parentOpacity = parent?.type === 'group' && parent.composite ? 1 : parentFrame?.opacity ?? 1;
     const frame: LayerFrame = {
       id: l.id,
-      parent: parentFrame ? parentFrame.world : IDENTITY,
+      parent: from,
       world,
       halfW: hw,
       halfH: hh,
@@ -284,8 +307,8 @@ export function targetOrigin(doc: ResolvedDoc, time: number, ease: EaseEval, pat
 }
 
 /** 每个图层在三维里的位置和方向，以及父级的（按 doc.layers 的顺序）；所有图层都取同一个时刻，和相机无关 */
-export function layerPlanes(doc: ResolvedDoc, t: number, ease: EaseEval): { planes: readonly Basis[]; parents: readonly Basis[] } {
-  const { planes, parents, visit } = frameSampler(doc, t, ease, 1080, false, undefined, true);
+export function layerPlanes(doc: ResolvedDoc, t: number, ease: EaseEval, measured?: MeasuredBounds): { planes: readonly Basis[]; parents: readonly Basis[] } {
+  const { planes, parents, visit } = frameSampler(doc, t, ease, 1080, false, undefined, true, measured);
   for (let i = 0; i < doc.layers.length; i++) visit(i, 0);
   return { planes, parents };
 }
@@ -362,7 +385,7 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
 function solidBox(doc: ResolvedDoc, l: ResolvedLayer, measured?: MeasuredBounds): { min: number[]; max: number[] } | null {
   if (l.type === 'structure' || l.type === 'model') {
     const m = measured?.[l.id];
-    return m ? { min: m.min.map((n) => n * l.size), max: m.max.map((n) => n * l.size) } : null;
+    return m?.min && m.max ? { min: m.min.map((n) => n * l.size), max: m.max.map((n) => n * l.size) } : null;
   }
   if (l.type !== 'block' || l.repeat) return null;
   for (let p = doc.layers.find((x) => x.id === l.parent); p; p = doc.layers.find((x) => x.id === p!.parent)) {

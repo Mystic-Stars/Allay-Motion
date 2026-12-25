@@ -1,5 +1,6 @@
 // ctx.resources.entity()（F5，docs/decisions.md“生物和方块实体模型的接口”）：按 entity-models.ts 的数据建模型，
 // 贴图运行时从资源栈取，明暗和玩家模型一样（游戏世界里实体的两盏光）。画面只由模板给的姿势决定。
+import { createAnchors } from './anchor';
 import { markLayer } from './shaders/scene';
 import type { ItemModelPart } from '@allay/assets';
 import type { EntityHandle, EntityOptions, EntityPose } from '@allay/template-sdk';
@@ -417,6 +418,7 @@ export async function createEntityHandle(
       }
     },
   });
+  const anchor = createAnchors(model.object, model.parts, true);
   const blockId = def.blocks?.block[variant];
   if (def.blocks && blockId && blocks && opts?.baby !== true) {
     for (const at of def.blocks.at) {
@@ -493,6 +495,7 @@ export async function createEntityHandle(
     parts: [...model.parts.keys()],
     controls: Object.keys(def.controls),
     setPose,
+    anchor,
   };
 }
 

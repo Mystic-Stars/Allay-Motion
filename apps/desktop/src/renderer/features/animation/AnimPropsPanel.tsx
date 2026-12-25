@@ -57,6 +57,7 @@ import { EditorServicesProvider } from '../params/editorServices';
 import { toggleKey } from './commands';
 import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
+import { AttachFields } from './AttachFields';
 import { useAnimationUi } from './uiState';
 import { TextureRow } from './TextureRow';
 import { PaintPanel } from './PaintPanel';
@@ -529,6 +530,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
       {layer.type !== 'bone' && <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
       </Row>}
+      <AttachFields doc={doc} layer={layer} />
       <PinnedField doc={doc} layer={layer} />
       <CompositionFields doc={doc} layer={layer} look={look} />
       <Row label={t('anim.props.visible')}>

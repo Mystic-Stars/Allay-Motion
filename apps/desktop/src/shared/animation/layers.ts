@@ -146,8 +146,11 @@ export function setParent(doc: AnimationDoc, id: string, parent: string | null):
   if (i < 0) return null;
   if (parent !== null && (parent === id || !doc.layers.some((l) => l.id === parent) || descendants(doc, id).includes(parent))) return null;
   const next = cloneJson(doc);
-  if (parent === null) delete next.layers[i]!.parent;
-  else next.layers[i]!.parent = parent;
+  const layer = next.layers[i]!;
+  // 挂着的部位是原来那个父级的
+  if ((layer.parent ?? null) !== parent) delete layer.attach;
+  if (parent === null) delete layer.parent;
+  else layer.parent = parent;
   return next;
 }
 
@@ -181,6 +184,9 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if (l.parent !== id) continue;
     if (target.parent === undefined) delete l.parent;
     else l.parent = target.parent;
+    // 组挂在部位上时，里面的接着挂
+    if (target.attach === undefined || l.type === 'bone') delete l.attach;
+    else l.attach = target.attach;
     // 解组、删掉上层后，里面的仍留在画面原位
     if (target.pinned) l.pinned = true;
   }
@@ -238,15 +244,19 @@ export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: str
   const roots = picked.filter((id) => !picked.some((other) => other !== id && descendants(doc, other).includes(id)));
   if (roots.length === 0 || doc.layers.some((l) => l.type === 'bone' && roots.includes(l.id))) return null;
   const parents = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.parent));
+  const parts = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.attach));
   // 预合成不能把不同父级的变换直接丢掉，也不能在进入子合成后把层移到组外。
-  if (composite && (parents.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;
+  if (composite && (parents.size > 1 || parts.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;
   const commonParent = parents.size === 1 ? [...parents][0] : undefined;
   const gid = uniqueLayerId(doc, 'group');
   const top = Math.max(...roots.map((id) => doc.layers.findIndex((l) => l.id === id)));
-  const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}) };
+  const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}), ...(commonParent !== undefined && parts.size === 1 && [...parts][0] !== undefined ? { attach: [...parts][0]! } : {}) };
   const next = cloneJson(doc);
   if (composite) group.composite = true;
-  for (const l of next.layers) if (roots.includes(l.id)) l.parent = gid;
+  for (const l of next.layers) if (roots.includes(l.id)) {
+    l.parent = gid;
+    delete l.attach;
+  }
   next.layers.splice(top + 1, 0, group);
   return { doc: next, id: gid };
 }

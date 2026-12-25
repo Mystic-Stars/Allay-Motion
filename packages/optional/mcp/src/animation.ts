@@ -37,6 +37,11 @@ const operation = z.discriminatedUnion('op', [
     target: layer.nullable().optional().describe('Layer to reach for. null is a fixed point'), create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to use as the target, placed where the hand or foot is'), at: t.optional(),
   }).describe('Make a hand, foot or bone reach a point or a layer; the elbow or knee bends by itself'),
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
+  z.strictObject({
+    op: z.literal('attach'), id: layer, to: layer.nullable().describe('Player, entity or model layer. null takes it off'), part: z.string().min(1).max(256).optional().describe('Part of the character (head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing, jaw) or bone name of the model'),
+    at: t.optional().describe('Time at which the picture must not change, default 0'), split: z.boolean().optional().describe('Change only from at on: cuts the layer there, ids lists the later half. For picking up and putting down'),
+    snap: z.boolean().optional().describe('Move it onto the part instead of keeping it where it is'),
+  }).describe('Make a layer follow a hand, foot, head or bone'),
   z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease }).describe('Set the easing of many keyframes at once. Each easing shapes the way to the next keyframe'),

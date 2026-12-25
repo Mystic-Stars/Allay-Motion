@@ -6,7 +6,7 @@ import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource, Rig, Rig
 import * as THREE from 'three';
 import { atlasTexture, writeAtlasSlot } from './structure-mesh';
 import { facesGeometry, restFaces, modelTextureId, type Faces } from './model-geometry';
-import { boneOf, describeBones, outsideBones } from './rig';
+import { anchorsOf, boneOf, describeBones, outsideBones } from './rig';
 import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
 /** 离屏合成在画面里的一块：命中它的点换到它自己的场景里接着找 */
@@ -360,13 +360,13 @@ export class PaintSession {
   }
 
   /** 模型图层的骨骼（rig.ts）；点中的骨骼不管有没有贴图 */
-  rig(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], { layer, point }: RigRequest): Rig {
+  rig(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], { layer, point, anchors }: RigRequest): Rig {
     const scenes = [root, ...surfaces.map((s) => s.scene)];
     const [holder] = this.holders(scenes, layer);
     const cast = this.cast(root, camera, surfaces, layer, () => true);
     for (const s of scenes) s.updateMatrixWorld(true);
     for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
-    return { bones: holder ? describeBones(holder, root, camera, surfaces) : [], hit: point ? boneOf(cast(point)[0]?.object) : null };
+    return { bones: holder ? describeBones(holder, root, camera, surfaces) : [], hit: point ? boneOf(cast(point)[0]?.object) : null, ...(anchors && { anchors: anchorsOf(holder, anchors) }) };
   }
 
   pick(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, points: PaintPick['points']): PaintHits {

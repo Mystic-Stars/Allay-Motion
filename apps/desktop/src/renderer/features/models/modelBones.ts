@@ -47,3 +47,8 @@ export function useModelBones(id: string): readonly ModelBone[] {
   }, [id, hash]);
   return found && found.hash === hash ? found.bones : [];
 }
+
+/** 最上面那一块骨骼的名字；没有骨骼、读不到时没有 */
+export async function firstBone(id: string): Promise<string | undefined> {
+  return (await load(id).catch(() => []))[0]?.name;
+}

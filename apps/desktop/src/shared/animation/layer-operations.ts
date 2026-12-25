@@ -1,6 +1,7 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
+import { attachLayer, type AttachError } from './attach';
 import { clipRange, placeClip, saveClip, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
@@ -14,7 +15,7 @@ import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
 import { applyScenePreset, isScene, type PresetLight } from './scene3d';
 import { smoothTracks } from './smooth';
-import type { MeasuredBounds } from './stage-geometry';
+import type { MeasuredBounds, SocketMatrix } from './stage-geometry';
 import { ANIM_PROPS, isKeyed, LayerSchema, type AnimProp, type AnimationDoc, type Layer } from './schema';
 
 export interface LayerEditOptions {
@@ -31,6 +32,8 @@ export interface LayerEditOptions {
   lightNames: Record<PresetLight, string>;
   /** 已经读进来的结构：落地用 */
   structures: ReadonlyMap<string, GroundStructure>;
+  /** 挂接用：第几步 → 那一刻引擎量出来的部位（写入前先问好） */
+  sockets?: ReadonlyMap<number, { measured: MeasuredBounds; socket: SocketMatrix | null }> | undefined;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
@@ -64,6 +67,21 @@ const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
   bound: ['ids', 'the position is bound to a parameter'],
   linked: ['ids', 'the position is linked to another layer; remove the link first'],
   matteSource: ['ids', 'a layer uses one of these as its matte; split both together'],
+};
+
+const ATTACH_ERRORS: Record<Exclude<AttachError, LayerEditError>, [path: string, message: string]> = {
+  layer: ['id', 'this layer cannot be attached, or it is not attached to anything'],
+  host: ['to', 'must be a player, entity or model layer in the same composition, and not inside this layer'],
+  part: ['part', 'name a part: head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing or jaw, as far as the creature has it; for a model, a bone name'],
+  locked: ['id', 'the layer is locked'],
+  unready: ['to', 'where this part is could not be measured. The character must have been added in an earlier call and the model must have this bone; or pass snap true, which does not need it'],
+};
+const attachError = (e: AttachError): [path: string, message: string] => {
+  if (e === 'bound') return ['id', 'its position, rotation or scale is bound to a parameter'];
+  if (e === 'linked') return ['id', 'its position, rotation or scale is linked to another layer; remove the link first'];
+  if (e === 'projection') return ['to', 'one of the parents has a scale of 0 at this time'];
+  if (e === 'interval') return ['at', 'must be inside the time this layer is visible, not at its start or end'];
+  return Object.hasOwn(ATTACH_ERRORS, e) ? ATTACH_ERRORS[e as keyof typeof ATTACH_ERRORS] : ['id', EDIT_ERRORS[e as LayerEditError][1]];
 };
 
 /** 选出一个图层的一段关键帧 */
@@ -179,6 +197,18 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = set.doc;
         break;
       }
+      case 'attach': {
+        const known = opts.sockets?.get(i);
+        const length = compositionOf(doc, op.id)?.length ?? docDuration(doc);
+        const set = attachLayer(doc, op.id, { to: op.to, part: op.part, t: op.at ?? 0, snap: op.snap, measured: known?.measured, socket: known?.socket, ...(op.split && { split: { suffix: opts.splitSuffix, duration: length } }) }, opts.ease);
+        if ('error' in set) {
+          const [path, message] = attachError(set.error);
+          return fail([path], message);
+        }
+        if (set.id !== op.id) ids.push(set.id);
+        next = set.doc;
+        break;
+      }
       case 'setLoop': {
         if (layer.links?.[op.prop]) return fail(['prop'], `"${op.prop}" is linked to another layer; remove the link first`);
         const set = setTrackLoop(layer.props[op.prop], op);
@@ -240,6 +270,7 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = opts.updateLayer(doc, op.id, fields);
         const target = next?.layers.find((l) => l.id === op.id) as (Layer & Record<string, unknown>) | undefined;
         if (!next || !target) break;
+        if (parent !== undefined && parent !== (layer.parent ?? null) && !('attach' in fields)) delete target.attach;
         if (parent === null) delete target.parent;
         else if (parent !== undefined) Object.assign(target, { parent });
         // props 逐条合并：只写要改的属性，null 去掉那一条（回到默认值）

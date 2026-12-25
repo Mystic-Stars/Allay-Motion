@@ -598,6 +598,26 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 测试：T-ANIM-163（新操作、界面状态、撤销）、T-ANIM-164（提示和撤销按钮）。
 
+### 6.27 挂在部位上
+
+图层的父级是玩家、生物或模型时，可以再写 `attach`：不跟整个角色，只跟它的一个部位。灯笼提在手里、眼镜戴在头上、特效从脚底出来、绳子系在骨骼上，都用它。
+
+- **部位**：玩家、生物是 `head`、`body`（正中），`rightHand`、`leftHand`、`rightFoot`、`leftFoot`（手掌、脚底；四条腿的动物是前后腿的末端），`tail`、`rightWing`、`leftWing`、`jaw`（末端）。只列这种生物真有的。模型写骨骼名，位置是骨骼的轴心。表在 `roles.ts` 的 `SOCKETS`，运行时抄了一份，测试核对两边一致。
+- **算到哪一步**：步态、关节、弯肘弯膝、手脚目标、角色自己的移动和缩放都算完，再放挂着的东西。世界变换 = 父级 · 部位 · 图层自己。方向从站直时算起，那时和角色自己的方向一样，所以转动 0 就是正着。骨骼放大时挂着的跟着放大；角色的“大小”（每格多大）不影响。
+- **其余照父级的规矩**：显示与隐藏、不透明度、合成的时钟都从父级来。任何图层都能挂，骨骼图层和调整层除外。
+- **不跳**：在检查器里换“挂到”“部位”，或者选“无”取下来，播放头那一刻的画面不动，位置、转动、缩放由程序换算。有关键帧的属性每一帧加上同一个差，所以别的时刻会变（它从此跟着部位走）。绑定了参数、链接着别的图层的属性换算不了，会说明原因。取下来以后挂在原来那个角色的父级下面。
+- **拿起、放下**：打开“只改播放头以后”再换，图层在播放头处切成两段，只改后一段，两段在那一刻接得上。“对准”贴到部位上，位移和转动归零。
+- **双手握一件东西**：剑挂在右手，左手的目标（6.23）选剑。左手的目标不会反过来影响剑：量一个部位时，只先算和它有关、又不依赖它自己的目标。
+- **乱序取帧一样**：部位的位置每次都由那一刻的姿势现算；特效的出生点、碎裂的起点要问过去的时刻时，把角色摆成那一刻的样子量完再摆回来。
+
+界面上的选框、对齐要知道部位在哪里，只有引擎知道：`RigRequest.anchors` 问，`Rig.anchors` 答（`sockets.ts`）。没量到时按父级的原点画框。播放时不问，选框停在播放前的位置。
+
+命令 `animAttachLayer { layer, to, part?, split?, snap?, sockets, socket }`，后两项由 `readSockets` 量好传进来。MCP 是 `edit_layers` 的 `attach { id, to, part?, at?, split?, snap? }`：写入前先按当时的画面量，所以角色要在更早的一次调用里加好；`snap` 不用量。
+
+给别的功能用（比如绳子系在手上）：运行时里调 `anchorOf(l, at, out)`，`l` 是写了 `attach` 的图层，`at` 不写是这一帧，写了是所在合成的那个时刻，返回部位在父级坐标里的矩阵（设计单位），角色还没装好时是 null 并记进 `wanted`，这一帧会重来。只要一个点跟着部位走时，挂一个空对象再指向它最省事。
+
+测试：T-ANIM-200。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -607,7 +627,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath`、`animSetFacing { layer, face }`（6.21.1，null 关掉） |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -698,6 +718,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 移动时转身：平滑、提前、停下保持、程度键、铺在地上的路径 | T-ANIM-FACE |
 | 整条轨道自动平滑，首尾停稳或不减速 | T-ANIM-166（单元、端到端） | 是 | 没有 |
 | 整幅合成的上限按画布算，满了时新图层有地方放 | T-ANIM-167（`tests/unit/T-ANIM-167.composition-limit.test.ts`、`tests/engine/anim-scene3d.spec.ts`） | 是（1080p 14 份） | 没有 |
+| 挂在部位上：跟着手掌、骨骼的最后位置，挂上和取下不跳，双手握，乱序一致 | T-ANIM-200（`tests/unit/T-ANIM-200.attach.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 描边绘制（线从左端、描边沿轮廓，乱序回读与保存重开） | T-ANIM-57（单元、端到端） | 是 | 没有 |
 | 模糊、发光与调整层（调整层收下面的图层，上面的不受影响；乱序回读、撤销、保存重开） | T-ANIM-58（单元、端到端），引擎 T-ENG-COMP-15 | 是 | 没有 |
 | 图片图层、本机图片的保存与转为模板 | T-ANIM-30 | 是（贴图 ID；本机图片只在单元测试里走过） | 没有 |
@@ -751,7 +772,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 状态：第一批已实现（2026-12-22）：场景容器、共用深度、结构图层、环境光、平行光与影子、点光源、自发光、方块状态。第二批的画面部分已实现（2026-12-22）：天空、雾、景深、泛光、微粒、曝光、灯光预设、点光源的影子、最长 300 秒。取舍、帧时间和显存见 `docs/decisions.md`“动画编辑器的三维场景”。引擎一侧见 `docs/02-engine.md` 2.12.1。
 
-还没做的：挂接到部件、聚光灯、面光源（第二批余下的）；反光地面、描边线稿（第三批）。
+还没做的：聚光灯、面光源（第二批余下的）；反光地面、描边线稿（第三批）。
 
 ### 12.1 场景
 
