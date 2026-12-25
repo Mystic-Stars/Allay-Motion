@@ -48,7 +48,7 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeOverlay'), id: layer, slot }),
   z.strictObject({ op: z.literal('mergeOverlay'), id: layer, slot }).describe('Write this overlay and the active ones below it into the keyframes. The picture stays the same'),
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
-  z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
+  z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step. Over a structure each foot steps on the stairs or slope below it and the body rises and sinks with it (writes y keys)'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease }).describe('Set the easing of many keyframes at once. Each easing shapes the way to the next keyframe'),
   z.strictObject({ op: z.literal('smoothKeys'), ...keys, ends: z.enum(['stop', 'keep']).optional().describe('stop (default): start and finish at rest. keep: keep the speed at both ends, for motion already going when the shot starts') })

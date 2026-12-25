@@ -4,12 +4,14 @@ import { insertKey } from './clips';
 import { KEY_EPSILON, propValue, round, type EaseEval, type ResolvedTrack } from './edit';
 import { uniqueLayerId } from './layers';
 import { facingYaw } from './facing';
+import { STEP, type Ground } from './ground';
 import { gaitShare, poseValue } from './overlays';
 import { pathAt, pathShift, pathTable } from './path';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import type { Creature } from './creatures';
 import { IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
 import { BONE_IK_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
+import { smoothEases } from './smooth';
 import { stretchOf } from './stage-geometry';
 
 export type LimbError = 'layer' | 'locked' | 'target' | 'linked' | 'gait' | 'still' | 'tooMany';
@@ -223,14 +225,102 @@ export function releaseLimb(source: AnimationDoc, id: string, limb: Limb, at: nu
   return { doc, added: [] };
 }
 
+/** 一步：身体正好在脚上方的时刻，前后各着地多久，落在哪里，迈到下一步要越过多高（没有时 −Infinity），往下迈时走到几成脚跟才离开自己这一级的边 */
+interface FootStep { t: number; before: number; after: number; at: Vec; peak: number; edge: number }
+/** 脚底前后各多长（像素） */
+const SOLE = 2;
+
+/**
+ * 高低不平的路：把每一步的落脚点换到下面的面上，返回身体 y 的关键帧——身体经过哪只脚就和那只脚一样高，中间平滑过渡。
+ * 从起点的高度起一步一步找，每一步最多上下一格，再远的当成走到了边上，沿用上一步的高度。全程一样高时返回 null
+ */
+function climb(l: Role, walk: readonly FootStep[][], from: number, ground: Ground, solve: EaseEval): ClipKey[] | null {
+  const [, rise, unit] = unitsOf(l, from, solve).map((n) => Math.max(1e-6, Math.abs(n))) as unknown as Vec;
+  const start = placer(l, from, solve)([0, 0, 0]);
+  const most = STEP * rise;
+  const reach = (p: Vec, t: number, level: number) => {
+    const y = ground([p[0], level, p[2]], t, most);
+    return y === null || y < level - most ? null : y;
+  };
+  let level = reach(start, from, start[1]) ?? start[1];
+  const base = level;
+  const y = propValue(l, 'y', from, solve);
+  const all = walk.flat().sort((a, b) => a.t - b.t);
+  const keys: ClipKey[] = [];
+  const toe = SOLE * pixel(l) * unit;
+  for (const s of all) {
+    const front = placer(l, s.t, solve);
+    const [o, f] = [front([0, 0, 0]), front([0, 0, 1])];
+    const long = Math.hypot(f[0] - o[0], f[2] - o[2]) || 1;
+    const [dx, dz] = [(f[0] - o[0]) / long, (f[2] - o[2]) / long];
+    const spot = (shift: number): Vec => [s.at[0] + dx * shift, s.at[1], s.at[2] + dz * shift];
+    // 正好踩在台阶的边上时往前或往后挪一点，让整只脚落在同一级上
+    let put: { at: Vec; y: number } | null = null;
+    let edge: { at: Vec; y: number } | null = null;
+    for (const shift of [0, 0.06, -0.06, 0.12, -0.12, 0.18, -0.18]) {
+      const at = spot(shift * unit);
+      const under = [0, toe, -toe].map((d) => reach([at[0] + dx * d, at[1], at[2] + dz * d], s.t, level));
+      const mid = under[0];
+      if (mid === null || mid === undefined) continue;
+      const tops = under.filter((v): v is number => v !== null);
+      // 差得少的是坡，照脚心的高度
+      const step = Math.max(...tops) - Math.min(...tops) > 0.2 * rise;
+      edge ??= { at, y: step ? Math.max(...tops) : mid };
+      if (!step && tops.length === 3) { put = { at, y: mid }; break; }
+    }
+    const found = put ?? edge;
+    if (found) level = found.y;
+    keys.push({ t: s.t, v: y + level - s.at[1] });
+    s.at = [found?.at[0] ?? s.at[0], level, found?.at[2] ?? s.at[2]];
+  }
+  if (all.every((s) => Math.abs(s.at[1] - base) < 0.02 * rise)) return null;
+  // 抬脚时要越过的东西
+  for (const steps of walk) for (const [i, s] of steps.entries()) {
+    const next = steps[i + 1];
+    if (!next) continue;
+    const high = Math.max(s.at[1], next.at[1]);
+    const far = Math.hypot(next.at[0] - s.at[0], next.at[2] - s.at[2]) || 1;
+    for (let k = 1; k < 16; k++) {
+      const top = (back: number) => {
+        const part = k / 16 - back / far;
+        return ground([s.at[0] + (next.at[0] - s.at[0]) * part, high, s.at[2] + (next.at[2] - s.at[2]) * part], (s.t + next.t) / 2, most);
+      };
+      s.peak = Math.max(s.peak, top(0) ?? -Infinity);
+      if ((top(toe) ?? -Infinity) > s.at[1] - 0.1 * rise) s.edge = k / 16;
+    }
+  }
+  const eases = smoothEases(keys, undefined, () => true, 'keep', solve);
+  return keys.map((k, i) => ({ ...k, ...(eases[i] && eases[i] !== 'linear' && { ease: eases[i] }) }));
+}
+
+/** 上下台阶时身体升降得快，腿够不着就早点离地、晚点落地 */
+function shorten(l: Role, limb: 'rightFoot' | 'leftFoot', steps: readonly FootStep[], solve: EaseEval): void {
+  const long = 12 * pixel(l);
+  const fits = (s: FootStep, t: number) => {
+    const [, rise, unit] = unitsOf(l, t, solve).map((n) => Math.max(1e-6, Math.abs(n))) as unknown as Vec;
+    const hip = placer(l, t, solve)(blocks(l, RIG[limb].pivot));
+    const away = Math.hypot(hip[0] - s.at[0], hip[2] - s.at[2]) / unit;
+    const high = (hip[1] - s.at[1]) / rise;
+    // 身体最多往下沉两成格；脚也别抬到贴着胯
+    return away < long && high - Math.sqrt(long * long - away * away) < 0.2 && high > 0.15;
+  };
+  for (const s of steps) for (const [side, sign] of [['before', -1], ['after', 1]] as const) {
+    let most = 0.25;
+    while (most < 1 && fits(s, s.t + sign * s[side] * (most + 0.05))) most += 0.05;
+    s[side] *= Math.min(1, most);
+  }
+}
+
 /**
  * 走路、跑步时脚踩实：按步态算出每只脚哪一段着地，着地时目标固定在地上，抬脚时划一道弧到下一步。
- * 脚跟着角色的位移走，所以位移的快慢、转弯都对得上；踩不到的太远处由身体下沉和提前离地补
+ * 脚跟着角色的位移走，所以位移的快慢、转弯都对得上；踩不到的太远处由身体下沉和提前离地补。
+ * 给了 ground 且一路有高有低时，每只脚踩在自己那一步下面的面上，身体的 y 跟着换成平滑上下的关键帧
  */
-export function plantFeet(source: AnimationDoc, id: string, range: { from?: number | undefined; to?: number | undefined }, solve: EaseEval): LimbResult {
+export function plantFeet(source: AnimationDoc, id: string, range: { from?: number | undefined; to?: number | undefined }, solve: EaseEval, ground: Ground | null = null): LimbResult {
   const got = open(source, id);
   if ('error' in got) return got;
-  const { doc, layer, resolved: l } = got;
+  const { doc, layer, resolved } = got;
+  let l = resolved;
   if (!moving(l) || !(l.speed > 0)) return { error: 'gait' };
   const feet = ['rightFoot', 'leftFoot'] as const;
   if (feet.some((limb) => props(limb).some((p) => layer.links?.[p]))) return { error: 'linked' };
@@ -241,15 +331,15 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
   const half = Math.PI / rate / 2; // 着地最多占半个周期，前后各四分之一
   // 步幅按前后方向的一格算，抬脚按上下方向的
   const [, rise, unit] = unitsOf(l, from, solve).map((n) => Math.max(1e-6, Math.abs(n))) as unknown as Vec;
-  const ground = (limb: Limb, t: number) => placer(l, t, solve)(blocks(l, [RIG[limb].pivot[0], 24, 0]));
+  const under = (limb: Limb, t: number) => placer(l, t, solve)(blocks(l, [RIG[limb].pivot[0], 24, 0]));
   let moved = 0;
-  for (const limb of feet) {
-    const steps: { t: number; h: number; at: Vec }[] = [];
+  const stepsOf = (limb: (typeof feet)[number]): FootStep[] => {
+    const steps: FootStep[] = [];
     // 右脚的转角是 cos(相位)：往后摆的一半是相位 π 到 2π。倒着走时反过来
     for (let n = Math.floor((from * rate) / Math.PI / 2) - 1; ; n++) {
       const mid = (right: boolean) => ((n + (right ? 0.75 : 0.25)) * 2 * Math.PI) / rate;
       const a = mid(limb === 'rightFoot');
-      const [p, q] = [ground(limb, a - 0.02), ground(limb, a + 0.02)];
+      const [p, q] = [under(limb, a - 0.02), under(limb, a + 0.02)];
       const front = placer(l, a, solve);
       const [o, f] = [front([0, 0, 0]), front([0, 0, 1])];
       const back = (q[0] - p[0]) * (f[0] - o[0]) + (q[1] - p[1]) * (f[1] - o[1]) + (q[2] - p[2]) * (f[2] - o[2]) < -1e-9;
@@ -261,8 +351,30 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
       // 离胯最多半格：再远腿就够不着了，提前离地
       const last = steps.at(-1);
       if (last && t - last.t < half) continue;
-      steps.push({ t, h: Math.min(half, 0.45 / Math.max(speed, 1e-6)), at: ground(limb, t) });
+      const h = Math.min(half, 0.45 / Math.max(speed, 1e-6));
+      steps.push({ t, before: h, after: h, at: under(limb, t), peak: -Infinity, edge: 0 });
     }
+    return steps;
+  };
+  // 有高有低时先当成在平地上走，算出每一步在哪里落脚，再逐步往上、往下找面。走平地时和没有地面一样算
+  const flat: Role = { ...resolved, props: { ...resolved.props, y: propValue(resolved, 'y', from, solve) } };
+  if (ground) l = flat;
+  let walk = feet.map(stepsOf);
+  const body = ground && walk.every((s) => s.length > 0) ? climb(flat, walk, from, ground, solve) : null;
+  if (body) {
+    if (layer.links?.y) return { error: 'linked' };
+    l = { ...flat, props: { ...flat.props, y: { keys: body } } };
+    walk.forEach((steps, i) => shorten(l, feet[i]!, steps, solve));
+    const set = splice(resolved.props.y, insertKey(insertKey(body, from, solve), to, solve).filter((k) => k.t >= from - KEY_EPSILON && k.t <= to + KEY_EPSILON).map((k) => ({ ...k, t: Math.max(0, k.t), v: round(k.v, 2) })), from, to, solve);
+    if (!set) return { error: 'tooMany' };
+    layer.props.y = set;
+  } else if (ground) {
+    l = resolved;
+    moved = 0;
+    walk = feet.map(stepsOf);
+  }
+  for (const [side, limb] of feet.entries()) {
+    const steps = walk[side]!;
     if (steps.length === 0) return { error: 'still' };
     const lift = (i: number) => {
       const [a, b] = [steps[i]!, steps[i + 1]!];
@@ -273,12 +385,17 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
       for (const [i, s] of steps.entries()) {
         const v = s.at[axis]!;
         const next = steps[i + 1];
-        const off = s.t + s.h;
-        keys.push({ t: s.t - s.h, v });
+        const off = s.t + s.after;
+        keys.push({ t: s.t - s.before, v });
         if (axis !== 1 || !next) keys.push({ t: off, v, ease: 'quadInOut' });
         else {
-          const land = next.t - next.h;
-          keys.push({ t: off, v, ease: 'quadOut' }, { t: (off + land) / 2, v: Math.max(v, next.at[1]) + lift(i), ease: 'quadIn' });
+          const land = next.t - next.before;
+          const top = Math.max(v, next.at[1], s.peak);
+          if (v - next.at[1] > 0.1 * rise && top - v < 0.1 * rise) {
+            // 往下迈：贴着自己这一级过了边再放下去。水平方向是 quadInOut，倒过来求走到边上的时刻
+            const part = Math.min(0.75, Math.max(0.2, s.edge < 0.5 ? Math.sqrt(s.edge / 2) : 1 - Math.sqrt((1 - s.edge) / 2)));
+            keys.push({ t: off, v, ease: 'quadOut' }, { t: off + (land - off) * part, v: top + lift(i) * 0.3, ease: 'quadInOut' });
+          } else keys.push({ t: off, v, ease: 'quadOut' }, { t: (off + land) / 2, v: top + lift(i), ease: 'quadIn' });
         }
       }
       // 半个周期着地、半个周期离地时首尾相接，去掉重合的键
