@@ -345,9 +345,12 @@ function detrend(keys: readonly ClipKey[]): ClipKey[] {
   return keys.map((k) => ({ ...k, v: round(k.v - ((b.v - a.v) * (k.t - a.t)) / (b.t - a.t), 6) }));
 }
 
-/** 把片段放到一个角色或模型图层上。原来的键在这段时间里被换掉，片段没有写的属性不动 */
-export function placeClip(source: AnimationDoc, layerId: string, clipId: string, options: PlaceOptions, solve: EaseEval): PlaceResult {
-  const clip = clipOf(source, clipId);
+/** 不在文档里的片段：个人动作库里的 */
+export type ClipContent = Pick<Clip, 'length' | 'tracks' | 'bones'>;
+
+/** 把片段放到一个角色或模型图层上。from 是自带动作或文档里片段的编号，或者直接给内容。原来的键在这段时间里被换掉，片段没有写的属性不动 */
+export function placeClip(source: AnimationDoc, layerId: string, from: string | ClipContent, options: PlaceOptions, solve: EaseEval): PlaceResult {
+  const clip = typeof from === 'string' ? clipOf(source, from) : from;
   if (!clip) return { error: 'clip' };
   const doc = structuredClone(source);
   const layer = doc.layers.find((l) => l.id === layerId);
@@ -358,6 +361,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   const human = isRole(shown) && (shown.type === 'player' || isHumanoid(shown.entity));
   // 动物只写它有的部件：尾巴、翅膀不是都能转
   const joints = isRole(shown) ? jointsOf(shown) : [];
+  const clipId = typeof from === 'string' ? from : '';
   const builtin = builtinOf(source, clipId);
   if (builtin && !builtinClipsFor(isRole(shown) ? shown : { type: 'model' }).some((id) => id === clipId)) return { error: 'target' };
 
@@ -443,12 +447,20 @@ export function clipRange(doc: AnimationDoc, layerId: string): { from: number; t
 }
 
 /** 截下 [from, to] 存进文档的 clips。整个角色的位移、转向存成相对开头的变化，按格算，所以换大小、换朝向都能用 */
-export function saveClip(source: AnimationDoc, layerId: string, { from, to, name, only }: SaveOptions, solve: EaseEval): { doc: AnimationDoc; id: string } | { error: ClipError } {
+export function saveClip(source: AnimationDoc, layerId: string, { name, ...range }: SaveOptions, solve: EaseEval): { doc: AnimationDoc; id: string } | { error: ClipError } {
+  if ((source.clips?.length ?? 0) >= MAX_CLIPS) return { error: 'tooMany' };
+  const clip = cutClip(source, layerId, range, solve);
+  if ('error' in clip) return clip;
+  const id = uniqueClipId(source);
+  return { doc: { ...structuredClone(source), clips: [...(source.clips ?? []), { id, name, ...clip }] }, id };
+}
+
+/** 只取出这一段的内容，文档不动：存进个人动作库用 */
+export function cutClip(source: AnimationDoc, layerId: string, { from, to, only }: Omit<SaveOptions, 'name'>, solve: EaseEval): ClipContent | { error: ClipError } {
   const resolved = resolveDoc(source);
   const layer = resolved.layers.find((l) => l.id === layerId);
   if (!layer || !canUseClips(layer)) return { error: 'layer' };
   if (!(to - from >= KEY_EPSILON)) return { error: 'empty' };
-  if ((source.clips?.length ?? 0) >= MAX_CLIPS) return { error: 'tooMany' };
   const cut = (l: ResolvedLayer, prop: AnimProp, fallback: number): ClipKey[] | null => {
     const track = l.props[prop] as ResolvedTrack | undefined;
     if (track === undefined || l.links?.[prop] || (only && !only.has(`${l.id}.${prop}`))) return null;
@@ -480,9 +492,7 @@ export function saveClip(source: AnimationDoc, layerId: string, { from, to, name
     if (Object.keys(set).length > 0) bones[l.bone] = set;
   }
   if (Object.keys(tracks).length === 0 && Object.keys(bones).length === 0) return { error: 'empty' };
-  const id = uniqueClipId(source);
-  const clip: Clip = { id, name, length: round(to - from), tracks: face(tracks, -(at('rotY') + facingYaw(layer, from, solve, resolved)), solve), ...(Object.keys(bones).length > 0 && { bones }) };
-  return { doc: { ...structuredClone(source), clips: [...(source.clips ?? []), clip] }, id };
+  return { length: round(to - from), tracks: face(tracks, -(at('rotY') + facingYaw(layer, from, solve, resolved)), solve), ...(Object.keys(bones).length > 0 && { bones }) };
 }
 
 function uniqueClipId(doc: AnimationDoc): string {

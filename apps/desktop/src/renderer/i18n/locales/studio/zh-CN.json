@@ -244,6 +244,38 @@
       },
       "inPlace": "原地做"
     },
+    "motions": {
+      "title": "我的动作库",
+      "group": "动作库 · {{name}}",
+      "search": "搜索动作",
+      "clearSearch": "清空搜索",
+      "noResults": "没有找到动作。",
+      "save": "存进动作库",
+      "saved": "“{{name}}”已存进动作库，在别的工程里也能用。",
+      "edit": "改名和分类",
+      "export": "导出这个动作…",
+      "exportAll": "导出整个动作库…",
+      "import": "导入动作文件",
+      "remove": "删除",
+      "removeTitle": "删除“{{name}}”？",
+      "removeHint": "从动作库里删掉，不能撤销。已经放到角色身上的关键帧不受影响。",
+      "to": "存到哪里",
+      "toProject": "这个工程",
+      "toLibrary": "动作库",
+      "category": "分类",
+      "categoryHint": "分类，可以不填",
+      "previewHint": "指针移上来播放",
+      "exported": "已导出 {{count}} 个动作。",
+      "imported": "已导入 {{count}} 个动作。",
+      "importedSome": "已导入 {{count}} 个动作，{{skipped}} 个已经在库里。",
+      "errors": {
+        "unreadable": "读不了这个文件。",
+        "too-large": "动作太大，存不下。缩短时间或减少关键帧再试。",
+        "invalid": "这不是动作文件，或者内容已经损坏。",
+        "library-full": "动作库满了，先删掉一些。",
+        "write-failed": "没能写入磁盘。"
+      }
+    },
     "loop": {
       "before": "首键之前",
       "after": "末键之后",

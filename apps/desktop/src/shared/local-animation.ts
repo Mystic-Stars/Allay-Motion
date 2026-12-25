@@ -9,6 +9,7 @@ import { ALIGNMENTS } from './animation/layer-edit';
 import { SCENE_PRESETS } from './animation/scene3d';
 import { SMOOTH_ENDS } from './animation/smooth';
 import { ANIM_WORKSPACES } from './anim-layout';
+import { MAX_MOTIONS, MotionCategorySchema, MotionIdSchema, MotionNameSchema } from './motions';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
@@ -89,6 +90,9 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('update_structure'), args: UpdateStructureArgs }),
   z.strictObject({ name: z.literal('get_structure'), args: GetStructureArgs }),
   z.strictObject({ name: z.literal('list_structures'), args: empty }),
+  z.strictObject({ name: z.literal('list_motions'), args: z.strictObject({ query: z.string().max(100).optional(), category: MotionCategorySchema.optional() }) }),
+  z.strictObject({ name: z.literal('save_motion'), args: z.strictObject({ layer: id, name: MotionNameSchema, category: MotionCategorySchema.optional(), from: time.optional(), to: time.optional() }) }),
+  z.strictObject({ name: z.literal('update_motion'), args: z.strictObject({ motion: MotionIdSchema, name: MotionNameSchema.optional(), category: MotionCategorySchema.optional() }) }),
   z.strictObject({
     name: z.literal('list_assets'),
     args: z.strictObject({ kind: z.enum(ASSET_KINDS), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(MAX_ASSET_PAGE).optional() }),
@@ -154,6 +158,8 @@ export type AssetEntry = z.infer<typeof AssetEntry>;
 // 不用 z.base64()：它的正则在几百万字符的画面上回溯太深
 const Base64 = z.string().min(4).max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4).refine((v) => v.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(v), 'invalid image data');
 
+const MotionItem = z.strictObject({ motion: MotionIdSchema, name: MotionNameSchema, category: MotionCategorySchema, length: z.number(), moves: z.array(z.string().max(300)).max(80) });
+
 // 每种结果都是固定字段。多出来的字段（路径、任务快照、内部错误）在这里就被拒绝
 export const AnimationResult = z.union([
   z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
@@ -166,6 +172,8 @@ export const AnimationResult = z.union([
   StructureWritten,
   StructureItems,
   StructureContent,
+  MotionItem,
+  z.strictObject({ motions: z.array(MotionItem).max(MAX_MOTIONS) }),
   z.strictObject({ total: z.int(), offset: z.int(), items: z.array(AssetEntry).max(MAX_ASSET_PAGE) }),
   z.strictObject({
     revision, width: z.int(), height: z.int(),
