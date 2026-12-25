@@ -147,7 +147,7 @@
 
 ### 3.7 路径
 
-`path`：`{ points: [{ x, y, in?, out? }], closed, orient }`，点和每个点的入、出贝塞尔手柄（相对点的位置）。`progress` 按长度匀速（每段分 32 小段估长度建表），图层的 x、y 是相对路径的偏移，`orient` 时 rotZ 加上切线方向。路径几何写了两份：编辑器的 `path.ts` 和 Worker 里的运行时（T-ANIM-28 核对）。
+`path`：`{ points: [{ x, y, in?, out? }], closed, orient, flat? }`（`flat` 铺在地上，见 6.21.1），点和每个点的入、出贝塞尔手柄（相对点的位置）。`progress` 按长度匀速（每段分 32 小段估长度建表），图层的 x、y 是相对路径的偏移，`orient` 时 rotZ 加上切线方向。路径几何写了两份：编辑器的 `path.ts` 和 Worker 里的运行时（T-ANIM-28 核对）。
 
 ### 3.8 逐字动画
 
@@ -435,6 +435,18 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 静止、待机、行走、奔跑可叠加头、躯干和四肢的 XYZ 旋转，单位为度。先选部件，再点轴旁边的菱形设键。四足动物的前腿对应手臂轨，后腿对应腿轨；有尾巴、翅膀、下颌的另有 `tail`、`rightWing`、`leftWing`、`jaw`。史莱姆没有能单独转的部件。行走和奔跑还可为步幅设键，范围 0–1。步态不移动图层，前进距离由位置或路径决定。完全不动的姿势（如狐狸坐下、睡觉）里动作和速度不起作用（运行时按静止处理），检查器把这两项变暗并禁用，下面在值那一列说明原因；换一个姿势即可看到步态。合成的局部时间统一驱动步态和关键帧，支持停帧和倒放。
 - 每个角色占用一个整幅离屏合成，与整组合成、调整层、需要离屏的混合和遮罩共享同一刻的上限（6.15）。同一角色兼作遮罩只计一次。各角色按图层顺序合成，不与其他图层逐像素比较三维深度；要互相遮挡就放进三维场景（第 12 节），在场景里不另占合成。可用数量还受输出尺寸和引擎像素预算限制。角色不支持复制器。
 
+#### 6.21.1 移动时转身
+
+选中玩家、生物或模型，“动作”里打开“朝前进方向”，身体就自动转向它移动的方向。
+
+- 只看图层自己的 X、Z 和路径，父级带着它走不算。停下时保持最后的朝向，还没走动时先朝着第一步的方向。原地晃动不到 0.05 格不转，一步跨过两格以上算瞬移，也不朝它转。
+- “转弯用时”（`smooth`，默认 0.35 秒）把每次转弯摊开，起止都平缓；掉头也从一侧转过去。“提前转”（`lead`）是比位移早多少秒开始转。
+- 转角加在“旋转 Y”上：打开时去掉手打的固定旋转 Y 和路径的“自动朝向”，关键帧留着。旋转 Y 写 180° 就是倒着走。
+- “朝前程度”（属性 `facing`，0–1，默认 1）能打关键帧，横着挪几步时调到 0，再调回来。转过整圈的不会倒着转回去。
+- 结果是时间的纯函数：先沿整段位移走一遍记成表，再按时刻查。选框、踩实步伐、动作片段的前后方向都按转过之后算。
+- **路径铺在地上**（`path.flat`）：路径的上下变成前后，往上是往远处。三维场景里走路用它，点和手柄在地面上拖；正交镜头里看不出前后，只显示不能拖。
+- 文档：`face: { smooth, lead }`，写 `{}` 用默认值。测试：T-ANIM-FACE。
+
 ### 6.22 动作片段
 
 选中玩家、生物或模型，检查器有“动作片段”一组。选一个动作，按“放到播放头”，它就变成这个角色的一段普通关键帧，之后照常改。整次放置是一步撤销。
@@ -594,7 +606,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 |---|---|
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
-| 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
+| 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath`、`animSetFacing { layer, face }`（6.21.1，null 关掉） |
 | 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animBlockMotion { layer, motion }`（12.12）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
@@ -683,6 +695,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 段中定格、键盘移动重映射点、接缝手柄 | T-ANIM-78 | 是 | 没有 |
 | 镜头键、快捷键、投影、跟踪、嵌套合成与 PNG 导出 | T-ANIM-79～84 | 是（PNG 序列逐帧核对中心行边界） | 没有 |
 | 手持漂移：幅度、快慢、淡入淡出、强度键；旧的晃动逐位不变 | T-ANIM-165（`tests/unit/T-ANIM-165.camera-drift.test.ts`、`tests/engine/anim-scene3d.spec.ts`、`tests/e2e/anim-motion.spec.ts`） | 是（乱序逐字节、预览与导出） | 没有 |
+| 移动时转身：平滑、提前、停下保持、程度键、铺在地上的路径 | T-ANIM-FACE |
 | 整条轨道自动平滑，首尾停稳或不减速 | T-ANIM-166（单元、端到端） | 是 | 没有 |
 | 整幅合成的上限按画布算，满了时新图层有地方放 | T-ANIM-167（`tests/unit/T-ANIM-167.composition-limit.test.ts`、`tests/engine/anim-scene3d.spec.ts`） | 是（1080p 14 份） | 没有 |
 | 描边绘制（线从左端、描边沿轮廓，乱序回读与保存重开） | T-ANIM-57（单元、端到端） | 是 | 没有 |

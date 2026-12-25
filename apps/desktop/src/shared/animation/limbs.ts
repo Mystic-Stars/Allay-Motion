@@ -3,7 +3,8 @@
 import { insertKey } from './clips';
 import { KEY_EPSILON, propValue, round, type EaseEval, type ResolvedTrack } from './edit';
 import { uniqueLayerId } from './layers';
-import { pathAt, pathTable } from './path';
+import { facingYaw } from './facing';
+import { pathAt, pathShift, pathTable } from './path';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import type { Creature } from './creatures';
 import { IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
@@ -62,10 +63,10 @@ function unitsOf(l: Role, t: number, solve: EaseEval): Vec {
 /** 角色这一层：格（y 从脚底算起，+z 朝前）→ 它父级的坐标 */
 function placer(l: Role, t: number, solve: EaseEval): (p: Vec) => Vec {
   const v = (p: AnimProp) => propValue(l, p, t, solve);
-  const on = l.path ? pathAt(l.path, pathTable(l.path), v('progress')) : null;
-  const m = mul(mul(turn(1, v('rotY')), turn(0, v('rotX'))), turn(2, v('rotZ') + (on && l.path?.orient ? on.angle : 0)));
+  const on = l.path ? pathShift(l.path, pathAt(l.path, pathTable(l.path), v('progress'))) : null;
+  const m = mul(mul(turn(1, v('rotY') + (on?.rotY ?? 0) + facingYaw(l, t, solve)), turn(0, v('rotX'))), turn(2, v('rotZ') + (on?.rotZ ?? 0)));
   const k = unitsOf(l, t, solve);
-  const at: Vec = [v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('z')];
+  const at: Vec = [v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('z') + (on?.z ?? 0)];
   const [, height, , base = 0] = roleSize(l);
   const half = base + height / 2;
   return (p) => apply(m, [p[0] * k[0], (p[1] - half) * k[1], p[2] * k[2]]).map((n, i) => n + at[i]!) as unknown as Vec;

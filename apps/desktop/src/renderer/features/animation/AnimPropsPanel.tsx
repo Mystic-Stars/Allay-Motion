@@ -65,6 +65,8 @@ import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
+import { FacingFields } from './FacingFields';
+import { canFace } from '../../../shared/animation/facing';
 import { LoopFields } from './LoopFields';
 import { showTab, useAnimArea, useAreas } from './areas';
 import { MaximizeButton } from '../../app/Area';
@@ -108,6 +110,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   opacity: { step: 0.01, min: 0, max: 1 },
   open: { step: 0.01, min: -0.2, max: 1.2 },
   progress: { step: 0.001, min: 0, max: 1 },
+  facing: { step: 0.01, min: 0, max: 1 },
   draw: { step: 0.001, min: 0, max: 1 },
   blur: { step: 1, min: 0, max: 512 },
   glow: { step: 0.01, min: 0, max: 8 },
@@ -1098,6 +1101,7 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
           {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
           <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
         </>}
+        {on('action') && canFace(layer) && <FacingFields layer={layer} />}
         {on('action') && layer.type === 'model' && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
         {/* progress 只在图层有路径时有意义 */}
         {all ? <Group id="transform" title={t('anim.props.transform')}>{props.map(row)}</Group> : tab === 'transform' && <Group id="transform" title={t('anim.props.transform')}>{place.map(row)}</Group>}
