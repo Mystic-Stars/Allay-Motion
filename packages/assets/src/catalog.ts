@@ -188,6 +188,15 @@ export function blockRequiredTextures(id: string): string[] | null {
 }
 
 /**
+ * 方块对应的物品（游戏的 Block.asItem）：挂在墙上的方块没有自己的物品，和立着的是同一个；红石线是红石粉。
+ * 其余的同名。只换名字，不管资源栈里有没有这件物品
+ */
+export function blockItemId(id: string): string {
+  if (id === 'minecraft:redstone_wire') return 'minecraft:redstone';
+  return id.replace(/([:_])wall_(torch|(?:hanging_)?sign|banner|head|skull|fan)$/, '$1$2');
+}
+
+/**
  * 画出这个物品要用到的全部贴图 ID：物品目录里的按它的贴图；不在物品目录里、但在方块目录里的按方块渲染，取方块的贴图（同引擎）。
  * 两份目录里都没有时为 null。引擎的可选物品句柄（ctx.resources.item(id, { optional: true })）按它判断。
  */
