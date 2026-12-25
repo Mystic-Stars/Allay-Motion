@@ -30,6 +30,7 @@ const operation = z.discriminatedUnion('op', [
     op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
     speed: z.number().min(0.1).max(10).optional(), repeat: z.int().min(1).max(100).optional(), mirror: z.boolean().optional(),
     fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
+    inPlace: z.boolean().optional().describe('For walk, sprint, climb and swim: stay on the spot because the layer already moves'),
   }).describe('Write a motion clip as keyframes on a character or model'),
   z.strictObject({ op: z.literal('saveClip'), id: layer, name: z.string().trim().min(1).max(60), from: t.optional(), to: t.optional() }).describe('Store the keyframes of a character or model as a reusable clip'),
   z.strictObject({
