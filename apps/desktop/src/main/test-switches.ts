@@ -38,10 +38,12 @@ export interface TestSwitches {
   startPage: boolean;
   /** 建模组件用这一份说明，从本机的假服务器下载（ALLAY_E2E_MODEL_TOOL 是一段 JSON：origin、size、sha256） */
   modelTool: (ModelTool & { origin: string }) | null;
+  /** 拉起应用的测试进程：它没了应用就退出（test-owner.ts），测试被强行结束时不留下残留 */
+  ownerPid: number | null;
 }
 
 export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<string, string | undefined>>): TestSwitches {
-  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelTool: null };
+  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelTool: null, ownerPid: null };
   return {
     userDataDir: env.ALLAY_USER_DATA_DIR ? env.ALLAY_USER_DATA_DIR : null,
     hiddenWindow: env.ALLAY_E2E_HIDDEN === '1',
@@ -60,6 +62,7 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     closeGuard: env.ALLAY_E2E_CLOSE_GUARD === '1',
     startPage: env.ALLAY_E2E_START_PAGE === '1',
     modelTool: parseModelTool(env.ALLAY_E2E_MODEL_TOOL),
+    ownerPid: /^[1-9]\d{0,9}$/.test(env.ALLAY_E2E_OWNER_PID ?? '') ? Number(env.ALLAY_E2E_OWNER_PID) : null,
   };
 }
 
