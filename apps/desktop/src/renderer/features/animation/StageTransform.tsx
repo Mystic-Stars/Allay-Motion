@@ -10,7 +10,7 @@ import { selectedRoots } from '../../../shared/animation/layer-edit';
 import { setLayersPropValues } from '../../../shared/animation/params';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { cameraTargets, sceneOf } from '../../../shared/animation/scene3d';
-import type { AnimProp } from '../../../shared/animation/schema';
+import { isPartLayer, type AnimProp } from '../../../shared/animation/schema';
 import { apply, layerFrames, parentPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
 import { transformValues, typeDigit, typedNumber, type Axis, type TransformInput, type TransformKind, type TransformStart, type Vec } from '../../../shared/animation/stage-transform';
 import { notify } from '../../stores/noticeStore';
@@ -42,7 +42,7 @@ function measure(kind: TransformKind): { targets: Target[]; error?: string } {
   const stored = useProjectStore.getState().template?.animation?.doc;
   if (!cur || !stored) return { targets: [] };
   const { layers, inside } = useAnimationUi.getState();
-  const roots = selectedRoots(cur.doc, layers).filter((l) => !l.locked && l.type !== 'adjust' && l.type !== 'bone');
+  const roots = selectedRoots(cur.doc, layers).filter((l) => !l.locked && l.type !== 'adjust' && !isPartLayer(l.type));
   if (kind === 'move' && cameraTargets(cur.doc).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) return { targets: [], error: 'anim.lens.dragTarget' };
   const at = editTime();
   const time = useTransportStore.getState().time;

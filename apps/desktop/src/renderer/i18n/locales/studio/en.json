@@ -551,6 +551,9 @@
       "setSkin": "Set skin",
       "newModel": "New model",
       "editModel": "Edit model",
+      "addCell": "Animate a block of the structure",
+      "pickCell": "Pick a block on the canvas",
+      "blockMotion": "Open, close or hide a block",
       "addBone": "Animate a bone",
       "poseModel": "Pose on the canvas",
       "setModel": "Set model",
@@ -649,7 +652,10 @@
       "viewSelected": "Look at the selected layer",
       "searchCommands": "Search commands",
       "insertKeys": "Insert keyframes here",
-      "toggleHidden": "Hide or show selected layers"
+      "toggleHidden": "Hide or show selected layers",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "history": {
       "strike": "Damage",
@@ -668,6 +674,8 @@
       "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
+      "blockMotion": "Open, close or hide a block",
+      "cell": "Animate a block",
       "bone": "Add bone",
       "newModel": "New model",
       "skin": "Change skin",
@@ -687,7 +695,10 @@
       "start": "Start",
       "byAgent": "Assistant",
       "scenePreset": "Set up lighting",
-      "ground": "Put on ground"
+      "ground": "Put on ground",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -719,6 +730,7 @@
       "structure": "Structure",
       "model": "Model",
       "bone": "Bone",
+      "cell": "Single block",
       "light": "Light",
       "fx": "Effect"
     },
@@ -873,7 +885,8 @@
       "lines": "Line art",
       "exposure": "Exposure",
       "warmth": "Warmth",
-      "vignette": "Vignette"
+      "vignette": "Vignette",
+      "amount": "Rainfall"
     },
     "role": {
       "pose": "Pose",
@@ -932,7 +945,8 @@
       "groundNow": "This frame",
       "groundPath": "Whole path",
       "groundHint": "Put the feet on the structure below",
-      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
+      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes.",
+      "framed": "In the frame"
     },
     "propNames": {
       "hurt": "Hurt tint",
@@ -991,6 +1005,8 @@
       "intensity": "Intensity",
       "colorMix": "Color mix",
       "ik": "Goal strength",
+      "open": "Open",
+      "crack": "Cracks",
       "goalX": "Goal X",
       "goalY": "Goal Y",
       "goalZ": "Goal Z",
@@ -998,7 +1014,8 @@
       "rightElbow": "Right elbow",
       "leftElbow": "Left elbow",
       "rightKnee": "Right knee",
-      "leftKnee": "Left knee"
+      "leftKnee": "Left knee",
+      "slack": "Slack"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -1473,7 +1490,24 @@
         "smoke": "Smoke",
         "sparks": "Sparks",
         "trail": "Trail",
-        "beam": "Beam"
+        "beam": "Beam",
+        "debris": "Debris",
+        "rope": "Rope",
+        "rain": "Rain",
+        "snow": "Snow",
+        "lightning": "Lightning",
+        "step": "Footsteps",
+        "heart": "Hearts",
+        "crit": "Critical hit",
+        "enchant": "Enchanting",
+        "portal": "Portal",
+        "flame": "Flames",
+        "splash": "Splash",
+        "note": "Notes",
+        "spell": "Potion",
+        "happy": "Green sparkles",
+        "petals": "Petals",
+        "totem": "Totem"
       },
       "target": "Follow layer",
       "aim": "Aim at layer",
@@ -1491,6 +1525,8 @@
       "gravity": "Gravity",
       "drag": "Drag",
       "reach": "Length",
+      "rest": "Drop height",
+      "block": "Block",
       "colorTo": "Fade to color",
       "texture": "Texture",
       "prewarm": "Start filled",
@@ -1500,8 +1536,44 @@
         "smoke": "Rises from the layer and stays behind when the layer moves. With “Emit for” at 0 it keeps going until the layer ends. Negative gravity makes it rise.",
         "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
         "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
-        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
-      }
+        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow.",
+        "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever.",
+        "rope": "Tie each end to a layer. The rope hangs between them and swings when they move. Slack is how much longer it is than the straight line between the ends: 0 is taut, and you can keyframe it. With a start layer, the position of this layer is an offset from it.",
+        "rain": "Falls around the camera, stays out from under the roofs of structures and splashes where it lands on them. Turn the layer to slant the rain. Keyframe Rainfall to start and stop it; the sky follows. Without a structure, turn on Land at layer height to use the layer as the ground.",
+        "snow": "Falls around the camera and stays out from under the roofs of structures. Turn the layer to slant the snow. Keyframe Rainfall to start and stop it; the sky follows.",
+        "lightning": "Strikes the position of the layer and lights up the whole scene. With 0 seconds between it strikes once at the in point, above 0 it keeps striking, and Scatter radius is how far apart the strikes land.",
+        "step": "Set Follow layer to a walking character and put the y of this layer at its feet. The dust only comes while the character moves. Pick the block it walks on.",
+        "heart": "Hearts drift up around the layer, for breeding and affection.",
+        "crit": "Bursts at the in point. Place it at the moment and the spot of the hit.",
+        "enchant": "Glyphs fly from all around to the position of the layer. Scatter radius is how far away they start.",
+        "portal": "Purple particles gather at the position of the layer, for endermen and teleporting.",
+        "flame": "Burns upward from the position of the layer, like a torch. In a 3D scene add a point light to light the surroundings.",
+        "splash": "Splashes at the in point. Place it at the moment something hits the water.",
+        "note": "Notes rise from the position of the layer, each in its own colour, for note blocks and jukeboxes.",
+        "spell": "Potion swirls rise around the layer. Change the colour for another potion.",
+        "happy": "Green sparkles around the layer, for bone meal and good trades.",
+        "petals": "Petals drift down from a wide area around the layer. Put the layer above the picture and turn on Prewarm.",
+        "totem": "Bursts of yellow and green at the in point, for a totem of undying."
+      },
+      "style": "Style",
+      "ropes": {
+        "lead": "Lead",
+        "line": "Fishing line",
+        "chain": "Chain"
+      },
+      "start": "Start",
+      "end": "End",
+      "itself": "Position of this layer",
+      "block1": "Size of a block",
+      "drops": "Density",
+      "around": "Reach around camera",
+      "high": "Height",
+      "splash": "Splashes",
+      "overcast": "Overcast",
+      "flash": "Flash",
+      "every": "Seconds between",
+      "strike": "Strike layer",
+      "ground": "Land at layer height"
     },
     "shatter": {
       "title": "Shatter",
@@ -1519,6 +1591,38 @@
       "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
       "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity.",
       "modelHint": "“Breaks at” counts from the layer's in point. A model breaks into its boxes, and big boxes are cut further; “Pieces per side” is along the longest side of the model. Once broken, the pieces keep the pose of that moment and ignore keyframes and bones, except opacity."
+    },
+    "cells": {
+      "at": "Position",
+      "block": "Block there",
+      "empty": "Nothing here",
+      "outside": "Outside the structure",
+      "pick": "Pick a block to animate",
+      "picking": "Click a block in the picture. Esc cancels.",
+      "pickHint": "Pick a block to open a chest or door, move it, swap it or hide it. You can also double-click it in the picture.",
+      "motion": "At playhead",
+      "motions": {
+        "open": "Open",
+        "close": "Close",
+        "hide": "Hide",
+        "show": "Show",
+        "dig": "Dig out",
+        "place": "Place"
+      },
+      "debris": "Debris",
+      "replace": "Replace block",
+      "missed": "No block of this structure here",
+      "hint": "X, Y and Z are in blocks and turn around the middle of the block. Outside the visible time the block goes back to how it was built.",
+      "errors": {
+        "layer": "This layer has no block to move",
+        "locked": "This layer is locked",
+        "at": "Pick a block first",
+        "cell": "There is no block here",
+        "repeat": "Turn off the repeater of the structure first",
+        "opens": "This block does not open",
+        "linked": "This property is linked to another layer",
+        "limit": "Too many keyframes or layers, or the property is bound to a parameter"
+      }
     },
     "scene3d": {
       "name": "3D scene",
@@ -1750,7 +1854,15 @@
         "zombie_horse": "Zombie Horse",
         "zombie_nautilus": "Zombie Nautilus",
         "zombie_villager": "Zombie Villager",
-        "zombified_piglin": "Zombified Piglin"
+        "zombified_piglin": "Zombified Piglin",
+        "arrow": "Arrow",
+        "trident": "Trident",
+        "boat": "Boat",
+        "minecart": "Minecart",
+        "armor_stand": "Armor Stand",
+        "item_frame": "Item Frame",
+        "tnt": "Primed TNT",
+        "experience_orb": "Experience Orb"
       },
       "variants": {
         "common": {
@@ -1907,13 +2019,60 @@
         },
         "salmon": {
           "medium": "Medium"
+        },
+        "arrow": {
+          "normal": "Normal",
+          "spectral": "Spectral",
+          "tipped": "Tipped"
+        },
+        "boat": {
+          "oak": "Oak",
+          "spruce": "Spruce",
+          "birch": "Birch",
+          "jungle": "Jungle",
+          "acacia": "Acacia",
+          "dark_oak": "Dark oak",
+          "mangrove": "Mangrove",
+          "cherry": "Cherry",
+          "pale_oak": "Pale oak",
+          "poplar": "Poplar",
+          "bamboo": "Bamboo raft",
+          "none": "None",
+          "chest": "Chest"
+        },
+        "minecart": {
+          "empty": "Empty",
+          "chest": "Chest",
+          "furnace": "Furnace",
+          "hopper": "Hopper",
+          "tnt": "TNT"
+        },
+        "armor_stand": {
+          "normal": "Normal",
+          "small": "Small"
+        },
+        "item_frame": {
+          "normal": "Normal",
+          "glow": "Glow",
+          "0": "0°",
+          "45": "45°",
+          "90": "90°",
+          "135": "135°",
+          "180": "180°",
+          "225": "225°",
+          "270": "270°",
+          "315": "315°"
+        },
+        "experience_orb": {
+          "huge": "Huge"
         }
       },
       "axes": {
         "profession": "Profession",
         "level": "Level",
         "carpet": "Carpet",
-        "mood": "Mood"
+        "mood": "Mood",
+        "cargo": "Cargo"
       },
       "poses": {
         "stand": "Stand",
@@ -1976,7 +2135,10 @@
         "happy": "Happy",
         "layEgg": "Lay eggs",
         "charge": "Charge",
-        "listen": "Tendrils twitch"
+        "listen": "Tendrils twitch",
+        "row": "Row",
+        "lit": "Lit",
+        "unlit": "Unlit"
       },
       "moves": {
         "walk": "Walk",
@@ -1999,15 +2161,21 @@
         "rightHorn": "Right horn",
         "stinger": "Stinger",
         "eyesGlowing": "Glowing eyes",
-        "shaking": "Shivering"
+        "shaking": "Shivering",
+        "arms": "Arms",
+        "basePlate": "Base plate"
       },
       "picks": {
         "armor": "Armor",
         "markings": "Markings",
         "collar": "Collar",
         "baseColor": "Body color",
-        "patternColor": "Pattern color"
-      }
+        "patternColor": "Pattern color",
+        "turn": "Rotation"
+      },
+      "object": "Object",
+      "objects": "Objects",
+      "living": "Creatures"
     },
     "workspaces": {
       "title": "Workspaces",
@@ -2145,6 +2313,39 @@
       "undoCommand": "Undo the last AI change",
       "show": "Select the layers the AI just changed",
       "dismiss": "Dismiss"
+    },
+    "flight": {
+      "mode": "Behavior",
+      "modes": {
+        "plain": "Plain",
+        "dropped": "Dropped",
+        "thrown": "Thrown"
+      },
+      "amount": "Amount",
+      "target": "Target",
+      "throw": "Throw",
+      "throwHint": "Fly to the target along an arc, from the playhead",
+      "noTarget": "Add another layer to throw this at.",
+      "ride": "Riding",
+      "standing": "Not riding",
+      "errors": {
+        "layer": "This layer cannot do that",
+        "locked": "This layer is locked",
+        "attached": "It is attached to a character. Take it off first",
+        "linked": "Its position or rotation is linked, bound or follows a path",
+        "target": "The target has to be in the same composite",
+        "here": "It is already at the target",
+        "time": "It would land after the animation ends. Move the playhead earlier",
+        "limit": "Too many keyframes",
+        "seat": "Only boats and minecarts in the same composite have seats",
+        "full": "Every seat is taken",
+        "loop": "It is attached to this character"
+      }
+    },
+    "weather": {
+      "rain": "Rain",
+      "snow": "Snow",
+      "thunder": "Thunderstorm"
     }
   },
   "cover": {

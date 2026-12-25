@@ -31,7 +31,7 @@ import { beginGesture, endGesture, useProjectStore } from '../../stores/projectS
 import { useTransportStore } from '../../stores/transportStore';
 import { descendants } from '../../../shared/animation/layers';
 import { selectedRoots } from '../../../shared/animation/layer-edit';
-import { placedLight } from '../../../shared/animation/schema';
+import { isPartLayer, placedLight } from '../../../shared/animation/schema';
 import { easeEval } from './easeEval';
 import { trackPointer } from './pointer';
 import { currentAnimation, editDoc, replaceDoc } from './source';
@@ -39,6 +39,7 @@ import { editTime } from './composition';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useMeasured } from './sockets';
 import { useAnimationUi } from './uiState';
+import { CellOverlay, pickCell } from './CellOverlay';
 import { boneAt, BoneOverlay, selectBone, usePose } from './BoneOverlay';
 import { PaintOverlay } from './PaintOverlay';
 import { usePaintSession } from './paintSession';
@@ -132,6 +133,7 @@ function SelectOverlay() {
     });
   }, [resolved, original, view, time, stageH, measured]);
   const pose = usePose(doc);
+  const picking = useAnimationUi((s) => s.picking);
   const nudging = useRef(false);
   const endNudge = () => {
     if (!nudging.current) return;
@@ -153,7 +155,7 @@ function SelectOverlay() {
   const startDrag = (e: ReactPointerEvent, kind: 'move' | 'scale' | 'rotate', id: string) => {
     const cur = currentAnimation();
     const f = frameOf(id);
-    if (!cur || !f || ['adjust', 'bone'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
+    if (!cur || !f || ['adjust', 'bone', 'cell'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
     const base = cur.doc;
     const tracked = cameraTargets(base).some((aim) => aim === id || descendants(base, id).includes(aim));
     const at = editTime();
@@ -291,6 +293,10 @@ function SelectOverlay() {
 
   const onDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
+    if (picking) {
+      void pickCell(picking, stagePoint(e));
+      return;
+    }
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
     const ui = useAnimationUi.getState();
@@ -333,6 +339,10 @@ function SelectOverlay() {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
     const layer = doc.layers.find((l) => l.id === hit);
+    if (layer?.type === 'structure' && !layer.locked && !layer.repeat) {
+      void pickCell(layer.id, stagePoint(e));
+      return;
+    }
     if (pose || layer?.type !== 'model' || layer.locked) return;
     void boneAt(layer.id, stagePoint(e)).then((r) => {
       if (useAnimationUi.getState().layer !== layer.id || r.bones === 0) return;
@@ -343,6 +353,11 @@ function SelectOverlay() {
 
   /** 焦点在画面上时方向键挪选中的图层：画面上 1 像素，按住 Shift 10 像素。按住不放算一步撤销 */
   const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape' && picking) {
+      e.preventDefault();
+      useAnimationUi.setState({ picking: null });
+      return;
+    }
     if (e.key === 'Escape' && pose) {
       e.preventDefault();
       useAnimationUi.getState().selectLayers([pose.model]);
@@ -351,7 +366,7 @@ function SelectOverlay() {
     const dir = ARROWS[e.key];
     if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
     const cur = currentAnimation();
-    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && l.type !== 'bone' && frameOf(l.id));
+    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && !isPartLayer(l.type) && frameOf(l.id));
     // 什么都没选：交给全局快捷键（左右是逐帧走）
     if (!cur || !roots?.length) return;
     e.preventDefault();
@@ -563,6 +578,7 @@ function SelectOverlay() {
         {primaryFrame && maskOverlay(primaryFrame)}
         {top && rotHandle && <line x1={top.x} y1={top.y} x2={rotHandle.x} y2={rotHandle.y} stroke="var(--primary)" strokeWidth={1} />}
       </svg>
+      <CellOverlay doc={doc} width={box.width} height={box.height} />
       {pose && frameOf(pose.model)?.visible && <BoneOverlay pose={pose} width={box.width} height={box.height} />}
       {handles &&
         primary &&

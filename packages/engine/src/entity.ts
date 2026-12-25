@@ -15,6 +15,7 @@ import type { GlintClock } from './glint';
 import { addLimbBends, setHandGrip } from './limb-bend';
 import { attachHeldItems, checkHeldItems, heldItemId, splitHeadItem, syncHandSlots, type HandSlot, type HeadItemSource, type HeldItemSource } from './held-items';
 import { ALL_ENTITY_MODELS, babyModelDef, olderModelDef, MAX_ENTITY_COPIES, type PoseOp, type RootOp, bannerLayers, BLOCK_ENTITY_MODELS, COPPER_GOLEM_POSES, COPPER_GOLEM_TEXTURES, copperGolemStatue, decoratedPotLayers, DYE_COLORS, MORE_BLOCK_ENTITY_MODELS, patternLayers, type CopperGolemPose, type CarryOp, SKULL_MODELS, type BannerLayer, type DyeColorName, type EntityModelDef, type ModelLayer, type ModelSpace, type PartState } from './entity-models';
+import { WHITE_TEXTURE } from './object-models';
 import { attachArmor, mobArmorBoxes, srgb } from './player-armor';
 import { createEntityMaterial, LEVEL_LIGHTS, loadSkin, setEntityLights } from './player-model';
 
@@ -157,7 +158,7 @@ export function createEntityModel(
   const materials: THREE.Material[] = [material];
   const faded: { layer: ModelLayer; material: THREE.Material }[] = [];
   // 按控制量染色的（热带鱼）：本体和 tintOf 的层
-  const tinted: { of: (c: Readonly<Record<string, number>>) => string; material: THREE.ShaderMaterial }[] = def.tint ? [{ of: def.tint.bind(def), material }] : [];
+  const tinted: { of: (c: Readonly<Record<string, number>>) => string; material: THREE.ShaderMaterial | THREE.MeshBasicMaterial }[] = def.tint ? [{ of: def.tint.bind(def), material }] : [];
   // 滚动的层用一份自己的贴图（同一张图，按重复取样）：着色器材质改 uvOffset，别的改贴图的 offset
   const scrolled: { scroll: NonNullable<ModelLayer['scroll']>; texture: THREE.Texture; material: THREE.Material }[] = [];
   for (const [index, { layer, texture: shared }] of (opts.layers ?? []).entries()) {
@@ -177,7 +178,7 @@ export function createEntityModel(
     materials.push(m);
     groupLines(material, m);
     if (layer.opacity) faded.push({ layer, material: m });
-    if (layer.tintOf && m instanceof THREE.ShaderMaterial) tinted.push({ of: layer.tintOf.bind(layer), material: m });
+    if (layer.tintOf && (m instanceof THREE.ShaderMaterial || m instanceof THREE.MeshBasicMaterial)) tinted.push({ of: layer.tintOf.bind(layer), material: m });
     for (const [name, boxes] of Object.entries(layer.boxes)) {
       const g = boxesGeometry(boxes, layer.texSize[0], layer.texSize[1]);
       const part = built.parts.get(name);
@@ -267,7 +268,9 @@ export function createEntityModel(
     }
     for (const t of tinted) {
       const c = t.of(controls);
-      if (/^#[0-9a-fA-F]{6}$/.test(c)) (t.material.uniforms.tint!.value as THREE.Vector3).set(...srgb(c));
+      if (!/^#[0-9a-fA-F]{6}$/.test(c)) continue;
+      if (t.material instanceof THREE.ShaderMaterial) (t.material.uniforms.tint!.value as THREE.Vector3).set(...srgb(c));
+      else t.material.color.setRGB(...srgb(c), THREE.SRGBColorSpace);
     }
     for (const f of faded) {
       const o = Math.min(1, Math.max(0, f.layer.opacity!(controls)));
@@ -322,6 +325,16 @@ export function createEntityModel(
       for (const s of scrolled) s.texture.dispose();
     },
   };
+}
+
+let white: THREE.DataTexture | null = null;
+function whiteTexture(): THREE.DataTexture {
+  if (!white) {
+    white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    white.colorSpace = THREE.SRGBColorSpace;
+    white.needsUpdate = true;
+  }
+  return white;
 }
 
 /** 贴图上的一点（0–1，v 朝下）是不是不透明 */
@@ -379,7 +392,7 @@ export async function createEntityHandle(
   for (const layer of def.layers ?? []) {
     const id = layerTexture(layer, variant);
     if (!id) continue;
-    const tex = await resources.texture(id, warn, true);
+    const tex = id === WHITE_TEXTURE ? whiteTexture() : await resources.texture(id, warn, true);
     if (tex) layers.push({ layer, texture: tex });
     else if (!optional) warn(`entity layer texture missing: ${id}`);
   }
@@ -427,6 +440,7 @@ export async function createEntityHandle(
   const blockId = def.blocks?.block[variant];
   if (def.blocks && blockId && blocks && opts?.baby !== true) {
     for (const at of def.blocks.at) {
+      if (at.only && !at.only.includes(variant)) continue;
       const obj = await blocks(blockId);
       const parent = at.part ? model.parts.get(at.part) : model.root;
       if (!obj || !parent) continue;
@@ -458,7 +472,7 @@ export async function createEntityHandle(
   }
   if (holding && def.carry) {
     if (items?.offHand) warn(`${id} only holds items in its mouth (mainHand)`);
-    const object = items?.mainHand && held ? await held(items.mainHand, 'ground') : null;
+    const object = items?.mainHand && held ? await held(items.mainHand, def.carryAs ?? 'ground') : null;
     if (!held) warn('held items are not available here');
     if (object) {
       carried = new THREE.Group();

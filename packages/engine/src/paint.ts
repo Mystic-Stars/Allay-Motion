@@ -6,7 +6,7 @@ import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource, Rig, Rig
 import * as THREE from 'three';
 import { atlasTexture, writeAtlasSlot } from './structure-mesh';
 import { facesGeometry, restFaces, modelTextureId, type Faces } from './model-geometry';
-import { anchorsOf, boneOf, describeBones, outsideBones } from './rig';
+import { anchorsOf, boneOf, describeBones, describeCell, outsideBones } from './rig';
 import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
 /** 离屏合成在画面里的一块：命中它的点换到它自己的场景里接着找 */
@@ -29,8 +29,10 @@ export function markPaintable(material: THREE.Material, paint: string | Readonly
 
 /** 结构里第几个方块是什么（方块状态），右键时只挑那一种方块的贴图 */
 const blockNames = new WeakMap<THREE.Object3D, (index: number) => string>();
-export function markBlocks(object: THREE.Object3D, stateAt: (index: number) => string): void {
+const blockPlaces = new WeakMap<THREE.Object3D, (index: number) => [number, number, number]>();
+export function markBlocks(object: THREE.Object3D, stateAt: (index: number) => string, cellAt: (index: number) => [number, number, number]): void {
   blockNames.set(object, stateAt);
+  blockPlaces.set(object, cellAt);
 }
 function blocksOf(o: THREE.Object3D): ((index: number) => string) | null {
   for (let at: THREE.Object3D | null = o; at; at = at.parent) {
@@ -38,6 +40,17 @@ function blocksOf(o: THREE.Object3D): ((index: number) => string) | null {
     if (found) return found;
   }
   return null;
+}
+/** 射线点中的是结构里的哪一格 */
+function blockAt(hit: THREE.Intersection): Rig['block'] {
+  const ids = (hit.object as THREE.Mesh).geometry.getAttribute('blockId') as THREE.BufferAttribute | undefined;
+  if (!ids || !hit.face) return undefined;
+  const index = ids.getX(hit.face.a);
+  for (let at: THREE.Object3D | null = hit.object; at; at = at.parent) {
+    const [state, place] = [blockNames.get(at), blockPlaces.get(at)];
+    if (state && place) return { at: place(index), state: state(index) };
+  }
+  return undefined;
 }
 const nameOf = (state: string): string => state.split('[', 1)[0]!;
 
@@ -360,13 +373,16 @@ export class PaintSession {
   }
 
   /** 模型图层的骨骼（rig.ts）；点中的骨骼不管有没有贴图 */
-  rig(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], { layer, point, anchors }: RigRequest): Rig {
+  rig(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], { layer, point, cell, anchors }: RigRequest): Rig {
     const scenes = [root, ...surfaces.map((s) => s.scene)];
     const [holder] = this.holders(scenes, layer);
     const cast = this.cast(root, camera, surfaces, layer, () => true);
     for (const s of scenes) s.updateMatrixWorld(true);
     for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
-    return { bones: holder ? describeBones(holder, root, camera, surfaces) : [], hit: point ? boneOf(cast(point)[0]?.object) : null, ...(anchors && { anchors: anchorsOf(holder, anchors) }) };
+    const hit = point ? cast(point)[0] : undefined;
+    const block = hit && blockAt(hit);
+    const box = holder && cell ? describeCell(holder, cell, root, camera, surfaces) : undefined;
+    return { bones: holder ? describeBones(holder, root, camera, surfaces) : [], hit: boneOf(hit?.object), ...(block && { block }), ...(box && { box }), ...(anchors && { anchors: anchorsOf(holder, anchors) }) };
   }
 
   pick(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, points: PaintPick['points']): PaintHits {

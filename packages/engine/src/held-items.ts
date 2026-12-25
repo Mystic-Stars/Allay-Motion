@@ -18,8 +18,8 @@ export function displayMatrix(d: ItemDisplay): THREE.Matrix4 {
 }
 
 export type Hand = 'right' | 'left';
-/** 拿在哪：两只手（第三人称的 display），或嘴里、爪子里（ground 的 display，狐狸、海豚、熊猫） */
-export type HeldPlace = Hand | 'ground';
+/** 拿在哪：两只手（第三人称的 display），或嘴里、爪子里（ground 的 display，狐狸、海豚、熊猫），或展示框里（fixed，再缩一半） */
+export type HeldPlace = Hand | 'ground' | 'fixed';
 /** 按一件物品建好挂上去的对象（部件坐标，像素）；物品不在时 null */
 export type HeldItemSource = (item: HeldItem, at: HeldPlace) => Promise<THREE.Object3D | null>;
 

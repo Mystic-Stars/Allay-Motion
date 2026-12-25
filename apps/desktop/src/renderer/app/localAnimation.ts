@@ -51,8 +51,8 @@ import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
 import type { HighFrames } from './localFrames';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
-import { changeMotion, keepMotion, listMotions } from './localMotions';
-import { loadMotions, motionOf } from '../features/animation/motionLibrary';
+import { changeMotion, clientMotionOf, keepMotion, listMotions } from './localMotions';
+import { loadMotions } from '../features/animation/motionLibrary';
 import { MotionIdSchema } from '../../shared/motions';
 import { NOT_MY_SKIN, swapSkin, writeSkin } from './localSkins';
 import { defineCommand, dispatch } from './registry';
@@ -143,9 +143,17 @@ function create(owner: Access, args: Extract<AnimationAction, { name: 'create_an
 
 const NO_STRUCTURES: ReadonlyMap<string, GroundStructure> = new Map();
 
-/** 落地要踩的结构先读进来：写入本身是同步的 */
+/** 这个图层动的是哪个结构里的方块 */
+function blocksOf(doc: AnimationDoc, id: string): string[] {
+  const { layers } = resolveShared(doc);
+  const layer = layers.find((l) => l.id === id);
+  const home = layer?.type === 'cell' ? layers.find((l) => l.id === layer.parent) : layer;
+  return home?.type === 'structure' && home.structure ? [home.structure] : [];
+}
+
+/** 落地要踩的、要动其中一格的结构先读进来：写入本身是同步的 */
 async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
-  const ids = operations.flatMap((op) => (op.op === 'ground' || op.op === 'plantFeet' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : []));
+  const ids = operations.flatMap((op) => (op.op === 'ground' || op.op === 'plantFeet' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : op.op === 'blockMotion' ? blocksOf(doc, op.id) : []));
   const out = new Map<string, GroundStructure>();
   for (const id of new Set(ids)) {
     const structure = await loadStructureForEngine(id);
@@ -205,7 +213,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
       next = doc;
     } else {
       const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer,
-        output: project.output, measured: measuredNow(), splitSuffix: i18next.t('anim.layers.splitSuffix'), structures, sockets, motion: motionOf,
+        output: project.output, measured: measuredNow(), splitSuffix: i18next.t('anim.layers.splitSuffix'), structures, sockets, motion: clientMotionOf,
         lightNames: Object.fromEntries(PRESET_LIGHTS.map((k) => [k, i18next.t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>,
       });
       if (!edited.ok) return rejected(edited.issues);
@@ -474,8 +482,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return write(owner, project, action);
     case 'edit_layers': {
       const { operations } = action.args;
-      const library = operations.some((op) => op.op === 'placeClip' && MotionIdSchema.safeParse(op.clip).success);
-      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'attach')) return write(owner, project, action);
+      const library = operations.some((op) => (op.op === 'placeClip' || op.op === 'addOverlay') && MotionIdSchema.safeParse(op.clip).success);
+      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'attach' || op.op === 'blockMotion')) return write(owner, project, action);
       if (library) await loadMotions();
       const structures = await structuresFor(template.animation.doc, operations);
       const sockets = await socketsFor(template.animation.doc, operations);

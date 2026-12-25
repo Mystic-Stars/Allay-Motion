@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { layerTree } from '../../../shared/animation/layers';
 import { compositionOf } from '../../../shared/animation/limbs';
 import { GAZE_PROPS, LIMB_NAMES, LIMBS, type Limb } from '../../../shared/animation/roles';
-import type { Layer } from '../../../shared/animation/schema';
+import { isPartLayer, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { boneTip } from './BoneOverlay';
 import { useEditDoc } from './composition';
@@ -34,7 +34,7 @@ function AimFields({ layer, limb, gaze, aim, lead, children }: AimProps) {
   const targets = useMemo(() => {
     if (!doc) return [];
     const box = compositionOf(doc, own ?? layer.id);
-    return layerTree(doc).filter(({ layer: l }) => l.id !== own && l.type !== 'adjust' && l.type !== 'bone' && compositionOf(doc, l.id) === box);
+    return layerTree(doc).filter(({ layer: l }) => l.id !== own && l.type !== 'adjust' && !isPartLayer(l.type) && compositionOf(doc, l.id) === box);
   }, [doc, own, layer.id]);
   const set = async (patch: Record<string, unknown>) => {
     const point = layer.type === 'bone' && patch.on !== false ? await boneTip(layer.parent!, layer.bone) : null;

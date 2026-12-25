@@ -1,7 +1,7 @@
 import { Switch } from '@allay/ui/components/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useTranslation } from 'react-i18next';
-import { type AnimationDoc, type Layer } from '../../../shared/animation/schema';
+import { isPartLayer, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
 import { pinnedLayers, sceneOf } from '../../../shared/animation/scene3d';
 import { Row, patchLayer } from './InspectorFields';
 import { GroupClockFields } from './GroupClockFields';
@@ -13,7 +13,7 @@ import { LookFields } from './LookFields';
 export function PinnedField({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
   const moving = doc.camera.type === 'perspective' && !!doc.camera.motion;
-  if (layer.type === 'adjust' || layer.type === 'light' || layer.type === 'bone' || (!moving && !layer.pinned) || (layer.type === 'group' && layer.camera) || sceneOf(doc, layer.id) !== null) return null;
+  if (layer.type === 'adjust' || layer.type === 'light' || isPartLayer(layer.type) || (!moving && !layer.pinned) || (layer.type === 'group' && layer.camera) || sceneOf(doc, layer.id) !== null) return null;
   const inherited = !!layer.parent && pinnedLayers(doc).has(layer.parent);
   return (
     <Row label={t('anim.composition.pinned')}>
@@ -42,7 +42,7 @@ export function CompositionFields({ doc, layer, look = true }: { doc: AnimationD
       {look && layer.composite && <EffectFields layer={layer} />}
     </>
   );
-  if (layer.type === 'null' || layer.type === 'light' || layer.type === 'bone' || sceneOf(doc, layer.id) !== null) return null;
+  if (layer.type === 'null' || layer.type === 'light' || isPartLayer(layer.type) || sceneOf(doc, layer.id) !== null) return null;
   if (layer.type === 'adjust') return look ? <EffectFields layer={layer} /> : null;
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
   const container = (l: Layer) => {
@@ -53,7 +53,7 @@ export function CompositionFields({ doc, layer, look = true }: { doc: AnimationD
     return undefined;
   };
   const options = doc.layers.filter((l) => {
-    if (l.type === 'group' || l.type === 'null' || l.type === 'adjust' || l.type === 'light' || l.type === 'bone' || container(layer) !== container(l)) return false;
+    if (l.type === 'group' || l.type === 'null' || l.type === 'adjust' || l.type === 'light' || isPartLayer(l.type) || container(layer) !== container(l)) return false;
     for (let id: string | undefined = l.id; id; id = byId.get(id)?.matte?.source) if (id === layer.id) return false;
     return true;
   });

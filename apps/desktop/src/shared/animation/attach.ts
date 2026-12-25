@@ -1,7 +1,7 @@
 // 挂在部位上（docs/animation-editor.md 6.27）：把图层挂到角色的部位、模型的骨骼上，或者取下来。纯函数，界面和类型化命令共用。
 // 部位现在在哪里由引擎量（Rig.anchors）；这里换算图层自己的位置、朝向、大小，让它在 t 时刻的画面上一点不动。
 import type { Basis } from './camera-plane';
-import { isKeyed, isParamRef, PROP_DEFAULTS, type AnimationDoc, type AnimProp, type Layer } from './schema';
+import { isKeyed, isParamRef, isPartLayer, PROP_DEFAULTS, type AnimationDoc, type AnimProp, type Layer } from './schema';
 import { propValue, round, type EaseEval } from './edit';
 import { pathAt, pathShift, pathTable } from './path';
 import { splitLayers, type LayerEditError } from './layer-edit';
@@ -16,8 +16,8 @@ export type AttachResult = { doc: AnimationDoc; id: string } | { error: AttachEr
 
 type Host = Extract<Layer, { type: 'player' | 'entity' | 'model' }>;
 export const isHost = (l: Layer | undefined): l is Host => l?.type === 'player' || l?.type === 'entity' || l?.type === 'model';
-/** 骨骼图层只管自己的模型，调整层没有自己的位置 */
-export const canAttach = (l: Layer): boolean => l.type !== 'bone' && l.type !== 'adjust';
+/** 骨骼、方块格图层只管自己的模型和结构，调整层没有自己的位置 */
+export const canAttach = (l: Layer): boolean => !isPartLayer(l.type) && l.type !== 'adjust';
 
 /** 能挂的角色和模型：同一个合成里、不是自己和自己下面的 */
 export function hostsFor(doc: AnimationDoc, id: string): Host[] {
