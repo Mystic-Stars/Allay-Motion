@@ -13,8 +13,9 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
+import { canFace } from '../../../shared/animation/facing';
 import { setLayerRepeat } from '../../../shared/animation/repeat';
-import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, isKeyed, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -428,6 +429,34 @@ export const LAYER_COMMANDS: AnyCommand[] = [
           l.path = JSON.parse(JSON.stringify(path)) as unknown;
           if (progress !== undefined) l.props.progress = JSON.parse(JSON.stringify(progress)) as unknown;
         }
+        return next;
+      }),
+  }),
+  defineCommand({
+    id: 'animSetFacing',
+    titleKey: 'anim.commands.setFacing',
+    effect: 'write',
+    undoLabelKey: 'anim.history.facing',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 移动时朝前进方向转身；null 关掉。打开时把手打的固定朝向和路径的自动朝向去掉，不然两份转角加在一起
+    input: z.strictObject({ layer: LayerId, face: z.strictObject({ smooth: z.number().optional(), lead: z.number().optional() }).nullable() }),
+    output: z.boolean(),
+    run: ({ layer, face }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        const l = next.layers.find((x) => x.id === layer);
+        if (!l || l.locked || !canFace(l)) return null;
+        if (face === null) {
+          delete l.face;
+          delete l.props.facing;
+          return next;
+        }
+        if (!l.face) {
+          if (!isKeyed(l.props.rotY)) delete l.props.rotY;
+          if (l.path) l.path.orient = false;
+        }
+        l.face = { smooth: 0.35, lead: 0, ...l.face, ...face };
         return next;
       }),
   }),
