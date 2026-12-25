@@ -133,6 +133,14 @@ const api = {
     importFile: invoke(IPC.presets.importFile),
     exportFile: invoke(IPC.presets.exportFile),
   },
+  motions: {
+    list: invoke(IPC.motions.list),
+    save: invoke(IPC.motions.save),
+    update: invoke(IPC.motions.update),
+    remove: invoke(IPC.motions.remove),
+    importFile: invoke(IPC.motions.importFile),
+    exportFile: invoke(IPC.motions.exportFile),
+  },
   project: {
     open: invoke(IPC.project.open),
     openRequested: invoke(IPC.project.openRequested),
@@ -265,6 +273,8 @@ const api = {
   animations: {
     openExternal: invoke(IPC.animations.openExternal),
     syncFile: invoke(IPC.animations.syncFile),
+    scriptTrusted: invoke(IPC.animations.scriptTrusted),
+    trustScript: invoke(IPC.animations.trustScript),
     onFileChanged: subscribe<AnimationFileChange>(IPC.animations.fileChanged),
   },
   cache: {

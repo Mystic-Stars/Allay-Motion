@@ -1,10 +1,13 @@
 // T-ANIM-112：手脚够到目标——用引擎真正的角色和模型骨骼（自制的贴图和形状）跑动画生成的代码，量手掌、脚底的位置。
 import { describe, expect, it } from 'vitest';
-import type { ModelData } from '../../packages/assets/src';
+import type { BakedBlock, ModelData, StructureData } from '../../packages/assets/src';
 import { createModelHandle } from '../../packages/engine/src/model-object';
 import { addLimbBends } from '../../packages/engine/src/limb-bend';
 import { createPlayerModel } from '../../packages/engine/src/player-model';
 import { sampleTrack, type EaseEval, type ResolvedTrack } from '../../apps/desktop/src/shared/animation/edit';
+import { animationTemplateCode } from '../../apps/desktop/src/shared/animation/compile';
+import { groundUnder, type GroundStructure } from '../../apps/desktop/src/shared/animation/ground';
+import { applyLayerOperations } from '../../apps/desktop/src/shared/animation/layer-operations';
 import { duplicateLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { holdLimb, limbAt, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbResult } from '../../apps/desktop/src/shared/animation/limbs';
 import { exposeAsParam } from '../../apps/desktop/src/shared/animation/params';
@@ -37,9 +40,9 @@ function worldOf(object: InstanceType<typeof THREE.Object3D>) {
 }
 
 /** 跑一份动画，返回某一刻手掌、脚底在舞台上的位置，和肘、膝弯没弯 */
-async function play(doc: AnimationDoc) {
+async function play(doc: AnimationDoc, code?: string) {
   const rigs: { at(limb: Limb): Vec; pose(): number[] }[] = [];
-  const run = await runAnimation(doc, {}, undefined, {
+  const run = await runAnimation(doc, {}, code, {
     player: (async () => {
       const model = createPlayerModel(new THREE.Texture());
       // 肢体本体最下面一圈顶点（切开以后再记）
@@ -267,4 +270,91 @@ describe('T-ANIM-112 手脚够到目标', () => {
     // 没写过的强度暴露为参数时，默认值和检查器里看到的一样
     expect(exposeAsParam(made, { kind: 'prop', layer: 'b', prop: 'ik' }, 'Reach', 'reach')!.doc.params).toMatchObject([{ type: 'number', default: 1 }]);
   });
+});
+
+describe('T-ANIM-FEET 踩实步伐：台阶和坡', () => {
+  // 半格一级的楼梯，走向 +z：前面 3 格平地，上 3 格高，再下到平地
+  const quad = (y: number, z0 = 0, z1 = 1) => ({ dir: 'up', pos: [0, y, z0, 0, y, z1, 1, y, z1, 1, y, z0], uv: [], texture: 'x', cull: null, tint: null, shade: true });
+  const bake = (...quads: object[]) => ({ parts: [{ choices: [{ weight: 1, quads }] }], fluid: null }) as unknown as BakedBlock;
+  const [LONG, WIDE] = [14, 3];
+  const blocks = new Uint16Array(5 * LONG * WIDE);
+  const heights = [0, 0, 0, 1, 2, 3, 3, 2, 1, 0, 0, 0, 0, 0];
+  heights.forEach((h, z) => { for (let x = 0; x < WIDE; x++) for (let y = 0; y <= h; y++) blocks[(y * LONG + z) * WIDE + x] = y === h && h > 0 && heights[z - 1] !== h ? (heights[z - 1]! < h ? 2 : 1) : 1; });
+  const stairs: GroundStructure = { data: { size: [WIDE, 5, LONG], blocks } as unknown as StructureData, baked: [null, bake(quad(1)), bake(quad(0.5, 0, 0.5), quad(1, 0.5, 1))] };
+  const flat: GroundStructure = { data: { size: [WIDE, 1, LONG], blocks: new Uint16Array(WIDE * LONG).fill(1) } as unknown as StructureData, baked: [null, bake(quad(1))] };
+  const world = (hero: object, structure: object = {}, more: object = {}) => AnimationDocSchema.parse({ ...newAnimationDoc('L', 'B'), duration: 4, layers: [
+    { id: 's', name: 'S', type: 'group', composite: true, scene3d: true },
+    { id: 'town', name: 'T', type: 'structure', structure: 'minecraft:x', size: 100, parent: 's', props: { y: -190, ...structure } },
+    { ...player(hero, { action: 'walk', speed: 1.4, ...more }), parent: 's' },
+  ] });
+  const under = (doc: AnimationDoc, s: GroundStructure) => groundUnder(resolveDoc(doc), 'p', ease, new Map([['town', s]]));
+  const line = (from: number, to: number) => ({ keys: [{ t: 0, v: from }, { t: 4, v: to }] });
+  const FEET = ['rightFoot', 'leftFoot'] as const;
+  // 测试用的 ctx.ease 只有直线；脚划的弧要真的缓动
+  (globalThis as Record<string, unknown>).__limbEase = ease;
+  const real = (doc: AnimationDoc) => play(doc, animationTemplateCode(doc).replaceAll('ctx.ease.from(', 'globalThis.__limbEase('));
+
+  it('上下楼梯：着地时不滑、正踩在那一级上，抬脚时不穿过台阶，身体平滑升降；乱序取画面一样', async () => {
+    const base = world({ y: 0, z: line(-600, 400) });
+    const ground = under(base, stairs)!;
+    const doc = ok(plantFeet(base, 'p', {}, ease, ground));
+    const run = await real(doc);
+    const [still, levels] = [{ rightFoot: 0, leftFoot: 0 }, new Set<number>()];
+    for (let t = 0.05; t < 3.9; t += 0.02) {
+      for (const limb of FEET) {
+        const [a, b] = [run.at(t, limb), run.at(t + 0.005, limb)];
+        const floor = ground([a[0], a[1] + 5, a[2]], 0, 60);
+        expect(a[1] - floor!, `${limb} ${t.toFixed(2)}`).toBeGreaterThan(-5);
+        if (dist(a, b) < 0.05) {
+          still[limb]++;
+          expect(Math.abs(a[1] - floor!), `${limb} ${t.toFixed(2)}`).toBeLessThan(3);
+          levels.add(Math.round((a[1] + 190) / 50));
+        }
+      }
+      // 一帧（1/60 秒）身体最多动几个单位：没有跳变
+      expect(Math.abs(val(doc, 'p', 'y', t + 1 / 60) - val(doc, 'p', 'y', t))).toBeLessThan(9);
+    }
+    expect(still.rightFoot).toBeGreaterThan(40);
+    expect(still.leftFoot).toBeGreaterThan(40);
+    expect(levels.size).toBeGreaterThanOrEqual(5);
+    const seen = [3.1, 0.7, 2.2].map((t) => run.at(t, 'leftFoot'));
+    expect([2.2, 3.1, 0.7].map((t) => run.at(t, 'leftFoot'))).toEqual([seen[2], seen[0], seen[1]]);
+  });
+
+  it('歪着放的结构是坡：两只脚踩在坡面上', async () => {
+    const base = world({ y: -100, z: line(-350, 350) }, { rotX: -20 });
+    const ground = under(base, flat)!;
+    const doc = ok(plantFeet(base, 'p', {}, ease, ground));
+    const run = await real(doc);
+    const [near, far] = [ground([0, 500, -300], 0, 1)!, ground([0, 500, 300], 0, 1)!];
+    expect(Math.abs(far - near)).toBeCloseTo(600 * Math.tan((20 * Math.PI) / 180), 3);
+    let held = 0;
+    for (let t = 0.3; t < 3.7; t += 0.02) for (const limb of FEET) {
+      const [a, b] = [run.at(t, limb), run.at(t + 0.005, limb)];
+      if (dist(a, b) > 0.05) continue;
+      held++;
+      expect(Math.abs(a[1] - ground([a[0], 500, a[2]], 0, 1)!), `${limb} ${t.toFixed(2)}`).toBeLessThan(3);
+    }
+    expect(held).toBeGreaterThan(80);
+  });
+
+  it('一路平、脚下没有结构时和以前逐键相同，不碰 Y；Y 链接着时有高低才拒绝；只换选的那一段', () => {
+    const level = world({ y: { keys: [{ t: 0, v: 0 }, { t: 2, v: 6 }, { t: 4, v: 0 }] }, z: line(-350, 350) });
+    expect(plantFeet(level, 'p', {}, ease, under(level, flat))).toEqual(plantFeet(level, 'p', {}, ease));
+    const away = world({ y: 0, x: 5000, z: line(-600, 400) });
+    expect(plantFeet(away, 'p', {}, ease, under(away, stairs))).toEqual(plantFeet(away, 'p', {}, ease));
+    const base = world({ y: 0, z: line(-600, 400) });
+    const linked = AnimationDocSchema.parse({ ...base, layers: base.layers.map((l) => (l.id === 'p' ? { ...l, links: { y: { source: 'town', prop: 'x' } } } : l)) });
+    expect(plantFeet(linked, 'p', {}, ease, under(linked, stairs))).toEqual({ error: 'linked' });
+    const part = ok(plantFeet(base, 'p', { from: 1, to: 2 }, ease, under(base, stairs)));
+    for (const t of [0, 0.5, 0.99]) expect(val(part, 'p', 'y', t)).toBeCloseTo(0, 1);
+  });
+
+  it('MCP 的 plantFeet 用同一份地面，和界面写的一样；结构还没读进来时说明原因', () => {
+    const base = world({ y: 0, z: line(-600, 400) });
+    const run = (structures: Map<string, GroundStructure>) => applyLayerOperations(base, [{ op: 'plantFeet', id: 'p' }], { ease, structures } as never);
+    expect(run(new Map([['minecraft:x', stairs]]))).toMatchObject({ ok: true, doc: plantedY(ok(plantFeet(base, 'p', {}, ease, under(base, stairs)))) });
+    expect(JSON.stringify(run(new Map()))).toContain('call edit_layers again for plantFeet');
+  });
+  const plantedY = (doc: AnimationDoc) => ({ layers: [{}, {}, { props: { y: doc.layers[2]!.props.y, leftFootGoalY: doc.layers[2]!.props.leftFootGoalY } }] });
 });

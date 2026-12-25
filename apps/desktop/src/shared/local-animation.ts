@@ -2,14 +2,16 @@ import { z } from 'zod';
 import { ExportStartSchema } from './export';
 import { CELL_MOTIONS } from './animation/cells';
 import { PlaceOptionsShape } from './animation/clips';
-import { LIMB_NAMES } from './animation/roles';
+import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
 import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { ALIGNMENTS } from './animation/layer-edit';
 import { SCENE_PRESETS } from './animation/scene3d';
 import { SMOOTH_ENDS } from './animation/smooth';
+import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS, SCRIPT_PARAM_KEY_RE } from './animation/script';
 import { ANIM_WORKSPACES } from './anim-layout';
+import { MAX_MOTIONS, MotionCategorySchema, MotionIdSchema, MotionNameSchema } from './motions';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
@@ -31,6 +33,11 @@ export const MAX_OPERATIONS = 200;
 export const MAX_SELECTION = 200;
 
 const empty = z.strictObject({});
+const ScriptSetting = z.union([z.number(), z.boolean(), z.string().max(500)]);
+/** 脚本里 param() 声明的一个参数和现在的取值 */
+const ScriptParamInfo = z.strictObject({ key: z.string().max(32), value: ScriptSetting, default: ScriptSetting, label: z.string().max(500).optional(), min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), options: z.array(z.string().max(500)).max(1000).optional() });
+/** 脚本写了哪些图层的哪些属性，log() 说了什么 */
+const ScriptRun = { params: z.array(ScriptParamInfo).max(MAX_SCRIPT_PARAMS), controls: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)).optional(), logs: z.array(z.string().max(1000)).max(200).optional() };
 const time = z.number().min(0).max(MAX_ANIMATION_DURATION);
 const revision = z.int().min(0);
 const id = z.string().regex(LAYER_ID_RE);
@@ -41,6 +48,9 @@ const ids = z.array(id).min(1).max(MAX_OPERATIONS);
 const keys = { id, props: z.array(prop).min(1).optional(), from: time.optional(), to: time.optional() };
 export const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
 
+const slot = z.int().min(1).max(OVERLAY_SLOTS);
+const { inPlace: _inPlace, ...OverlayTiming } = PlaceOptionsShape;
+
 export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields, index: z.int().min(0).max(MAX_LAYERS).optional() }),
   z.strictObject({ op: z.literal('update'), id, fields }),
@@ -50,9 +60,16 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
   z.strictObject({ op: z.literal('placeClip'), id, clip: id, at: time, ...PlaceOptionsShape }),
+  z.strictObject({ op: z.literal('addOverlay'), id, clip: id, at: time, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: z.array(z.enum(JOINTS)).min(1).optional(), ...OverlayTiming }),
+  z.strictObject({ op: z.literal('setOverlay'), id, slot, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: z.array(z.enum(JOINTS)).min(1).optional(), off: z.boolean().optional(), at: time.optional() }),
+  z.strictObject({ op: z.literal('removeOverlay'), id, slot }),
+  z.strictObject({ op: z.literal('mergeOverlay'), id, slot }),
   z.strictObject({ op: z.literal('saveClip'), id, name: z.string().trim().min(1).max(60), from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setIk'), id, limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional() }),
+  z.strictObject({ op: z.literal('setGaze'), id, on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional(), limit: z.number().min(0).max(180).optional(), body: z.number().min(0).max(1).optional(), delay: z.number().min(0).max(2).optional() }),
+  z.strictObject({ op: z.literal('strike'), id, kind: z.enum(['hit', 'death']), at: time }),
   z.strictObject({ op: z.literal('holdLimb'), id, limb: z.enum(LIMB_NAMES), at: time, to: time.optional() }),
+  z.strictObject({ op: z.literal('attach'), id, to: id.nullable(), part: z.string().min(1).max(256).optional(), at: time.optional(), split: z.boolean().optional(), snap: z.boolean().optional() }),
   z.strictObject({ op: z.literal('plantFeet'), id, from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease: AnimEasingSchema }),
@@ -84,6 +101,18 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('set_animation'), args: z.strictObject({ revision, animation: fields }) }),
   z.strictObject({ name: z.literal('update_animation'), args: z.strictObject({ revision, changes: fields }) }),
   z.strictObject({ name: z.literal('edit_layers'), args: z.strictObject({ revision, operations: z.array(LayerOperation).min(1).max(MAX_OPERATIONS) }) }),
+  z.strictObject({ name: z.literal('get_script_guide'), args: empty }),
+  z.strictObject({ name: z.literal('get_script'), args: empty }),
+  z.strictObject({ name: z.literal('set_script'), args: z.strictObject({
+    revision,
+    /** 不写是沿用现在的，null 是去掉脚本 */
+    code: z.string().max(MAX_SCRIPT_CHARS).nullable().optional(),
+    /** 参数的取值：只改给了的，null 回到默认 */
+    values: z.partialRecord(z.string().regex(SCRIPT_PARAM_KEY_RE), ScriptSetting.nullable()).optional(),
+    /** 只试跑，不写 */
+    dryRun: z.boolean().optional(),
+  }) }),
+  z.strictObject({ name: z.literal('bake_script'), args: z.strictObject({ revision, tolerance: z.number().min(0.05).max(20).optional() }) }),
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
   z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional(), insert: z.boolean().optional() }) }),
   z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
@@ -93,6 +122,9 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('update_structure'), args: UpdateStructureArgs }),
   z.strictObject({ name: z.literal('get_structure'), args: GetStructureArgs }),
   z.strictObject({ name: z.literal('list_structures'), args: empty }),
+  z.strictObject({ name: z.literal('list_motions'), args: z.strictObject({ query: z.string().max(100).optional(), category: MotionCategorySchema.optional() }) }),
+  z.strictObject({ name: z.literal('save_motion'), args: z.strictObject({ layer: id, name: MotionNameSchema, category: MotionCategorySchema.optional(), from: time.optional(), to: time.optional() }) }),
+  z.strictObject({ name: z.literal('update_motion'), args: z.strictObject({ motion: MotionIdSchema, name: MotionNameSchema.optional(), category: MotionCategorySchema.optional() }) }),
   z.strictObject({
     name: z.literal('list_assets'),
     args: z.strictObject({ kind: z.enum(ASSET_KINDS), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(MAX_ASSET_PAGE).optional() }),
@@ -158,6 +190,8 @@ export type AssetEntry = z.infer<typeof AssetEntry>;
 // 不用 z.base64()：它的正则在几百万字符的画面上回溯太深
 const Base64 = z.string().min(4).max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4).refine((v) => v.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(v), 'invalid image data');
 
+const MotionItem = z.strictObject({ motion: MotionIdSchema, name: MotionNameSchema, category: MotionCategorySchema, length: z.number(), moves: z.array(z.string().max(300)).max(80) });
+
 // 每种结果都是固定字段。多出来的字段（路径、任务快照、内部错误）在这里就被拒绝
 export const AnimationResult = z.union([
   z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
@@ -166,10 +200,16 @@ export const AnimationResult = z.union([
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
+  z.strictObject({ guide: z.json() }),
+  z.strictObject({ revision, code: z.string().max(MAX_SCRIPT_CHARS).nullable(), status: z.enum(['none', 'running', 'failing', 'waiting']), issues: z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20).optional(), ...ScriptRun }),
+  z.strictObject({ revision, dryRun: z.boolean(), msPerFrame: z.number().optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional(), ...ScriptRun }),
+  z.strictObject({ revision, keys: z.int(), bakedLayers: z.int() }),
   SkinWritten,
   StructureWritten,
   StructureItems,
   StructureContent,
+  MotionItem,
+  z.strictObject({ motions: z.array(MotionItem).max(MAX_MOTIONS) }),
   z.strictObject({ total: z.int(), offset: z.int(), items: z.array(AssetEntry).max(MAX_ASSET_PAGE) }),
   z.strictObject({
     revision, width: z.int(), height: z.int(),

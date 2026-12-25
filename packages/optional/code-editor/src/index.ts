@@ -8,6 +8,7 @@
 import type { Disposable, EditorHost, HostLocale } from '@allay/host-api';
 import { createEditor } from './editor';
 import { MESSAGES } from './messages';
+import { namesCompletion, namesHover } from './names-assist';
 import { mountTemplatePanel } from './template-panel';
 
 export const MODULE_ID = 'code-editor';
@@ -15,7 +16,7 @@ export const MODULE_ID = 'code-editor';
 export function activate(host: EditorHost): Disposable {
   const owned: Disposable[] = [];
   for (const locale of Object.keys(MESSAGES) as HostLocale[]) owned.push(host.ui.registerMessages(locale, MESSAGES[locale]));
-  owned.push(host.ui.registerCodeView((container, options) => createEditor(container as HTMLElement, options)));
+  owned.push(host.ui.registerCodeView((container, options) => createEditor(container as HTMLElement, options, options.names ? { completion: namesCompletion(options.names), hover: namesHover(options.names) } : {})));
 
   let panel: Disposable | null = null;
   const close = () => {

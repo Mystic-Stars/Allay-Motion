@@ -8,6 +8,7 @@
 // 复制、粘贴、删除、全选是带快捷键的命令（commands-r3.ts）。一次拖动一步撤销。
 import { CoverCollapseButton } from '../cover/CoverStrip';
 import { propLabel } from './InspectorFields';
+import { ScriptMark } from './ScriptMark';
 import { Diamond } from './Diamond';
 import { CameraTrack } from './CameraTrack';
 import { frameCount } from '@allay/engine/frames';
@@ -282,8 +283,9 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
       {open &&
         ANIM_PROPS.filter((p) => keysOf(rl.props[p]).length > 0).map((prop) => (
           <div key={prop} className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-prop-track" data-prop={prop}>
-            <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>
-              {propLabel(t, layer, prop)}
+            <span className="flex shrink-0 items-center gap-1 pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>
+              <span className="truncate">{propLabel(t, layer, prop)}</span>
+              <ScriptMark target={layer.id} prop={prop} />
             </span>
             <div className={cn('relative h-full flex-1', zoomed && 'overflow-x-clip')}>
               <span className="absolute top-1/2 h-px w-full bg-divider" />

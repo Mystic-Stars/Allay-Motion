@@ -12,6 +12,8 @@ import { parseAnimation, type AnimationDoc } from '../../shared/animation/schema
 import { resolveDoc, type ResolvedDoc } from '../../shared/animation/resolve';
 import { applyThemeToDocument } from '../app/useThemeSync';
 import { loadCodeView } from '../app/codeViewLoader';
+import { compileScript } from '../../shared/animation/script';
+import { scriptNames } from '../features/animation/scriptNames';
 import { APPLY_MS, INVALID_MS } from '../features/animation/code-timing';
 import { initI18n } from '../i18n';
 
@@ -37,13 +39,27 @@ async function bootstrap(): Promise<void> {
   live.type = 'button';
   live.dataset.testid = 'code-window-live';
   live.setAttribute('aria-pressed', 'false');
-  head.append(title, name, spacer, status, live);
+  const tabs = el('div', 'app-no-drag flex shrink-0 items-center gap-0.5');
+  tabs.setAttribute('role', 'tablist');
+  const tabButtons = (['doc', 'script'] as const).map((id) => {
+    const b = el('button', 'h-6 rounded-md px-2.5 text-xs whitespace-nowrap text-fg-muted hover:bg-control hover:text-foreground aria-selected:bg-control-hi aria-selected:font-semibold aria-selected:text-foreground');
+    b.type = 'button';
+    b.dataset.testid = `code-window-tab-${id}`;
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => showTab(id));
+    tabs.append(b);
+    return { id, b };
+  });
+  head.append(title, tabs, name, spacer, status, live);
   const body = el('div', 'min-h-0 flex-1 overflow-hidden');
+  const scriptBody = el('div', 'hidden min-h-0 flex-1 overflow-hidden');
+  scriptBody.dataset.testid = 'code-window-script';
   const issuesList = el('ul', 'hidden max-h-28 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-3.5 py-2 text-xs');
   issuesList.dataset.testid = 'code-window-issues';
   const liveLabel = el('div', 'hidden h-6 shrink-0 items-center truncate border-t border-divider px-3.5 text-[11px] text-primary-text num');
   liveLabel.dataset.testid = 'code-window-live-label';
-  panel.append(head, body, liveLabel, issuesList);
+  const logBox = el('pre', 'num hidden max-h-28 shrink-0 overflow-auto border-t border-divider px-3.5 py-2 text-[11px] whitespace-pre-wrap text-fg-muted');
+  panel.append(head, body, scriptBody, liveLabel, issuesList, logBox);
   root.append(panel);
 
   let handle: CodeViewHandle | null = null;
@@ -60,11 +76,35 @@ async function bootstrap(): Promise<void> {
   let ready = false;
 
   const send = (m: Parameters<typeof window.allay.codeWindow.send>[0]) => void window.allay.codeWindow.send(m).catch((e: unknown) => console.warn('[code-window] send failed', e));
+  let tab: 'doc' | 'script' = 'doc';
+  let last: Extract<CodeWindowDown, { type: 'state' }> | null = null;
+  // “脚本”页：和文档那一页一样防抖，各记各的
+  let script: CodeViewHandle | null = null;
+  let scriptShown = '';
+  let scriptText: string | null = null;
+  let scriptTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushScript = () => {
+    if (scriptTimer) clearTimeout(scriptTimer);
+    scriptTimer = null;
+    if (scriptText === null) return;
+    send({ type: 'edit', target: 'script', text: scriptText, baseRevision: revision });
+    scriptText = null;
+  };
+  const showTab = (next: typeof tab) => {
+    tab = next;
+    for (const { id, b } of tabButtons) b.setAttribute('aria-selected', String(id === tab));
+    body.classList.toggle('hidden', tab !== 'doc');
+    scriptBody.classList.toggle('hidden', tab !== 'script');
+    live.classList.toggle('hidden', tab !== 'doc');
+    if (tab !== 'doc') liveLabel.classList.replace('flex', 'hidden');
+    if (last) showStatus(last);
+  };
   const flush = () => {
+    flushScript();
     if (pending) clearTimeout(pending);
     pending = null;
     if (pendingText !== null) {
-      send({ type: 'edit', text: pendingText, baseRevision: revision });
+      send({ type: 'edit', target: 'doc', text: pendingText, baseRevision: revision });
       pendingText = null;
     }
   };
@@ -77,10 +117,14 @@ async function bootstrap(): Promise<void> {
     title.textContent = i18next.t('anim.code.title');
     live.textContent = i18next.t('anim.codeWindow.live');
     live.title = i18next.t('anim.codeWindow.liveHint');
+    for (const { id, b } of tabButtons) {
+      b.textContent = i18next.t(`anim.code.tabs.${id}`);
+      b.title = i18next.t(`anim.code.tabHints.${id}`);
+    }
   };
   const updateMarks = (t: number, reveal: boolean) => {
     if (!handle?.setMarks) return;
-    if (!liveOn || !doc || shown === null) {
+    if (!liveOn || !doc || shown === null || tab !== 'doc') {
       handle.setMarks([], false);
       liveLabel.classList.add('hidden');
       return;
@@ -135,6 +179,22 @@ async function bootstrap(): Promise<void> {
         });
         shown = m.text ?? '';
         reparse(shown);
+        scriptShown = m.script.code;
+        script = provider(scriptBody, {
+          language: 'javascript',
+          value: scriptShown,
+          label: i18next.t('anim.script.title'),
+          names: scriptNames(m.language, () => rawDoc),
+          onChange: (v) => {
+            scriptShown = v;
+            scriptText = v;
+            if (scriptTimer) clearTimeout(scriptTimer);
+            scriptTimer = setTimeout(flushScript, compileScript(v).ok ? APPLY_MS : INVALID_MS);
+          },
+          onSave: () => flush(),
+          onUndo: () => (flush(), send({ type: 'undo' })),
+          onRedo: () => (flush(), send({ type: 'redo' })),
+        });
       }
     } else if (i18next.language !== m.language) {
       await i18next.changeLanguage(m.language);
@@ -150,15 +210,29 @@ async function bootstrap(): Promise<void> {
       handle?.setValue(m.text);
     }
     handle?.setReadOnly(m.text === null);
-    status.textContent = m.text === null ? i18next.t('anim.codeWindow.noAnimation') : m.issues.length > 0 ? i18next.t('anim.codeWindow.invalid', { count: m.issues.length }) : i18next.t('anim.codeWindow.synced');
-    status.style.color = m.issues.length > 0 ? 'var(--danger)' : '';
-    panel.dataset.status = m.text === null ? 'none' : m.issues.length > 0 ? 'invalid' : 'synced';
+    if (scriptText === null && m.script.code !== scriptShown) {
+      scriptShown = m.script.code;
+      script?.setValue(scriptShown);
+    }
+    script?.setReadOnly(m.text === null || m.script.readOnly);
+    script?.setDiagnostics(m.script.issue ? [{ severity: 'error', ...m.script.issue }] : []);
+    last = m;
+    showStatus(m);
     handle?.setDiagnostics(m.issues.map((i) => ({ severity: 'error' as const, message: i.path ? `${i.path}: ${i.message}` : i.message, ...(i.line !== undefined ? { line: i.line } : {}), ...(i.column !== undefined ? { column: i.column } : {}) })));
-    issuesList.replaceChildren(...m.issues.map((i) => el('li', 'text-foreground', `${i.line !== undefined ? `${i.line}:${i.column ?? 1}  ` : ''}${i.path ? `${i.path}: ` : ''}${i.message}`)));
-    issuesList.classList.toggle('hidden', m.issues.length === 0);
-    issuesList.classList.toggle('flex', m.issues.length > 0);
     updateMarks(lastT < 0 ? 0 : lastT, false);
   };
+  /** 状态、问题清单和输出跟着看的那一页走 */
+  function showStatus(m: Extract<CodeWindowDown, { type: 'state' }>): void {
+    const issues = tab === 'doc' ? m.issues : m.script.issue ? [{ path: '', ...m.script.issue }] : [];
+    status.textContent = m.text === null ? i18next.t('anim.codeWindow.noAnimation') : issues.length > 0 ? i18next.t('anim.codeWindow.invalid', { count: issues.length }) : i18next.t('anim.codeWindow.synced');
+    status.style.color = issues.length > 0 ? 'var(--danger)' : '';
+    panel.dataset.status = m.text === null ? 'none' : issues.length > 0 ? 'invalid' : 'synced';
+    issuesList.replaceChildren(...issues.map((i) => el('li', 'text-foreground', `${i.line !== undefined ? `${i.line}:${i.column ?? 1}  ` : ''}${i.path ? `${i.path}: ` : ''}${i.message}`)));
+    issuesList.classList.toggle('hidden', issues.length === 0);
+    issuesList.classList.toggle('flex', issues.length > 0);
+    logBox.textContent = m.script.logs.join('\n');
+    logBox.classList.toggle('hidden', tab !== 'script' || m.script.logs.length === 0);
+  }
 
   let chain = Promise.resolve();
   window.allay.codeWindow.onDown((raw) => {
@@ -173,6 +247,7 @@ async function bootstrap(): Promise<void> {
     }
   });
   window.addEventListener('beforeunload', flush);
+  showTab('doc');
   send({ type: 'ready' });
 }
 

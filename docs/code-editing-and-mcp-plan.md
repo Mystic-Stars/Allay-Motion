@@ -199,7 +199,11 @@ export interface EditorHost {
 | `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
 | `set_animation` | 换整份文档 | 带修订号 |
 | `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
-| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`、`attach`、`setGaze`、`strike`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
+| `get_script_guide` | 动画脚本怎么写 | 规则、能用的函数、例子、上限；和编辑器的补全取自同一份说明 |
+| `get_script` | 读脚本 | 代码、参数和现在的取值、控制了哪些属性、`log()` 的输出、错在哪一行。`status` 是 `waiting` 时，脚本是文件里带来的，用户还没允许它运行 |
+| `set_script` | 写、试跑、去掉脚本 | 写之前总要先把整段动画跑一遍，跑不起来就不写，`issues` 带行列。`dryRun` 只试跑；只给 `values` 就只调参数；`code: null` 去掉。带修订号，一步撤销 |
+| `bake_script` | 把脚本转成普通关键帧 | `tolerance` 是位置的误差上限。带修订号，一步撤销 |
 | `set_canvas` | 改画布 | 宽、高、帧率 |
 | `create_model` | 用方块拼一个小模型，加成图层；`insert: false` 时只存，返回的编号自己放进图层 | 最多 256 个方块，整面一种颜色或逐像素画，颜色可以带透明度。坐标和画面一致：右、上、朝观众。模型存进本机的模型库，加图层是一步撤销。没写进动画的、被换下来的旧版本，动画和撤销记录里都没有了就删掉；别的即使没有图层用也留到退出；存进过文件或模板的不删 |
 | `update_model` | 换掉一个模型图层的方块 | 要给整份方块；图层的位置、大小、关键帧不变 |
@@ -209,6 +213,9 @@ export interface EditorHost {
 | `update_structure` | 在自己写的结构上接着做几步 | 存成新的一份，动画里用到旧编号的图层一起换过去，一步撤销。带修订号。大的结构分几次写也用它 |
 | `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
 | `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
+| `save_motion` | 把一段关键帧存进动作库 | 动画不动。换一个工程也能用，留到用户删掉为止 |
+| `list_motions` | 列出动作 | 只有客户端用 `save_motion` 存的：编号、名字、分类、长度、动了哪些属性。用户自己的不列，也不说有多少 |
+| `update_motion` | 给动作改名、改分类 | 只认客户端自己存的，不能撤销。别的编号和不存在的一样，回 `invalid` |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
 | `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下。有图层因为素材不在本机没画出来时写在 `notes`；画不了时 `issues` 写原因 |
 | `cancel_render` | 停掉高质量取帧 | 没有在画的返回 `unavailable` |
@@ -264,14 +271,15 @@ export interface EditorHost {
 ### 编辑器里有、这里还没有的
 
 - 新增本机图片、导入字体、导入音效、导入皮肤、视频，以及用户导入的和自己搭的结构：只能由用户在应用里选，客户端只看得到占位，可以沿用已有的。
+- 用户动作库里自己的动作：由用户在应用里放到角色上。放好以后就是普通关键帧，客户端能接着改。
 - 转为模板、封面导出、光影设置、导出预设和画质：仍在应用里操作。
 - 听声音：能加音效、调时间和音量，不能试听。
 
 ### 接口与授权边界
 
 - `packages/optional/mcp/src/service.json` 提供双语说明，主进程按目录发现 `service.ts`，确认后才加载。只允许主窗口主框架通过 `host.services()` 和 `host.serviceAction(id, action)` 获取状态或请求启停、断开、复制配置和授权。令牌不传给渲染进程。删除 `packages/optional/mcp`，刷新工作区锁文件后重新构建即可移除该功能。
-- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`create_model`、`update_model`、`create_structure`、`update_structure` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录和结构列表 512 KiB，格式说明和结构内容 1 MiB，文档 5 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
-- 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
+- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`set_script`、`create_model`、`update_model`、`create_structure`、`update_structure` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录和结构列表 512 KiB，格式说明和结构内容 1 MiB，文档 5 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
+- 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有联网、读写任意路径的工具。文档里能放代码的字段只有 `script`（动画脚本）：过同一套代码检查，只在引擎 Worker 里跑，没有 DOM、文件和网络，碰不到模板源码；出现多余字段一律拒绝。打开的工程里带来、用户还没同意的脚本，客户端不能运行，也不能改或去掉。
 - 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库、用户的结构的编号都换成 `local:image-1` 这样的占位，写回时还原。哪些字段是引用从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名等）原样进出，写着占位的样子也不会被换。编造的占位和直接写入的本机引用会被拒绝。
 - 保存：写进文件的是开始保存时的那一份。选位置、写盘期间工程又被改过或换掉时，不清“已修改”、不换文件句柄（界面上的保存也一样）。客户端的保存没结束时，它的其他写入和新建返回 `waiting`。对话框开着时收回授权，选完位置也不写；已经开始写盘的那一次写完，文件是整份替换，不会留半个。
 - 只读工具带 `readOnlyHint`；改动画、改模型、改皮肤、改结构、新建、保存、撤销的十三个工具带 `destructiveHint`，客户端可据此先问用户。

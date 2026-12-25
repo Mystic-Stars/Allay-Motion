@@ -82,6 +82,8 @@ export interface SetupContext {
   /** 指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。 */
   setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;
   THREE: typeof THREE;
+  /** 动画编辑器里写的脚本（动画自己的代码，另成一个模块）。普通模板恒为 null */
+  readonly script: ((api: unknown) => unknown) | null;
   params: Readonly<ParamValues>;
   stage: Readonly<StageInfo>;
   scene: THREE.Scene;
@@ -279,6 +281,73 @@ export interface PlayerPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用 */
   reach?: LimbGoals;
+  /** 表情；创建时要写 face，否则不起作用 */
+  face?: FacePose;
+  /** 披风怎么飘；创建时要写 cape，否则不起作用。不写时自然垂着 */
+  cape?: CapePose;
+  /** 部件再转一点 */
+  swing?: PartSwings;
+  /** 受伤的红色（0–1）：皮肤和五官变红，盔甲、披风和手里的东西不变，和游戏一样 */
+  hurt?: number;
+  fall?: FallPose;
+}
+
+/**
+ * 部件或骨骼名 → 在别的姿势都摆好以后再绕自己的关节转多少：转轴方向 × 度数，方向是 handle.object 的父坐标（同 anchor）。
+ * 头发、尾巴跟着晃用；下级跟着上级一起转。手脚要够到目标时先转再够
+ */
+export type PartSwings = Readonly<Record<string, readonly [number, number, number]>>;
+/** 披风：贴图 ID（披风的 64 × 32 格式，或任何一张图，整张铺上去）；不给或取不到时是一块纯色 */
+export interface PlayerCape {
+  texture?: string;
+  /** #RRGGBB，默认暗红 */
+  color?: string;
+}
+/** 披风的样子：[往后抬多少度（0 贴着后背，90 水平），往角色左边歪多少度]。上下两头分开给，中间均匀变过去，就弯了 */
+export interface CapePose {
+  top?: readonly [number, number];
+  bottom?: readonly [number, number];
+}
+/** 倒下：绕脚底转到躺平。朝向是角色自己的前后左右 */
+export interface FallPose {
+  /** 0 站着，1 躺平；可以稍微过头 */
+  amount: number;
+  to?: 'left' | 'right' | 'front' | 'back';
+  /** 身体中线到着地那一面多远（格）：倒下时抬起这么多，不陷进地里。默认 0 */
+  half?: number;
+}
+/** 脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看 */
+export type FaceRect = readonly [number, number, number, number];
+/** 会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸 */
+export interface PlayerFace {
+  /** 皮肤上右眼（画面左边）、左眼、嘴在哪里；默认是史蒂夫的位置 */
+  rightEye?: FaceRect;
+  leftEye?: FaceRect;
+  mouth?: FaceRect;
+  /** false：不画眉毛（皮肤自己画了的时候）。默认画，颜色是头发 */
+  brows?: boolean;
+  /** 五官画在头的外套层（帽子）前面：眼睛画在外套上的皮肤用 */
+  over?: boolean;
+  /** 颜色（#RRGGBB）；不写的从皮肤上取，嘴、牙齿、舌头有固定的默认色 */
+  colors?: { white?: string; iris?: string; lid?: string; lash?: string; brow?: string; mouth?: string; teeth?: string; tongue?: string };
+}
+/** 这一刻的表情；都不写就是皮肤原来的脸。左右是角色自己的左右 */
+export interface FacePose {
+  /** 眼珠：x −1 往角色的右边（画面左边）、1 往左边；y 1 往上 */
+  eyeX?: number;
+  eyeY?: number;
+  /** 眼皮：0 睁着，1 闭上 */
+  lidRight?: number;
+  lidLeft?: number;
+  /** 眉毛：1 抬起，−1 压低 */
+  browRight?: number;
+  browLeft?: number;
+  /** 1 皱眉（生气），−1 八字眉（难过） */
+  browTilt?: number;
+  /** 嘴：张开 0–1；宽 −1（嘟嘴）到 1（咧开）；嘴角 −1（往下）到 1（笑） */
+  mouthOpen?: number;
+  mouthWide?: number;
+  smile?: number;
 }
 
 /** 手（手臂末端的中心）或脚（脚底的中心）要够到的一点 */
@@ -338,6 +407,10 @@ export interface PlayerOptions {
   items?: HeldItems;
   /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
   bend?: boolean;
+  /** 会动的五官（pose.face）；没有身体网格时不起作用 */
+  face?: PlayerFace;
+  /** 披风（pose.cape）；穿着鞘翅时不画，和游戏一样 */
+  cape?: PlayerCape;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
   textures?: TextureSwaps;
 }
@@ -370,12 +443,20 @@ export interface PlayerArmor {
   feet?: ArmorPiece;
 }
 
+/** 部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底） */
+export type AnchorAt = 'pivot' | 'center' | 'end';
+
 /** 玩家模型：object 加进场景（1 格 = 1 单位，脚底中心在原点，y 朝上）；setPose 随时改姿势（在 update 里按 t 算） */
 export interface PlayerHandle {
   readonly object: THREE.Group;
   setPose(pose: PlayerPose): void;
   /** 站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts */
   idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };
+  /**
+   * 这个部位现在在哪里（按最近一次 setPose，含弯肘弯膝和 reach）：在 object 的父坐标里的矩阵，写进 out 并返回。
+   * 朝向从静止姿势算起，站直时就是 object 自己的朝向。at 默认 'pivot'；没有这个部位时返回 null
+   */
+  anchor(part: PlayerPartName, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** ctx.resources.entity() 的选项 */
@@ -429,6 +510,9 @@ export interface EntityPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方，同 PlayerPose.reach */
   reach?: LimbGoals;
+  /** 部件再转一点，同 PlayerPose.swing */
+  swing?: PartSwings;
+  fall?: FallPose;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
@@ -439,6 +523,8 @@ export interface EntityHandle {
   readonly parts: readonly string[];
   readonly controls: readonly string[];
   setPose(pose: EntityPose): void;
+  /** 部件（见 parts）现在在哪里，同 PlayerHandle.anchor */
+  anchor(part: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** 模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势 */
@@ -453,6 +539,8 @@ export interface ModelPlayback {
   bones?: Readonly<Record<string, ModelBonePose>>;
   /** 骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用 */
   reach?: Readonly<Record<string, ModelBoneGoal>>;
+  /** 骨骼再转一点，同 PlayerPose.swing；在 bones 之后、reach 之前 */
+  swing?: PartSwings;
 }
 
 export interface ModelBoneGoal extends LimbGoal {
@@ -480,6 +568,8 @@ export interface ModelHandle {
   /** 静止时的范围（格） */
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   setPose(playback?: ModelPlayback): void;
+  /** 骨骼（见 bones，重名时取第一块）现在在哪里，同 PlayerHandle.anchor；骨骼放大时矩阵也放大 */
+  anchor(bone: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
   /** 画很多份：每次 set 用 object 那一刻的姿势，所以各份的姿势可以不同 */
   copies(count: number): ObjectCopies;
 }
@@ -555,6 +645,13 @@ export interface StructureHandle {
   block(i: number): { x: number; y: number; z: number; name: string; step: number };
   /** 从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算 */
   tops(): Float32Array;
+  /**
+   * 从点 (x, y, z)（格，原点在最小角）往下看到的第一个朝上的面有多高，正好在面上也算；没有时是 −1。
+   * 花草、水不算；点在整块的方块里面时看到的是它下面的
+   */
+  surface(x: number, y: number, z: number): number;
+  /** 点 (x, y, z)（格）在不在一个整块的方块里面 */
+  solid(x: number, y: number, z: number): boolean;
 }
 
 /** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */
@@ -1027,6 +1124,14 @@ export interface TemplateInstance {
    * 量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算
    */
   content?(): Iterable<ContentPart>;
+  /** 动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用） */
+  script?(): { controlled: Record<string, string[]>; logs: string[] };
+  /** 脚本在这几个时刻写出的值，转成关键帧用（可选，只给动画编辑器用） */
+  scriptSamples?(times: readonly number[]): {
+    known: number;
+    tracks: { layer: string; copy: number; prop: string; values: Float64Array<ArrayBuffer> }[];
+    copies: { layer: string; copy: number; delay: number; offset: [number, number, number]; plain: boolean; block?: string }[];
+  };
   dispose?(): void;
 }
 

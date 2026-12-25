@@ -6,7 +6,7 @@ const PLAYER = {
   parts: { head: 'head', body: 'body', rightArm: 'rightArm', leftArm: 'leftArm', rightLeg: 'rightLeg', leftLeg: 'leftLeg' }, size: [1.05, 2, 0.55], variants: [],
 } as const satisfies Rig;
 export const ROLES: Readonly<Record<'player' | Creature, Rig>> = { player: PLAYER, ...CREATURE_RIGS };
-type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
+export type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
 export const rigOf = (layer: RoleLayer): Rig => ROLES[layer.type === 'player' ? 'player' : layer.entity];
 /** 静止时占多大（格） */
 export const roleSize = (layer: RoleLayer) => {
@@ -17,6 +17,11 @@ export const roleSize = (layer: RoleLayer) => {
 export const jointsOf = (layer: RoleLayer): Joint[] => {
   const { parts, babyLacks } = rigOf(layer);
   return JOINTS.filter((j) => parts[j] !== undefined && !(layer.type === 'entity' && layer.baby && babyLacks?.includes(j)));
+};
+/** 这个角色有哪些部位能挂东西 */
+export const socketsOf = (layer: RoleLayer): Socket[] => {
+  const joints = jointsOf(layer);
+  return (Object.keys(SOCKETS) as Socket[]).filter((s) => joints.includes(SOCKETS[s][0]));
 };
 export const AXES = ['X', 'Y', 'Z'] as const;
 export const ROTATIONS = JOINTS.flatMap((joint) => AXES.map((axis) => `${joint}${axis}` as const));
@@ -31,20 +36,59 @@ export const GRIPS = HANDS.flatMap((hand) => GRIP_PARTS.map((part) => `${hand}${
 /** 能指定目标的手脚 → 它属于哪个关节 */
 export const LIMBS = { rightHand: 'rightArm', leftHand: 'leftArm', rightFoot: 'rightLeg', leftFoot: 'leftLeg' } as const;
 export type Limb = keyof typeof LIMBS;
+/** 图层能挂在哪些部位上（docs/animation-editor.md 6.27）→ 它属于哪个关节、量关节上的哪一点 */
+export const SOCKETS = {
+  head: ['head', 'center'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'],
+  tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'],
+} as const satisfies Record<string, readonly [Joint, 'center' | 'end']>;
+export type Socket = keyof typeof SOCKETS;
 export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
 /** 每只手脚五条：够到目标的强度（0–1）、目标点、肘或膝绕连线转多少度 */
 export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;
 export const IK_PROPS = LIMB_NAMES.flatMap((limb) => IK_PARTS.map((part) => `${limb}${part}` as const));
 export const isIk = (p: string): p is typeof IK_PROPS[number] => IK_PROPS.some((k) => k === p);
+/** 头看向目标（6.28）：强度（0–1）、目标点 */
+export const GAZE_PROPS = ['gaze', 'gazeX', 'gazeY', 'gazeZ'] as const;
+export const isGaze = (p: string): p is typeof GAZE_PROPS[number] => GAZE_PROPS.some((k) => k === p);
+export const hasGaze = (layer: RoleLayer): boolean => jointsOf(layer).includes('head');
+/** 玩家的表情（6.29）：眼珠、眼皮、眉毛、嘴 */
+export const FACE_PROPS = ['eyeX', 'eyeY', 'lidRight', 'lidLeft', 'browRight', 'browLeft', 'browTilt', 'mouthOpen', 'mouthWide', 'smile'] as const;
+export type FaceProp = (typeof FACE_PROPS)[number];
+export const isFace = (p: string): p is FaceProp => FACE_PROPS.some((k) => k === p);
+/** 眼皮和张嘴是 0–1，其余 −1–1 */
+export const faceMin = (p: FaceProp) => (p === 'mouthOpen' || p.startsWith('lid') ? 0 : -1);
+export const EXPRESSIONS = {
+  neutral: {},
+  happy: { smile: 1, mouthWide: 0.3, browRight: 0.35, browLeft: 0.35, lidRight: 0.2, lidLeft: 0.2 },
+  laugh: { smile: 0.9, mouthOpen: 0.75, mouthWide: 0.4, browRight: 0.6, browLeft: 0.6, lidRight: 0.45, lidLeft: 0.45 },
+  surprised: { mouthOpen: 0.7, mouthWide: -0.5, browRight: 1, browLeft: 1 },
+  angry: { browTilt: 1, browRight: -0.4, browLeft: -0.4, smile: -0.7, mouthWide: 0.1, lidRight: 0.25, lidLeft: 0.25 },
+  sad: { browTilt: -1, browRight: 0.2, browLeft: 0.2, smile: -0.9, eyeY: -0.6, lidRight: 0.3, lidLeft: 0.3 },
+} as const satisfies Record<string, Partial<Record<FaceProp, number>>>;
+/** 皮肤上五官的默认位置（史蒂夫的脸），和引擎的 FACE_DEFAULTS 一样 */
+export const FACE_RECTS = { rightEye: [1, 4, 2, 1], leftEye: [5, 4, 2, 1], mouth: [3, 6, 2, 1] } as const;
+export const FACE_COLORS = ['iris', 'white', 'lid', 'brow', 'mouth'] as const;
+/** 受击变红、倒下（6.31），都是 0–1；倒下可以稍微过头 */
+export const HIT_PROPS = ['hurt', 'fall'] as const;
+export const isHit = (p: string): p is typeof HIT_PROPS[number] => HIT_PROPS.some((k) => k === p);
+export const FALLS = ['right', 'left', 'back', 'front'] as const;
+/** 动作叠加层最多四层，各有一条强度（docs/animation-editor.md 6.22.2） */
+export const OVERLAY_SLOTS = 4;
+export const OVERLAY_PROPS = ['overlay1', 'overlay2', 'overlay3', 'overlay4'] as const;
+export const isOverlay = (p: string): p is typeof OVERLAY_PROPS[number] => OVERLAY_PROPS.some((k) => k === p);
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
+  hurt: 0, fall: 0,
+  gaze: 1, gazeX: 0, gazeY: 0, gazeZ: 0,
+  ...Object.fromEntries(FACE_PROPS.map((key) => [key, 0])) as Record<FaceProp, number>,
+  overlay1: 1, overlay2: 1, overlay3: 1, overlay4: 1,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS, ...HIT_PROPS, ...OVERLAY_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
@@ -68,6 +112,7 @@ export interface CreatureFields {
   items?: { mainHand?: unknown; offHand?: unknown };
   armor?: { head?: unknown };
   ik?: unknown;
+  gaze?: unknown;
 }
 
 /** 这个控制量能不能写、写这个值对不对。幼年的只有姿势和攻击姿势 */
@@ -119,6 +164,7 @@ export function retargetCreature<T extends CreatureFields>(layer: T, entity: Cre
     else drop('items');
   }
   if (!rig.reach) drop('ik');
+  if (!hasGaze({ type: 'entity', entity, baby: next.baby ?? false })) drop('gaze');
   if (next.armor && !allowsArmor(entity, next.armor)) {
     const { head, ...rest } = next.armor;
     const kept = { ...(rig.armor && rest), ...(head !== undefined && allowsArmor(entity, { head }) && { head }) };
@@ -149,7 +195,7 @@ export function fitCreaturePatch(before: CreatureFields, next: Record<string, un
   if (!CREATURES.some((c) => c === next.entity)) return;
   const from = { ...next, entity: before.entity } as unknown as CreatureFields;
   const fitted = retargetCreature(from, next.entity as Creature) as unknown as Record<string, unknown>;
-  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor', 'ik']) {
+  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor', 'ik', 'gaze']) {
     if (k in fields) continue;
     if (fitted[k] === undefined) delete next[k];
     else next[k] = fitted[k];

@@ -142,8 +142,8 @@ describe('T-ANIM-121 生物图层', () => {
       made.instance.update(0.8);
       expect(snapshot(made.scene), `${id} ${pose.key}`).toBe(first[2]);
     }
-    // 每次改动都要重新装载的预览代码不能太大
-    expect(draftTemplateCode().length - animationTemplateCode(doc(layer('minecraft:pig'))).length).toBeLessThan(30_000);
+    // 每次改动都要重新装载的预览代码不能太大：多出来的只是全部生物的骨架。预览总带着脚本的运行时，所以和带脚本的模板比
+    expect(draftTemplateCode().length - animationTemplateCode({ ...doc(layer('minecraft:pig')), script: { code: 'onFrame(() => {});' } }).length).toBeLessThan(30_000);
   });
 
   it('只走一遍的姿势从图层入点开始', async () => {

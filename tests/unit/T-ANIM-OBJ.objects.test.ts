@@ -75,6 +75,7 @@ describe('T-ANIM-OBJ 抛出', () => {
     near([at(twice, 'arrow', 'x', 5), at(twice, 'arrow', 'y', 5)], [0, 300]);
     const why = (d: AnimationDoc, f: Partial<Flight>) => { const r = throwLayer(d, 'arrow', { t: 0, to: { x: 9, y: 9, z: 9 }, ...f }, easeEval); return 'error' in r ? r.error : null; };
     expect(why(doc(arrow({}, { locked: true })), {})).toBe('locked');
+    expect(why(doc(arrow({}, { parent: 'p', attach: 'rightHand' }), L('p', 'player')), {})).toBe('attached');
     expect(why(doc(arrow()), { to: { layer: 'none' } })).toBe('target');
     expect(why(doc(arrow()), { to: { x: 0, y: 0, z: 0 } })).toBe('here');
     expect(why(doc(arrow()), { t: 9.9, duration: 1 })).toBe('time');
@@ -96,6 +97,11 @@ describe('T-ANIM-OBJ 乘坐', () => {
     const second = seatLayer(d, 'b', 'boat');
     if ('error' in second) throw new Error(second.error);
     expect(at(second.doc, 'b', 'z', 0)).toBeLessThan(at(second.doc, 'a', 'z', 0) - 80);
+    // 原来挂在别人手上的，坐进船里就不再挂着
+    const held = seatLayer(doc(boat(), person('b'), { ...person('a'), parent: 'b', attach: 'rightHand' }), 'a', 'boat');
+    if ('error' in held) throw new Error(held.error);
+    expect(AnimationDocSchema.parse(held.doc).layers.find((l) => l.id === 'a')).toMatchObject({ parent: 'boat' });
+    expect(held.doc.layers.find((l) => l.id === 'a')).not.toHaveProperty('attach');
     expect(seatLayer(second.doc, 'c', 'boat')).toEqual({ error: 'full' });
     expect(seatLayer(second.doc, 'boat', 'a')).toEqual({ error: 'layer' });
     expect(seatLayer(doc(boat(), L('pig', 'entity', {}, { entity: 'minecraft:pig' }), person('a')), 'a', 'pig')).toEqual({ error: 'seat' });

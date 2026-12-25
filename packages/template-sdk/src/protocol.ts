@@ -24,10 +24,15 @@ export type OutputSettings = z.infer<typeof OutputSettingsSchema>;
 /** 模板源码上限（04-templates.md 4.8 第 3 步） */
 export const MAX_TEMPLATE_CODE_BYTES = 1024 * 1024;
 
+/** 与模板源码同一个上限，过同一套检查 */
+export const ScriptModuleSchema = z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES);
+
 export const LoadRequestSchema = z.strictObject({
   manifest: TemplateManifestSchema,
   shader: z.strictObject({ settings: shaderSettingsSchema, data: shaderPackDataSchema.nullable() }).optional(),
   code: z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES),
+  /** 动画文档自带的脚本，编译好的单独一个模块（docs/animation-editor.md 第 15 节）。没有就不给 */
+  script: ScriptModuleSchema.optional(),
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
   resourceStamp: z.string().max(256),
@@ -159,6 +164,26 @@ const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
 export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
 export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
 
+/** 脚本控制了哪些图层的哪些属性、输出了什么（TemplateInstance.script） */
+export const ScriptReportSchema = z.strictObject({
+  controlled: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)),
+  logs: z.array(z.string().max(500)).max(50),
+});
+export type ScriptReport = z.infer<typeof ScriptReportSchema>;
+
+/** 转成关键帧时一次最多取多少个时刻：分批取，每批都在看门狗的时限里 */
+export const MAX_SCRIPT_SAMPLES = 120;
+export const ScriptSampleTimesSchema = z.array(z.number().min(0).max(MAX_DURATION_SECONDS)).min(1).max(MAX_SCRIPT_SAMPLES);
+/** 脚本在这几个时刻写出的值 */
+export const ScriptSamplesSchema = z.strictObject({
+  /** 写到过多少条属性：取完一遍后变多了，说明前面几批漏了，要重取 */
+  known: z.int().min(0),
+  /** copy 是第几份副本，不是副本时为 −1；镜头的 layer 是 $camera 或 “图层编号.camera”，角度是度 */
+  tracks: z.array(z.strictObject({ layer: z.string().max(200), copy: z.int().min(-1), prop: z.string().max(64), values: z.instanceof(Float64Array) })).max(200_000),
+  copies: z.array(z.strictObject({ layer: z.string().max(200), copy: z.int().min(0), delay: z.number().min(0), offset: z.tuple([z.number(), z.number(), z.number()]), /** 只有平移，没有转角和缩放 */ plain: z.boolean(), block: z.string().max(200).optional() })).max(4096 * 16),
+});
+export type ScriptSamples = z.infer<typeof ScriptSamplesSchema>;
+
 // ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
 const PaintLayerId = z.string().min(1).max(100);
 const paintSize = z.number().int().min(1).max(4096);
@@ -192,8 +217,8 @@ export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
 const ScreenPoint = z.tuple([z.number(), z.number()]);
 const GridCell = z.tuple([z.int(), z.int(), z.int()]);
-/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块骨骼、结构里的哪一格；cell 是要量的结构的一格 */
-export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional(), cell: GridCell.optional() });
+/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块骨骼、结构里的哪一格；cell 是要量的结构的一格；给了 anchors 时另外说这几个部位在哪里 */
+export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional(), cell: GridCell.optional(), anchors: z.array(z.string().max(256)).max(256).optional() });
 export type RigRequest = z.infer<typeof RigRequestSchema>;
 export const RigSchema = z.strictObject({
   bones: z.array(z.strictObject({
@@ -212,6 +237,8 @@ export const RigSchema = z.strictObject({
     goal: z.strictObject({ layer: PaintLayerId, at: ScreenPoint.nullable(), move: z.tuple([ScreenPoint, ScreenPoint, ScreenPoint]), turn: z.strictObject({ u: ScreenPoint, v: ScreenPoint }) }).optional(),
   })).max(4096),
   hit: z.string().nullable(),
+  /** 和请求里的次序相同：部位在这个图层坐标里的矩阵（列优先）；没有这个部位、还没装好时为 null */
+  anchors: z.array(z.array(z.number()).length(16).nullable()).max(256).optional(),
   /** 点中的是结构里的哪一格、什么方块状态 */
   block: z.strictObject({ at: GridCell, state: z.string() }).optional(),
   /** 要量的那一格现在的八个角（0 是最小角，下标的三位依次是 x、y、z）；在镜头后面时为 null。图层没画出来时不给 */

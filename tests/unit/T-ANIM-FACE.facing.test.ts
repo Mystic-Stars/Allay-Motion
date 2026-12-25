@@ -125,4 +125,12 @@ describe('T-ANIM-FACE 移动时转身', () => {
     expect(serializeAnimation(doc)).not.toContain('fac');
     expect(yaws(doc, [0.5, 2.5])).toEqual([0, 0]);
   });
+
+  it('脚本移动的角色和打关键帧的一样转身，和取帧顺序无关（T-ANIM-181）', async () => {
+    const keyed = make([walker({ x: keys([0, 0, 'linear'], [1, 400]), z: keys([2, 0, 'linear'], [3, -400]) })]);
+    const code = "onFrame((t) => { layer('p').set({ x: clamp(t) * 400, z: -clamp(t - 2) * 400 }); });";
+    const times = [3.5, 0.5, 2, 1.5, 0.5];
+    const want = await played(keyed, times);
+    (await played(make([walker({})], { script: { code } }), times)).forEach((a, i) => near(a, want[i]!));
+  });
 });

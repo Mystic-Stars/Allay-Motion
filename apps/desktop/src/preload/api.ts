@@ -1,6 +1,7 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
 import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
 import type { ImportModelResult, UserModelInfo } from '../shared/models';
+import type { ImportMotionsResult, MotionEntry, MotionPatch, SaveMotion, SaveMotionResult } from '../shared/motions';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
@@ -239,6 +240,18 @@ export interface AllayApi {
     /** 弹出主进程的保存对话框导出 */
     exportFile(id: string): Promise<ExportFileResult>;
   };
+  /** 个人动作库（docs/animation-editor.md 6.22.1） */
+  motions: {
+    list(): Promise<MotionEntry[]>;
+    save(motion: SaveMotion): Promise<SaveMotionResult>;
+    /** 改名、改分类；不在库里时为 null */
+    update(id: string, patch: MotionPatch): Promise<SaveMotionResult | null>;
+    remove(id: string): Promise<boolean>;
+    /** 弹出主进程的对话框导入 .allaymotion */
+    importFile(): Promise<ImportMotionsResult>;
+    /** 弹出主进程的保存对话框，把这几个动作导出成一个文件 */
+    exportFile(ids: readonly string[]): Promise<ExportFileResult>;
+  };
   project: {
     /** 弹出主进程的打开对话框 */
     open(): Promise<ProjectOpenResult>;
@@ -415,6 +428,10 @@ export interface AllayApi {
   animations: {
     openExternal(req: { key: string; text: string }): Promise<OpenExternalResult>;
     syncFile(req: { key: string; text: string }): Promise<void>;
+    /** 这段动画脚本同意过没有（docs/animation-editor.md 15.5） */
+    scriptTrusted(code: string): Promise<boolean>;
+    /** 同意它；keep 是现在就记进文件，不然等工程存盘 */
+    trustScript(code: string, keep: boolean): Promise<void>;
     onFileChanged(callback: (change: AnimationFileChange) => void): () => void;
   };
   cache: {

@@ -1,5 +1,5 @@
 // 预览区的命令（docs/animation-editor.md 6.25）：移动、旋转、缩放、换角度看、打关键帧、显隐、添加菜单。
-import { ArrowUUpLeft, ArrowsClockwise, ArrowsOutCardinal, BezierCurve, Eye, Key, MagnifyingGlass, Plus, Resize, SelectionAll, Sliders, VideoCamera } from '@phosphor-icons/react';
+import { ArrowUUpLeft, ArrowsClockwise, ArrowsOutCardinal, BezierCurve, Eye, Key, MagnifyingGlass, Plus, Resize, Ghost, SelectionAll, Sliders, VideoCamera } from '@phosphor-icons/react';
 import { z } from 'zod';
 import { keyIndexAt, propValue, toggleKeyAt } from '../../../shared/animation/edit';
 import { selectedRoots } from '../../../shared/animation/layer-edit';
@@ -48,6 +48,7 @@ export const STAGE_COMMANDS: AnyCommand[] = [
   view('animViewBottom', 'bottom', 'Ctrl+7'),
   defineCommand({ id: 'animViewSelected', titleKey: 'anim.commands.viewSelected', shortcut: '.', category: 'view', icon: VideoCamera, effect: 'read', enabled: () => picked() && sceneToView() !== null, run: () => void setView(useStage.getState().view?.side ?? 'front', true) }),
   defineCommand({ id: 'animToggleOverlays', titleKey: 'anim.stage.overlays', category: 'view', icon: SelectionAll, effect: 'read', enabled: shown, run: () => useStage.setState((s) => ({ overlays: !s.overlays })) }),
+  defineCommand({ id: 'animToggleOnion', titleKey: 'anim.stage.onion', shortcut: 'Shift+O', category: 'view', icon: Ghost, effect: 'read', enabled: shown, run: () => useStage.setState((s) => ({ onion: !s.onion })) }),
   defineCommand({ id: 'animToggleNumbers', titleKey: 'anim.stage.numbers', shortcut: 'Shift+N', category: 'view', icon: Sliders, effect: 'read', enabled: shown, run: () => useStage.setState((s) => ({ numbers: !s.numbers })) }),
   defineCommand({ id: 'animAddMenu', titleKey: 'anim.layers.add', shortcut: 'Shift+A', category: 'edit', icon: Plus, effect: 'read', enabled: shown, run: openAddMenu }),
   defineCommand({ id: 'animSearchCommands', titleKey: 'anim.commands.searchCommands', shortcut: 'F3', category: 'view', icon: MagnifyingGlass, effect: 'read', hideInPalette: true, enabled: shown, run: () => useUiStore.getState().openDialog('palette') }),

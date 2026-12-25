@@ -185,3 +185,53 @@ test('T-ANIM-162 选中关键帧按 T 出缓动面板，点一条就换上；一
   await page.keyboard.press('Control+Tab');
   await expect(page.getByTestId('anim-view-keys')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('T-ANIM-ONION 洋葱皮：选中角色时画出前后姿势的残影，换选中就没有；工程和撤销历史不变', async () => {
+  const page = await open();
+  const player = { type: 'player', action: 'still', skin: { source: 'default', model: 'wide' } };
+  const move = (from: number) => ({ x: { keys: [0, 0.5, 1, 1.5, 2].map((t, i) => ({ t, v: from + i * 130 })) }, rightArmX: { keys: [{ t: 0, v: 0 }, { t: 0.5, v: -50 }, { t: 1, v: -100 }, { t: 1.5, v: -140 }, { t: 2, v: -170 }] } });
+  const text = JSON.stringify({ ...DOC, layers: [DOC.layers[0], { ...player, id: 'inside', name: '场景里的', size: 160, parent: 'world', props: { ...move(-700), rotY: 40 } }, { ...player, id: 'flat', name: '外面的', size: 160, props: { ...move(100), rotY: 40 } }, DOC.layers[2]] });
+  expect(await page.evaluate((text) => window.__allayTest!.dispatch('animSetText', { text }), text)).toMatchObject({ output: { ok: true } });
+  const before = await doc(page);
+  const ready = () => expect.poll(() => page.evaluate(() => window.__allayTest!.previewUpToDate())).toBe(true);
+  // 从屏幕上那块画布里读（隐藏的窗口不一定出截图）；连着两次一样才算画好了
+  const read = () => page.evaluate(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="preview-canvas"]')!;
+    const copy = new OffscreenCanvas(canvas.width, canvas.height);
+    copy.getContext('2d')!.drawImage(canvas, 0, 0);
+    let text = '';
+    for (const b of new Uint8Array(await (await copy.convertToBlob({ type: 'image/png' })).arrayBuffer())) text += String.fromCharCode(b);
+    return btoa(text);
+  });
+  const shot = async (name: string) => {
+    await ready();
+    let last = await read();
+    for (;;) {
+      await page.waitForTimeout(300);
+      const now = await read();
+      if (now === last) break;
+      last = now;
+    }
+    writeFileSync(test.info().outputPath(`${name}.png`), Buffer.from(last, 'base64'));
+    return last;
+  };
+  const pick = (id: string) => page.locator(`[data-testid="anim-layer"][data-layer="${id}"]`).click();
+  await page.getByTestId('stage-overlays').click();
+  await pick('inside');
+  await ready();
+  const old = await read();
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await expect.poll(async () => (await read()) === old).toBe(false);
+  const plain = await shot('off');
+  await page.getByTestId('stage-onion').click();
+  await expect(page.getByTestId('stage-onion')).toHaveAttribute('aria-pressed', 'true');
+  expect(await shot('scene') === plain).toBe(false);
+  await pick('flat');
+  await shot('flat');
+  // 选中的不是角色：和关着时一样
+  await pick('card');
+  expect(await shot('card') === plain).toBe(true);
+  await page.getByTestId('stage-onion-settings').click();
+  await expect(page.getByTestId('stage-onion-menu')).toBeVisible();
+  expect(await doc(page)).toEqual(before);
+});

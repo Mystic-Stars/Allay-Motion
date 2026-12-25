@@ -35,6 +35,7 @@ import type { TemplateDevService } from './templates/dev-service';
 import { OversizedResultError, type HostCommandChannel } from './host-commands';
 import type { OpenFileQueue } from './open-files';
 import type { FolderService } from './folders';
+import type { TrustedScripts } from './trusted-scripts';
 import type { GlHost } from './gl-host';
 import type { UpdateService } from './updates/service';
 
@@ -43,6 +44,8 @@ const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
 import type { CodeWindowService } from './code-window';
 import type { ExternalEditorService } from './external-editor';
 import type { ModelToolService } from './model-tool';
+import type { MotionStore } from './motion-store';
+import { MOTION_EXT, type ImportMotionsResult } from '../shared/motions';
 import { ModelToolFinishResultSchema, ModelToolOpenResultSchema, ModelToolStateSchema } from '../shared/model-tool';
 import { UnknownCoverError, type CoverService } from './export/cover-service';
 
@@ -74,12 +77,15 @@ export interface HandlerDeps {
   openFiles: OpenFileQueue;
   /** 默认文件夹（界面增强） */
   folders: FolderService;
+  trustedScripts: TrustedScripts;
   /** 自动更新（docs/decisions.md“自动更新”） */
   updates: UpdateService;
   glHost: GlHost;
   /** 界面就绪（host.ready） */
   onRendererReady(): void;
   presets: PresetStore;
+  /** 个人动作库（docs/animation-editor.md 6.22.1） */
+  motions: MotionStore;
   projects: ProjectService;
   closeGuard: CloseGuard;
   /** 外部客户端的这次编辑授权还有没有效（local-services.ts） */
@@ -113,7 +119,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, worlds, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, glHost, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, worlds, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, trustedScripts, updates, glHost, onRendererReady, presets, motions, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -425,6 +431,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.editors.chooseProgram, () => externalEditor.chooseProgram());
   handle(IPC.animations.openExternal, (_event, req) => externalEditor.openExternal(req.key, req.text));
   handle(IPC.animations.syncFile, (_event, req) => externalEditor.syncFile(req.key, req.text));
+  handle(IPC.animations.scriptTrusted, (_event, code) => trustedScripts.has(code));
+  handle(IPC.animations.trustScript, (_event, code, keep) => trustedScripts.trust(code, keep));
 
   // ---- 主进程到界面的命令通道（H11）：界面交回结果 ----
   handle(IPC.host.commandResult, (_event, result) => {
@@ -493,6 +501,27 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     const text = await presets.contents(id);
     if (text === null) throw new IpcRejected('unknown preset');
     const path = await pickSavePath(getMainWindow(), 'preset.allaypreset', 'allaypreset');
+    if (!path) return { canceled: true };
+    await writeFile(path, text, 'utf8');
+    return { ok: true, path };
+  });
+
+  // ---- motions（个人动作库，docs/animation-editor.md 6.22.1）----
+  handle(IPC.motions.list, () => motions.list());
+  handle(IPC.motions.save, (_event, motion) => motions.save(motion));
+  handle(IPC.motions.update, (_event, id, patch) => motions.update(id, patch));
+  handle(IPC.motions.remove, (_event, id) => motions.remove(id));
+  handle(IPC.motions.importFile, async (): Promise<ImportMotionsResult> => {
+    const win = getMainWindow();
+    if (!win) return { canceled: true };
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Motion', extensions: [MOTION_EXT] }] });
+    const path = result.filePaths[0];
+    return result.canceled || !path ? { canceled: true } : motions.importFile(path);
+  });
+  handle(IPC.motions.exportFile, async (_event, ids): Promise<ExportFileResult> => {
+    const text = await motions.contents(ids);
+    if (text === null) throw new IpcRejected('unknown motion');
+    const path = await pickSavePath(getMainWindow(), `motion.${MOTION_EXT}`, MOTION_EXT);
     if (!path) return { canceled: true };
     await writeFile(path, text, 'utf8');
     return { ok: true, path };

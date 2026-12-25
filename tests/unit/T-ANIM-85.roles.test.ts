@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src/shared/animation/compile';
-import { exposeAsParam, unbind } from '../../apps/desktop/src/shared/animation/params';
+import { bindTo, exposeAsParam, unbind } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
-import { ROLE_PROPS, ROLES } from '../../apps/desktop/src/shared/animation/roles';
+import { FACE_PROPS, ROLE_PROPS, ROLES } from '../../apps/desktop/src/shared/animation/roles';
 import { AnimationDocSchema, DOC_PARAM, newAnimationDoc, serializeAnimation, compositionPeak, MAX_LIVE_COMPOSITIONS } from '../../apps/desktop/src/shared/animation/schema';
 import { layerExtent } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { createEntityHandle } from '../../packages/engine/src/entity';
@@ -65,9 +65,16 @@ describe('T-ANIM-85 角色图层', () => {
   it('未设值的部件旋转和步幅可直接暴露为参数，已有关键帧或链接不能被覆盖', () => {
     for (const layer of [player, mob]) for (const prop of ROLE_PROPS) {
       const target = { kind: 'prop', layer: layer.id, prop } as const;
+      if (layer === mob && FACE_PROPS.some((p) => p === prop)) {
+        // 表情只有玩家有
+        const d = AnimationDocSchema.parse({ ...doc(layer), params: [{ key: 'n', label: 'N', type: 'number', default: 0, min: 0, max: 1 }] });
+        expect(exposeAsParam(d, target, 'Value', 'value')).toBeNull();
+        expect(bindTo(d, target, 'n')).toBeNull();
+        continue;
+      }
       const exposed = exposeAsParam(doc(layer), target, 'Value', 'value')!;
       const parsed = AnimationDocSchema.parse(exposed.doc);
-      const expected = prop === 'stride' || prop.endsWith('Scale') || prop.endsWith('Ik') ? 1 : 0;
+      const expected = prop === 'stride' || prop === 'gaze' || prop.startsWith('overlay') || prop.endsWith('Scale') || prop.endsWith('Ik') ? 1 : 0;
       expect(parsed.params[0]).toMatchObject({ type: 'number', default: expected });
       expect(resolveDoc(parsed).layers[0]!.props[prop]).toBe(expected);
       expect(resolveDoc(parsed, { value: 0.5 }).layers[0]!.props[prop]).toBe(0.5);

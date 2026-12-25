@@ -232,6 +232,31 @@ function columnTops({ data, baked }: LoadedStructure): Float32Array {
   });
 }
 
+/** 站得住的面：同角色落地（docs/animation-editor.md 12.10）的算法，只看点正上方那一小块，不看整格 */
+function surfaces({ data, baked }: LoadedStructure): Pick<StructureHandle, 'surface' | 'solid'> {
+  const [X, Y, Z] = data.size;
+  const up = baked.map((b) => (!b || b.fluid ? [] : b.parts.flatMap((p) => p.choices[0]?.quads ?? []).filter((q) => q.dir === 'up').map((q) => {
+    const of = (k: number) => [q.pos[k]!, q.pos[k + 3]!, q.pos[k + 6]!, q.pos[k + 9]!];
+    const [xs, ys, zs] = [of(0), of(1), of(2)];
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y: Math.max(...ys), z0: Math.min(...zs), z1: Math.max(...zs) };
+  })));
+  const at = (x: number, y: number, z: number) => (x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z ? 0 : data.blocks[(y * Z + z) * X + x]!);
+  return {
+    surface(x, y, z) {
+      const [cx, cz] = [Math.floor(x), Math.floor(z)];
+      if (cx < 0 || cz < 0 || cx >= X || cz >= Z) return -1;
+      const [fx, fz] = [x - cx, z - cz];
+      for (let cy = Math.min(Y - 1, Math.floor(y)); cy >= 0; cy--) {
+        let best = -1;
+        for (const q of up[at(cx, cy, cz)] ?? []) if (fx >= q.x0 && fx <= q.x1 && fz >= q.z0 && fz <= q.z1 && cy + q.y <= y + 1e-6) best = Math.max(best, cy + q.y);
+        if (best >= 0) return best;
+      }
+      return -1;
+    },
+    solid: (x, y, z) => baked[at(Math.floor(x), Math.floor(y), Math.floor(z))]?.fullFaces === 63,
+  };
+}
+
 async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
   const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
@@ -313,6 +338,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       return { x, y, z, name: bracket < 0 ? state : state.slice(0, bracket), step: order ? (order[cell] ?? 0) : 0 };
     },
     tops: () => (tops ??= columnTops(loaded)),
+    ...surfaces(loaded),
     mesh(): StructureMesh {
       // 第一次用先建好的那份，之后每次重建（几何体、材质各一份，引擎缓存里的贴图共享）
       const object = first ?? build();

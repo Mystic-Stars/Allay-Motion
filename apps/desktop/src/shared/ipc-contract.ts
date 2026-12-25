@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
+import { MotionIdSchema, MotionIdsSchema, MotionPatchSchema, SaveMotionSchema } from './motions';
 import { MAX_SKINS, SkinBytesSchema, SkinNameSchema } from './skins';
 import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
 import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
@@ -37,6 +38,7 @@ import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExt
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
 import { UiSettingsPatchSchema } from './settings';
 import { FolderKindSchema } from './folders';
+import { MAX_SCRIPT_CHARS } from './animation/script';
 import {
   AssetPathSchema,
   CopyBuiltinSchema,
@@ -62,6 +64,8 @@ export const TitleBarColorsSchema = z.strictObject({
   symbolColor: HexColor,
 });
 export type TitleBarColors = z.infer<typeof TitleBarColorsSchema>;
+
+const ScriptCodeSchema = z.string().max(MAX_SCRIPT_CHARS);
 
 /** 文件引用：主进程发给渲染进程的不透明 ID，不是路径 */
 export const FileRefSchema = z.uuid();
@@ -162,11 +166,20 @@ export const IPC_ARGS = {
   [IPC.editors.chooseProgram]: z.tuple([]),
   [IPC.animations.openExternal]: z.tuple([OpenExternalSchema]),
   [IPC.animations.syncFile]: z.tuple([SyncFileSchema]),
+  [IPC.animations.scriptTrusted]: z.tuple([ScriptCodeSchema]),
+  /** 第二项：现在就记进文件 */
+  [IPC.animations.trustScript]: z.tuple([ScriptCodeSchema, z.boolean()]),
   [IPC.presets.list]: z.tuple([]),
   [IPC.presets.save]: z.tuple([SavePresetSchema]),
   [IPC.presets.remove]: z.tuple([PresetIdSchema]),
   [IPC.presets.importFile]: z.tuple([]),
   [IPC.presets.exportFile]: z.tuple([PresetIdSchema]),
+  [IPC.motions.list]: z.tuple([]),
+  [IPC.motions.save]: z.tuple([SaveMotionSchema]),
+  [IPC.motions.update]: z.tuple([MotionIdSchema, MotionPatchSchema]),
+  [IPC.motions.remove]: z.tuple([MotionIdSchema]),
+  [IPC.motions.importFile]: z.tuple([]),
+  [IPC.motions.exportFile]: z.tuple([MotionIdsSchema]),
   [IPC.project.open]: z.tuple([]),
   [IPC.project.openRequested]: z.tuple([OpenRequestTokenSchema]),
   [IPC.project.openRecent]: z.tuple([z.uuid()]),
