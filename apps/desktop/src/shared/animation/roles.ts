@@ -38,10 +38,15 @@ export const LIMBS = { rightHand: 'rightArm', leftHand: 'leftArm', rightFoot: 'r
 export type Limb = keyof typeof LIMBS;
 /** 图层能挂在哪些部位上（docs/animation-editor.md 6.27）→ 它属于哪个关节、量关节上的哪一点 */
 export const SOCKETS = {
-  head: ['head', 'center'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'],
+  head: ['head', 'center'], neck: ['head', 'under'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'],
   tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'],
-} as const satisfies Record<string, readonly [Joint, 'center' | 'end']>;
+} as const satisfies Record<string, readonly [Joint, 'center' | 'end' | 'under']>;
 export type Socket = keyof typeof SOCKETS;
+/** 新接上的绳子握在哪里（docs/animation-editor.md 13.4）：玩家是主手，生物是脖子；都没有时接在图层的原点 */
+export const ropePart = (layer: { type: string }): Socket | undefined => {
+  if (layer.type === 'player') return 'rightHand';
+  return layer.type === 'entity' && socketsOf(layer as RoleLayer).includes('neck') ? 'neck' : undefined;
+};
 export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
 /** 每只手脚五条：够到目标的强度（0–1）、目标点、肘或膝绕连线转多少度 */
 export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;

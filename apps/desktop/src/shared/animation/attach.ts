@@ -182,5 +182,10 @@ export function attachLayer(source: AnimationDoc, id: string, opts: AttachOption
 export function dropLostParts(layers: Layer[], host: Layer): void {
   if (host.type !== 'player' && host.type !== 'entity') return;
   const has: readonly string[] = socketsOf(host);
-  for (const l of layers) if (l.parent === host.id && l.attach !== undefined && !has.includes(l.attach)) delete l.attach;
+  for (const l of layers) {
+    if (l.parent === host.id && l.attach !== undefined && !has.includes(l.attach)) delete l.attach;
+    if (l.type !== 'fx') continue;
+    if (l.start === host.id && l.startPart !== undefined && !has.includes(l.startPart)) delete l.startPart;
+    if (l.target === host.id && l.targetPart !== undefined && !has.includes(l.targetPart)) delete l.targetPart;
+  }
 }
