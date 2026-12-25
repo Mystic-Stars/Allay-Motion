@@ -524,7 +524,8 @@ export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; u
       if (!(FACES as readonly string[]).includes(faceName)) continue;
       const face = faceName as Face;
       let forced = false;
-      const texture = resolveTexture(f.texture, model.textures, model.translucent, () => (forced = true));
+      // 面上写的总是贴图变量，# 可以省（重质核心就是这么写的）。没有这个变量时当成贴图 ID
+      const texture = resolveTexture(model.textures.has(f.texture) ? `#${f.texture}` : f.texture, model.textures, model.translucent, () => (forced = true));
       if (!texture) {
         // 薄片的侧面厚度是零，Blockbench 导出时写成 #missing：看不见，不算缺贴图
         if (flatFace(face, from, to)) continue;
