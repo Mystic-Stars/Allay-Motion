@@ -2,6 +2,7 @@
 // 用 Electron 自带的 Chromium 当浏览器（和 test:engine 一样），不需要另外下载浏览器；真实的 WebGL2、Worker、iframe。
 // 官网自己不发外部请求；这里再记下所有不是本机地址的请求，测试据此判定（T-WEB-1）。
 import { app, BrowserWindow, session } from 'electron';
+import '../owner-watch.mjs';
 import { join } from 'node:path';
 
 const SITE_URL = process.env.ALLAY_SITE_URL ?? 'http://localhost:4180/';
