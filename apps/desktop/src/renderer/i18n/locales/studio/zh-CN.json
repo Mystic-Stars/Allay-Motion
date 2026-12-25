@@ -415,6 +415,7 @@
       "ungroupSelection": "解组",
       "setRepeat": "设置复制器",
       "setPath": "设置路径",
+      "setFacing": "设置移动时转身",
       "editTemplate": "在动画编辑器里打开",
       "updateTemplate": "更新原模板",
       "convertNew": "另存为新模板",
@@ -456,6 +457,7 @@
     "history": {
       "limb": "手脚目标",
       "plantFeet": "踩实步伐",
+      "facing": "移动时转身",
       "placeClip": "放置动作片段",
       "saveClip": "存为动作片段",
       "removeClip": "删除动作片段",
@@ -752,6 +754,7 @@
       "scaleY": "拉伸 Y（高）",
       "scaleZ": "拉伸 Z（厚）",
       "stretch": "挤压拉伸",
+      "facing": "朝前程度",
       "opacity": "不透明度",
       "progress": "进度",
       "draw": "描边绘制",
@@ -1073,11 +1076,19 @@
       },
       "hint": "每一份播放这个图层自己的动画，按“先后”排的名次依次晚开始。随机偏移、随机先后和随机排列都由种子决定，同一个种子每次一样。选了“一起随机”的图层，第几份就一起偏移，适合树干和上面的雪。"
     },
+    "facing": {
+      "title": "移动时转身",
+      "on": "朝前进方向",
+      "smooth": "转弯用时",
+      "lead": "提前转",
+      "hint": "按 X、Z 和路径的移动自动转身，停下时保持最后的朝向。“旋转 Y”加在上面，例如 180° 是倒着走；“朝前程度”可以打关键帧。"
+    },
     "path": {
       "title": "路径",
       "on": "沿路径走",
       "closed": "首尾相接",
       "orient": "自动朝向",
+      "flat": "铺在地上",
       "addPoint": "加一个点",
       "removePoint": "删最后一个点",
       "points_other": "{{count}} 个点",

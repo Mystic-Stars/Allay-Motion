@@ -16,6 +16,8 @@ export const PathSchema = z.strictObject({
   closed: z.boolean().default(false),
   /** 自动朝向：图层的 rotZ 加上路径在这一点的切线方向 */
   orient: z.boolean().default(false),
+  /** 铺在地上：路径的左右是 x，上下是前后（往上是往远处，−z）。朝向改成绕竖直方向转 */
+  flat: z.boolean().optional(),
 });
 export type AnimPath = z.infer<typeof PathSchema>;
 
@@ -92,6 +94,12 @@ export function pathAt(path: AnimPath, table: PathTable, progress: number): { x:
   const r = cubic(a, b, c, d, Math.max(0, u - 1e-3));
   const angle = (Math.atan2(q.y - r.y, q.x - r.x) * 180) / Math.PI;
   return { x: p.x, y: p.y, angle };
+}
+
+/** 路径上的一点让图层挪多少、转多少（同 Worker 的 localAt） */
+export function pathShift(path: Pick<AnimPath, 'orient' | 'flat'>, on: { x: number; y: number; angle: number }): { x: number; y: number; z: number; rotY: number; rotZ: number } {
+  const turn = path.orient ? on.angle : 0;
+  return path.flat ? { x: on.x, y: 0, z: -on.y, rotY: turn, rotZ: 0 } : { x: on.x, y: on.y, z: 0, rotY: 0, rotZ: turn };
 }
 
 /** 画路径用的折线（舞台坐标） */
