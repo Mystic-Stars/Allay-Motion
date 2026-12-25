@@ -1,6 +1,7 @@
 // 方块格图层和方块的开合（docs/animation-editor.md 12.12）：一键写好的关键帧、找到或新建一格。纯函数，命令、MCP 和测试共用。
 import { canonicalBlockState, parseBlockState, type StructureData } from '@allay/assets';
 import { propValue, round, type EaseEval } from './edit';
+import { debrisNumbers } from './fx';
 import { uniqueLayerId } from './layers';
 import { resolveDoc } from './resolve';
 import { formatStateProps } from './scene3d';
@@ -10,7 +11,9 @@ import { isKeyed, LayerSchema, MAX_KEYS, MAX_LAYERS, type AnimEasing, type Anima
 /** 怎么开：门一类绕合页甩开，盖子（箱子、潜影盒），拉杆，按钮按下去再弹起来，换样子（木桶） */
 export const OPENINGS = ['door', 'lid', 'lever', 'button', 'swap'] as const;
 export type OpeningKind = (typeof OPENINGS)[number];
-export const CELL_MOTIONS = ['open', 'close', 'hide', 'show'] as const;
+export const CELL_MOTIONS = ['open', 'close', 'hide', 'show', 'dig', 'place'] as const;
+/** 挖一个方块默认多久 */
+export const DIG_SECONDS = 1.2;
 export type CellMotion = (typeof CELL_MOTIONS)[number];
 
 /** 这个方块状态怎么开合；不能开合的为 null。认法和引擎的 openStates 一样：看有哪些状态，箱子和潜影盒没有这种状态，看名字 */
@@ -150,12 +153,44 @@ export interface BlockMotion {
   t: number;
   /** 图层是结构时：哪一格 */
   at?: readonly [number, number, number] | undefined;
+  /** 挖掉：从第一道裂纹到碎开多少秒 */
+  duration?: number | undefined;
 }
+/** 放上去：一下子出现，稍微涨过头再稳住 */
+const PLACE: readonly Step[] = [[0, 0.72, [0.2, 0.7, 0.4, 1]], [0.09, 1.07, 'quadInOut'], [0.17, 0.985, 'quadInOut'], [0.24, 1]];
+
+/** 挖掉时的碎屑：边敲边掉的几颗，碎开时的一把。放在方块图层或结构图层上面，从它身上冒出来 */
+function debrisLayers(doc: AnimationDoc, source: Layer, state: string, t: number, duration: number, data: Parameters<typeof stateAt>[0] | null, name: string): Layer[] {
+  const block = parseBlockState(state);
+  const home = source.type === 'cell' ? doc.layers.find((l) => l.id === source.parent) : source;
+  if (!block || !home || (home.type !== 'structure' && home.type !== 'block')) return [];
+  const size = typeof home.size === 'number' ? home.size : 160;
+  let offset: Record<string, number> = {};
+  // 方块下面空几格就掉几格
+  let drop = 0.5;
+  if (source.type === 'cell' && data) {
+    const [x, y, z] = source.at;
+    offset = { x: round((x + 0.5 - data.size[0] / 2) * size), y: round((y + 0.5) * size), z: round((z + 0.5 - data.size[2] / 2) * size) };
+    for (let below = y - 1; below >= 0 && stateAt(data, [x, below, z]) === 'minecraft:air'; below--) drop++;
+  }
+  const { waterlogged: _, ...props } = block.props;
+  const make = (id: string, from: number, chips: boolean): Layer => {
+    const { life, ...n } = debrisNumbers(size, chips);
+    return LayerSchema.parse({
+      id, name, type: 'fx', kind: 'debris', ...(home.parent !== undefined && { parent: home.parent }), target: home.id, block: block.name, ...(Object.keys(props).length > 0 && { state: props }),
+      ...n, life, rest: round(drop * size), ...(chips && { emit: round(duration) }), from: round(from), to: round(from + (chips ? duration : 0) + life * 1.3), props: offset,
+    });
+  };
+  const chips = uniqueLayerId(doc, 'debris');
+  const burst = uniqueLayerId({ ...doc, layers: [...doc.layers, { ...source, id: chips }] }, 'debris');
+  return [make(chips, t, true), make(burst, t + duration, false)];
+}
+
 /**
- * 一键打开、关上、隐藏、出现：在 t 处给方块格图层或方块图层写关键帧；给的是结构图层时动 at 那一格，还没有图层就加上。
+ * 一键打开、关上、隐藏、出现、挖掉、放上：在 t 处给方块格图层或方块图层写关键帧；给的是结构图层时动 at 那一格，还没有图层就加上。
  * data 是那个结构的内容；nameOf 给新图层取名
  */
-export function applyBlockMotion(source: AnimationDoc, id: string, { motion, t, at }: BlockMotion, ease: EaseEval, data: Parameters<typeof stateAt>[0] | null, nameOf: (state: string) => string): { doc: AnimationDoc; id: string; added: boolean } | { error: BlockMotionError } {
+export function applyBlockMotion(source: AnimationDoc, id: string, { motion, t, at, duration = DIG_SECONDS }: BlockMotion, ease: EaseEval, data: Parameters<typeof stateAt>[0] | null, nameOf: (state: string) => string, debrisName = 'Debris'): { doc: AnimationDoc; id: string; added: boolean } | { error: BlockMotionError } {
   let doc = source;
   let target = doc.layers.find((l) => l.id === id);
   if (!target || (target.type !== 'structure' && target.type !== 'cell' && target.type !== 'block')) return { error: 'layer' };
@@ -174,7 +209,8 @@ export function applyBlockMotion(source: AnimationDoc, id: string, { motion, t, 
   }
   if (target.locked) return { error: 'locked' };
   const prop = motion === 'open' || motion === 'close' ? 'open' : 'opacity';
-  if (target.links?.[prop]) return { error: 'linked' };
+  const also = motion === 'dig' ? ('crack' as const) : motion === 'place' ? ('scale' as const) : null;
+  if (target.links?.[prop] || (also && target.links?.[also])) return { error: 'linked' };
   const layer = doc.layers.indexOf(target);
   let track: Track | null;
   if (motion === 'open' || motion === 'close') {
@@ -185,9 +221,28 @@ export function applyBlockMotion(source: AnimationDoc, id: string, { motion, t, 
     // 第一次写、方块又本来就是那个样子：从另一头动过来，不然什么也看不见
     const from = written ? propValue(resolveDoc(doc).layers[layer]!, 'open', t, ease) : motion === 'open' ? 0 : resting || 1;
     track = openingTrack(target.props.open, kind, motion, t, from);
-  } else track = visibleTrack(target.props.opacity, motion, t);
+  } else track = visibleTrack(target.props.opacity, motion === 'dig' ? 'hide' : motion === 'place' ? 'show' : motion, motion === 'dig' ? t + duration : t);
   if (!track) return { error: 'limit' };
   const next = cloneJson(doc);
   next.layers[layer]!.props[prop] = track;
+  if (also) {
+    const old = target.props[also];
+    if (old !== undefined && typeof old !== 'number' && !isKeyed(old)) return { error: 'limit' };
+    // 裂纹匀速加深，碎开以后清掉，再放上来的是好的
+    const rest = also === 'crack' ? 0 : propValue(resolveDoc(doc).layers[layer]!, 'scale', t, ease);
+    const steps: readonly Step[] = also === 'crack' ? [[0, 0, 'linear'], [duration, 1, 'hold'], [duration + 0.02, 0]] : PLACE.map(([after, v, e]): Step => [after, v * rest, e]);
+    let keyed = splice(old, t, steps);
+    // 在这以前保持原来的样子
+    if (t > 1e-6 && isKeyed(keyed) && keyed.keys[0]!.t >= round(t)) keyed = { ...keyed, keys: [{ t: 0, v: rest, ease: 'hold' }, ...keyed.keys] };
+    if (isKeyed(keyed) && keyed.keys.length > MAX_KEYS) return { error: 'limit' };
+    next.layers[layer]!.props[also] = keyed;
+  }
+  if (motion === 'dig') {
+    const state = blockStateOf(target, data) ?? (target.type === 'cell' ? target.block : null);
+    const bits = state ? debrisLayers(next, target, state, t, duration, data, debrisName) : [];
+    if (next.layers.length + bits.length > MAX_LAYERS) return { error: 'limit' };
+    const above = next.layers.findLastIndex((l) => l.id === target.id || (target.type === 'cell' && (l.id === target.parent || (l.type === 'cell' && l.parent === target.parent))));
+    next.layers.splice(above + 1, 0, ...bits);
+  }
   return { doc: next, id: target.id, added };
 }

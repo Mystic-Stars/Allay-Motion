@@ -108,6 +108,13 @@
           "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图"
         },
         {
+          "name": "blockParticle",
+          "kind": "method",
+          "optional": false,
+          "signature": "blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<BlockParticle>;",
+          "doc": "这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。\nstate 可以带方块状态。没有素材时是占位贴图"
+        },
+        {
           "name": "item",
           "kind": "method",
           "optional": false,
@@ -642,6 +649,25 @@
           "optional": false,
           "signature": "mix: number;",
           "doc": "next 的权重（0 ≤ mix < 1）：interpolate 时每个游戏刻（1/20 秒）跳一次，帧内第 0 刻是 0；否则恒为 0"
+        }
+      ]
+    },
+    "BlockParticle": {
+      "doc": "方块碎屑的样子：在 texture 上随便裁一小块。贴图是引擎缓存里的，模板不要释放",
+      "members": [
+        {
+          "name": "texture",
+          "kind": "property",
+          "optional": false,
+          "signature": "texture: THREE.Texture;",
+          "doc": ""
+        },
+        {
+          "name": "color",
+          "kind": "property",
+          "optional": false,
+          "signature": "color: string;",
+          "doc": "#RRGGBB"
         }
       ]
     },

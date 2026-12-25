@@ -258,7 +258,7 @@ export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 's
  * stretch 是挤压拉伸：高乘它，宽和厚除以它的平方根，体积不变；1 是不变，小于 1 压扁
  */
 export const STRETCH_PROPS = ['scaleX', 'scaleY', 'scaleZ', 'stretch'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'facing', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS, 'open'] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'facing', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS, 'open', 'crack'] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
@@ -267,6 +267,8 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   // 开合：单独的方块和方块格用，没写时照方块原来的状态
   open: 0,
+  // 挖掘的裂纹：0 没有，到 1 是原版的第十级
+  crack: 0,
   emission: 0, intensity: 1, colorMix: 0,
   sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
 };
@@ -399,7 +401,9 @@ export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'text',
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS] as const;
 /** 方块格图层起作用的属性：位置（格）、旋转（度）、缩放、不透明度、开合 */
-export const CELL_PROPS = [...BONE_PROPS, 'opacity', 'open'] as const;
+export const CELL_PROPS = [...BONE_PROPS, 'opacity', 'open', 'crack'] as const;
+/** 只有方块图层和方块格图层有的属性 */
+export const BLOCK_PROPS = ['open', 'crack'] as const;
 /** 一个结构最多单独动几格（引擎的 MovableCellsSchema 是同一个数） */
 export const MAX_CELLS = 256;
 /** 只改父级里的一部分、自己不画也不占地方的图层：模型的骨骼、结构的方块格。它们跟着父级一起删，不能当父级、目标、遮罩 */
@@ -836,6 +840,10 @@ export const LayerSchema = z.discriminatedUnion('type', [
     gravity: finite.min(-20_000).max(20_000).optional(),
     drag: finite.min(0).max(20).optional(),
     reach: finite.min(1).max(100_000).optional(),
+    /** 碎屑：是哪种方块的；掉到图层下面多远停住 */
+    block: resourceId.optional(),
+    state: BlockStatePropsSchema.optional(),
+    rest: finite.min(0).max(100_000).optional(),
     target: z.string().regex(LAYER_ID_RE).optional(),
     /** 一开始空中就已经有粒子了，不从零冒起；爆炸和光束不用 */
     prewarm: z.boolean().optional(),
@@ -1034,9 +1042,10 @@ export const AnimationDocShape = z
         const extra = ANIM_PROPS.find((p) => !CELL_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
         if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a cell only has ${CELL_PROPS.join(', ')}` });
       }
-      if (l.type !== 'cell' && (l.props.open !== undefined || l.links?.open)) {
-        if (l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', 'open'], message: 'open belongs on a block or a cell' });
-        else if (l.repeat && copyCount(l.repeat) > MAX_DRAWN_COPIES) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: `blocks that open may have at most ${MAX_DRAWN_COPIES} copies` });
+      const own = l.type === 'cell' ? undefined : BLOCK_PROPS.find((p) => l.props[p] !== undefined || l.links?.[p]);
+      if (own) {
+        if (l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', own], message: `${own} belongs on a block or a cell` });
+        else if (l.repeat && copyCount(l.repeat) > MAX_DRAWN_COPIES) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: `blocks that open or crack may have at most ${MAX_DRAWN_COPIES} copies` });
       }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });

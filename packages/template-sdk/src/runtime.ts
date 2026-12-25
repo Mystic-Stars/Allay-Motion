@@ -108,6 +108,11 @@ export interface SetupContext {
     /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图 */
     block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;
     /**
+     * 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。
+     * state 可以带方块状态。没有素材时是占位贴图
+     */
+    blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<BlockParticle>;
+    /**
      * 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）
      * 在资源栈里不全时返回 null，不记警告
      */
@@ -221,6 +226,13 @@ export interface TextureFrame {
 
 /** 方块的六个面：上、下、北（-z）、南（+z，朝向默认相机）、东（+x）、西（-x） */
 export type BlockFace = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
+
+/** 方块碎屑的样子：在 texture 上随便裁一小块。贴图是引擎缓存里的，模板不要释放 */
+export interface BlockParticle {
+  texture: THREE.Texture;
+  /** #RRGGBB */
+  color: string;
+}
 
 export interface BlockHandle {
   /** 边长为 1 的方块，中心在原点，模板自己缩放 */

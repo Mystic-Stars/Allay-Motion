@@ -109,6 +109,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   stretch: { step: 0.01, min: 0.1, max: 10 },
   opacity: { step: 0.01, min: 0, max: 1 },
   open: { step: 0.01, min: -0.2, max: 1.2 },
+  crack: { step: 0.1, min: 0, max: 1 },
   progress: { step: 0.001, min: 0, max: 1 },
   facing: { step: 0.01, min: 0, max: 1 },
   draw: { step: 0.001, min: 0, max: 1 },
@@ -433,7 +434,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
             <BlockPicker value={r.block} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'block' }, v, () => set(blockPatch(layer, v)))} label={t('anim.layerTypes.block')} testId="anim-layer-block" />
           </Row>
           {layer.type === 'block' && <BlockStateRow block={r.block} key={`${layer.id}.${formatStateProps(layer.state)}`} state={layer.state} set={set} />}
-          {layer.type === 'block' && <MotionRow layer={layer} />}
+          {layer.type === 'block' && <MotionRow layer={layer} hide />}
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
