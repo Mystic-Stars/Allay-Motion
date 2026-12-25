@@ -136,9 +136,17 @@ function create(owner: Access, args: Extract<AnimationAction, { name: 'create_an
 
 const NO_STRUCTURES: ReadonlyMap<string, GroundStructure> = new Map();
 
-/** 落地要踩的结构先读进来：写入本身是同步的 */
+/** 这个图层动的是哪个结构里的方块 */
+function blocksOf(doc: AnimationDoc, id: string): string[] {
+  const { layers } = resolveShared(doc);
+  const layer = layers.find((l) => l.id === id);
+  const home = layer?.type === 'cell' ? layers.find((l) => l.id === layer.parent) : layer;
+  return home?.type === 'structure' && home.structure ? [home.structure] : [];
+}
+
+/** 落地要踩的、要动其中一格的结构先读进来：写入本身是同步的 */
 async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
-  const ids = operations.flatMap((op) => (op.op === 'ground' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : []));
+  const ids = operations.flatMap((op) => (op.op === 'ground' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : op.op === 'blockMotion' ? blocksOf(doc, op.id) : []));
   const out = new Map<string, GroundStructure>();
   for (const id of new Set(ids)) {
     const structure = await loadStructureForEngine(id);
@@ -448,7 +456,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return write(owner, project, action);
     case 'edit_layers': {
       const { operations } = action.args;
-      if (!operations.some((op) => op.op === 'ground')) return write(owner, project, action);
+      if (!operations.some((op) => op.op === 'ground' || op.op === 'blockMotion')) return write(owner, project, action);
       const structures = await structuresFor(template.animation.doc, operations);
       if (!held()) return { error: 'inactive' };
       // 等的时候用户改过就是 conflict；撤销记录的来源要重新标

@@ -49,6 +49,18 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('split'), ids, t }).describe('Cut layers in two at t. ids of the result are the later halves'),
   z.strictObject({ op: z.literal('align'), ids, to: z.enum(['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY']), t: t.optional() }).describe('One layer aligns to the canvas, several to each other. Uses what is seen at t'),
   z.strictObject({ op: z.literal('ground'), id: layer, t: t.optional(), path: z.boolean().optional().describe('Follow the ground the whole time instead of only at t') }).describe('Stand a character on the structure below it'),
+  z.strictObject({
+    op: z.literal('blockMotion'), id: layer.describe('A structure, cell or block layer'), motion: z.enum(['open', 'close', 'hide', 'show', 'dig', 'place']), t,
+    at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]).optional().describe('Structure layer only: which block, [x, y, z] from its lowest corner'),
+    duration: z.number().min(0.1).max(20).optional().describe('dig only: seconds from the first crack until it breaks (1.2)'),
+  }).describe('Swing a door, trapdoor or gate, lift a chest or shulker box lid, flip a lever, press a button, make one block vanish or appear, dig one out (cracks spread, chips fall, it breaks into debris) or place one, with natural timing. On a structure it adds the cell layer when needed and returns its id'),
+  z.strictObject({
+    op: z.literal('throw'), id: layer.describe('What flies: an arrow, a trident, an item with mode "thrown", or anything else'), t,
+    to: z.union([layer, z.tuple([z.number(), z.number(), z.number()])]).describe('The layer it hits (where that layer is at the moment of the hit), or a point [x, y, z] in the same coordinates as its own x, y, z'),
+    duration: z.number().min(0.05).max(60).optional().describe('Seconds of flight (default: about 22 blocks per second)'),
+    height: z.number().min(0).max(100_000).optional().describe('How far the middle of the arc is above the straight line, in units (default: gravity decides)'),
+  }).describe('Throw a layer from where it is at t to a target along an arc. Arrows and tridents point along the flight and quiver when they hit'),
+  z.strictObject({ op: z.literal('ride'), id: layer.describe('A player or creature'), on: layer.describe('An entity layer that is a boat or a minecart') }).describe('Seat a character in a boat or minecart for the whole layer: sets parent, place and the sitting pose. Then move only the vehicle. A boat without chest seats two'),
   z.strictObject({ op: z.literal('scenePreset'), id: layer.describe('A 3D scene'), preset: z.enum(['sunset', 'day', 'night']), look: z.boolean().optional().describe('false changes only the lights, not sky, fog and depth of field') }).describe('Light a 3D scene'),
 ]);
 

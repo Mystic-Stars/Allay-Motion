@@ -2,6 +2,7 @@
 import { BakedBlocksSchema, StructureDataSchema, type BakedBlock, type StructureData } from '@allay/assets';
 import type * as THREE from 'three';
 import { blockEntityCells, withBlockEntities } from './block-entities';
+import type { MovablePlan } from './structure-cells';
 import type { StructurePlan } from './structure-mesh';
 
 export interface LoadedStructure {
@@ -27,5 +28,5 @@ export function prepareStructure(data: StructureData, models: (BakedBlock | null
 }
 
 /** 网格规划按（结构、选项）缓存在 EngineResources 的分代里，改参数重新 setup 时不重算 */
-export type PlannedStructure = { plan: StructurePlan; textures: Map<string, THREE.Texture> };
+export type PlannedStructure = { plan: StructurePlan; textures: Map<string, THREE.Texture>; movable?: MovablePlan };
 export type PlanCache = Map<string, Promise<PlannedStructure>>;
