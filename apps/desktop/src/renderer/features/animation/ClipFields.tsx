@@ -5,7 +5,7 @@ import { Input } from '@allay/ui/components/misc';
 import { BooleanField, EnumField, ScrubNumberField } from '@allay/ui/editor';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { clipDefaults, clipRange } from '../../../shared/animation/clips';
+import { clipDefaults, clipRange, travels } from '../../../shared/animation/clips';
 import { isBuiltinClip } from '../../../shared/animation/clip-library';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
@@ -14,7 +14,7 @@ import { builtinClips } from './ClipLibrary';
 import { Group, Row } from './InspectorFields';
 import { useAnimationUi } from './uiState';
 
-const NEUTRAL = { speed: 1, repeat: 1, mirror: false, hold: 0 };
+const NEUTRAL = { speed: 1, repeat: 1, mirror: false, hold: 0, inPlace: false };
 
 export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'player' | 'entity' | 'model' }> }) {
   const { t } = useTranslation();
@@ -60,6 +60,9 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
       <Row label={t('anim.clips.mirror')}>
         <BooleanField value={options.mirror} label={t('anim.clips.mirror')} testId="anim-clip-mirror" onChange={(mirror) => set({ mirror })} />
       </Row>
+      {travels(clip) && !own && <Row label={t('anim.clips.inPlace')}>
+        <BooleanField value={options.inPlace} label={t('anim.clips.inPlace')} testId="anim-clip-in-place" onChange={(inPlace) => set({ inPlace })} />
+      </Row>}
       {seconds('fadeIn', 10)}
       {seconds('hold', 300)}
       {seconds('fadeOut', 10)}

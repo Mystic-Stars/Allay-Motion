@@ -6,7 +6,7 @@ const PLAYER = {
   parts: { head: 'head', body: 'body', rightArm: 'rightArm', leftArm: 'leftArm', rightLeg: 'rightLeg', leftLeg: 'leftLeg' }, size: [1.05, 2, 0.55], variants: [],
 } as const satisfies Rig;
 export const ROLES: Readonly<Record<'player' | Creature, Rig>> = { player: PLAYER, ...CREATURE_RIGS };
-type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
+export type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
 export const rigOf = (layer: RoleLayer): Rig => ROLES[layer.type === 'player' ? 'player' : layer.entity];
 /** 静止时占多大（格） */
 export const roleSize = (layer: RoleLayer) => {
