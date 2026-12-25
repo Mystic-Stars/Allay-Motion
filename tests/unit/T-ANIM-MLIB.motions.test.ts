@@ -55,6 +55,21 @@ describe('T-ANIM-MLIB 存取', () => {
     expect(await store.contents(['0'.repeat(32)])).toBeNull();
   });
 
+  it('客户端存的记在库文件上：改名、重开后还认得；导出不带，导入的文件自己写着也不认', async () => {
+    const mine = await store.save(wave);
+    const theirs = await store.save({ ...wave, name: 'C', client: true });
+    if (!mine.ok || !theirs.ok) throw new Error('save failed');
+    await store.update(theirs.motion.id, { name: 'D' });
+    expect((await open().list()).map((m) => [m.name, m.client])).toEqual([['D', true], ['挥手', undefined]]);
+    const text = (await store.contents([theirs.motion.id]))!;
+    expect(text).not.toContain('client');
+    const file = join(root, 'claims.allaymotion');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(text), client: true }));
+    const other = new MotionStore(join(root, 'other'), log);
+    expect(await other.importFile(file)).toEqual({ ok: true, added: 1, skipped: 0 });
+    expect((await other.list())[0]).not.toHaveProperty('client');
+  });
+
   it('坏文件：导入时给出原因，库里的跳过但不删', async () => {
     const bad = join(root, 'bad.allaymotion');
     const tries: [string, string][] = [['{', 'invalid'], ['{"kind":"allay-motions","formatVersion":2,"motions":[]}', 'invalid'], [JSON.stringify({ kind: 'allay-motions', formatVersion: 1, motions: [{ ...wave, createdAt: '2026-12-25T00:00:00Z', tracks: { __proto__x: [] } }] }), 'invalid']];

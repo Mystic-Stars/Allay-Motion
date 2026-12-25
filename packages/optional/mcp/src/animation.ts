@@ -218,7 +218,7 @@ const tools = {
     input: empty, reply: z.strictObject({ structures: z.array(z.strictObject({ ...StructureInfo, name: z.string().max(256), editable: z.boolean(), used: z.boolean() })).max(500) }), readOnly: true, maxReply: 512 * KIB,
   },
   list_motions: {
-    description: 'List the motion library of the user, which is shared by all projects: name, category, length in seconds and which properties each motion moves. Place one with placeClip in edit_layers, giving its id as clip. Built-in clips are not listed here, see get_animation_format.',
+    description: 'List the motions stored with save_motion, also from other projects and earlier sessions: name, category, length in seconds and which properties each motion moves. Place one with placeClip or addOverlay in edit_layers, giving its id as clip. Motions the user made are not listed and cannot be used. Built-in clips are in get_animation_format.',
     input: z.strictObject({ query: z.string().max(100).optional().describe('Part of the name or category'), category: motionCategory.optional() }), reply: z.strictObject({ motions: z.array(z.strictObject(MotionItem)).max(500) }), readOnly: true, maxReply: 1024 * KIB,
   },
   save_motion: {
@@ -226,7 +226,7 @@ const tools = {
     input: z.strictObject({ layer, name: z.string().trim().min(1).max(60), category: motionCategory.optional(), from: t.optional(), to: t.optional() }), reply: z.strictObject(MotionItem), destructive: true,
   },
   update_motion: {
-    description: 'Rename a motion of the library or move it to another category. An empty category means none. Only the user can delete motions, in the app.',
+    description: 'Rename a motion stored with save_motion or move it to another category. An empty category means none. Only the user can delete motions, in the app.',
     input: z.strictObject({ motion: motionId, name: z.string().trim().min(1).max(60).optional(), category: motionCategory.optional() }), reply: z.strictObject(MotionItem), destructive: true,
   },
   list_assets: {

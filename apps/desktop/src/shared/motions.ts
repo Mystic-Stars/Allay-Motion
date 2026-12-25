@@ -22,11 +22,13 @@ export const MotionSchema = z.strictObject({
   ...ClipSchema.omit({ id: true, name: true }).shape,
 });
 export type Motion = z.infer<typeof MotionSchema>;
-export const MotionFileSchema = z.strictObject({ kind: z.literal('allay-motions'), formatVersion: z.literal(1), motions: z.array(MotionSchema).min(1).max(MAX_MOTIONS) });
+/** 外部客户端存的：它只看得到、改得动这些。只写在库里的文件上，导出时去掉、导入时不认 */
+const MadeByClient = z.literal(true).optional();
+export const MotionFileSchema = z.strictObject({ kind: z.literal('allay-motions'), formatVersion: z.literal(1), motions: z.array(MotionSchema).min(1).max(MAX_MOTIONS), client: MadeByClient });
 
-export const MotionEntrySchema = MotionSchema.extend({ id: MotionIdSchema });
+export const MotionEntrySchema = MotionSchema.extend({ id: MotionIdSchema, client: MadeByClient });
 export type MotionEntry = z.infer<typeof MotionEntrySchema>;
-export const SaveMotionSchema = MotionSchema.omit({ createdAt: true });
+export const SaveMotionSchema = MotionSchema.omit({ createdAt: true }).extend({ client: MadeByClient });
 export type SaveMotion = z.infer<typeof SaveMotionSchema>;
 export const MotionPatchSchema = z.strictObject({ name: MotionNameSchema.optional(), category: MotionCategorySchema.optional() });
 export type MotionPatch = z.infer<typeof MotionPatchSchema>;
