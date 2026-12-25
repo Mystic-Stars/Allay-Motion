@@ -455,7 +455,9 @@
       "viewSelected": "从侧面看选中的图层",
       "searchCommands": "搜索命令",
       "insertKeys": "在当前时刻打关键帧",
-      "toggleHidden": "隐藏或显示选中的图层"
+      "toggleHidden": "隐藏或显示选中的图层",
+      "throw": "扔向目标",
+      "ride": "坐进船或矿车"
     },
     "history": {
       "limb": "手脚目标",
@@ -488,7 +490,9 @@
       "start": "开始",
       "byAgent": "助手",
       "scenePreset": "布置灯光",
-      "ground": "落到地面"
+      "ground": "落到地面",
+      "throw": "扔向目标",
+      "ride": "坐进船或矿车"
     },
     "notices": {
       "canvasOverload": "这个画布同一时刻大约放得下 {{max}} 份整幅合成，动画里最多有 {{peak}} 份，这些时刻会画不出来。请把角色、结构和模型放进三维场景，把出现的时间错开，或改用小一点的画布。",
@@ -733,7 +737,8 @@
       "groundNow": "当前帧",
       "groundPath": "沿途",
       "groundHint": "把脚放到下面的结构表面上",
-      "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧"
+      "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧",
+      "framed": "框中"
     },
     "propNames": {
       "headX": "头部 X",
@@ -1560,7 +1565,15 @@
         "zombie_horse": "僵尸马",
         "zombie_nautilus": "僵尸鹦鹉螺",
         "zombie_villager": "僵尸村民",
-        "zombified_piglin": "僵尸猪灵"
+        "zombified_piglin": "僵尸猪灵",
+        "arrow": "箭",
+        "trident": "三叉戟",
+        "boat": "船",
+        "minecart": "矿车",
+        "armor_stand": "盔甲架",
+        "item_frame": "展示框",
+        "tnt": "点燃的 TNT",
+        "experience_orb": "经验球"
       },
       "variants": {
         "common": {
@@ -1717,13 +1730,60 @@
         },
         "salmon": {
           "medium": "中"
+        },
+        "arrow": {
+          "normal": "普通",
+          "spectral": "光灵箭",
+          "tipped": "药箭"
+        },
+        "boat": {
+          "oak": "橡木",
+          "spruce": "云杉木",
+          "birch": "白桦木",
+          "jungle": "丛林木",
+          "acacia": "金合欢木",
+          "dark_oak": "深色橡木",
+          "mangrove": "红树木",
+          "cherry": "樱花木",
+          "pale_oak": "苍白橡木",
+          "poplar": "杨木",
+          "bamboo": "竹筏",
+          "none": "无",
+          "chest": "箱子"
+        },
+        "minecart": {
+          "empty": "空的",
+          "chest": "箱子",
+          "furnace": "熔炉",
+          "hopper": "漏斗",
+          "tnt": "TNT"
+        },
+        "armor_stand": {
+          "normal": "普通",
+          "small": "小"
+        },
+        "item_frame": {
+          "normal": "普通",
+          "glow": "荧光",
+          "0": "0°",
+          "45": "45°",
+          "90": "90°",
+          "135": "135°",
+          "180": "180°",
+          "225": "225°",
+          "270": "270°",
+          "315": "315°"
+        },
+        "experience_orb": {
+          "huge": "特大"
         }
       },
       "axes": {
         "profession": "职业",
         "level": "等级",
         "carpet": "地毯",
-        "mood": "状态"
+        "mood": "状态",
+        "cargo": "货物"
       },
       "poses": {
         "stand": "站立",
@@ -1786,7 +1846,10 @@
         "happy": "开心",
         "layEgg": "产卵",
         "charge": "冲锋",
-        "listen": "触须感应"
+        "listen": "触须感应",
+        "row": "划桨",
+        "lit": "点燃",
+        "unlit": "没点燃"
       },
       "moves": {
         "walk": "行走",
@@ -1809,15 +1872,21 @@
         "rightHorn": "右角",
         "stinger": "螫针",
         "eyesGlowing": "眼睛发光",
-        "shaking": "发抖"
+        "shaking": "发抖",
+        "arms": "手臂",
+        "basePlate": "底座"
       },
       "picks": {
         "armor": "盔甲",
         "markings": "花纹",
         "collar": "项圈",
         "baseColor": "底色",
-        "patternColor": "花纹颜色"
-      }
+        "patternColor": "花纹颜色",
+        "turn": "旋转"
+      },
+      "object": "物体",
+      "objects": "物体",
+      "living": "生物"
     },
     "workspaces": {
       "title": "界面布局",
@@ -1953,6 +2022,33 @@
       "undoCommand": "撤销 AI 的上一步",
       "show": "选中 AI 刚改过的图层",
       "dismiss": "收起提示"
+    },
+    "flight": {
+      "mode": "放法",
+      "modes": {
+        "plain": "平常",
+        "dropped": "掉在地上",
+        "thrown": "扔出去"
+      },
+      "amount": "数量",
+      "target": "目标",
+      "throw": "扔出",
+      "throwHint": "从播放头处沿抛物线飞向目标",
+      "noTarget": "再加一个图层当目标，就能把它扔过去。",
+      "ride": "乘坐",
+      "standing": "不乘坐",
+      "errors": {
+        "layer": "这个图层不能这样做",
+        "locked": "图层锁着",
+        "linked": "位置或旋转链接、绑定了别的东西，或者跟着路径走",
+        "target": "目标要在同一个合成里",
+        "here": "它已经在目标那里了",
+        "time": "飞到时动画已经结束，把播放头往前移",
+        "limit": "关键帧太多",
+        "seat": "只有同一个合成里的船和矿车能坐",
+        "full": "已经坐满了",
+        "loop": "它正跟着这个角色动"
+      }
     }
   },
   "cover": {

@@ -7,6 +7,7 @@
 // 能暴露为参数的每一行右边有一个链接按钮：暴露为新参数、绑定到已有参数、解除绑定。绑定了的值显示参数的默认值，
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
+import { ItemModeFields, ThrowField } from './FlightFields';
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
 import { BENDS, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
@@ -473,6 +474,8 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
         </Button>
       </Row>}
       {r.type === 'entity' && <CreatureFields layer={r} />}
+      {r.type === 'item' && <ItemModeFields layer={r} />}
+      <ThrowField key={`throw-${r.id}`} layer={r} />
       {(r.type === 'player' || r.type === 'entity') && <Row label={t('anim.role.size')} bind={bind('size', t('anim.role.size'))}>
         <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.role.size')} testId="anim-role-size" onChange={(v) => field('size', v)} />
       </Row>}

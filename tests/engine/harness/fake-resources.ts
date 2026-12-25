@@ -167,6 +167,10 @@ SCENE_FILES['assets/test/models/block/door.json'] = DOOR_BOX;
 SCENE_FILES['assets/test/blockstates/door.json'] = { variants: Object.fromEntries(['lower', 'upper'].flatMap((half) => [[`facing=north,half=${half},hinge=left,open=false`, { model: 'test:block/door', y: 270 }], [`facing=north,half=${half},hinge=left,open=true`, { model: 'test:block/door' }]])) };
 // 箱子的方块模型只有粒子贴图，画面由实体模型来（和游戏里一样）
 SCENE_FILES['assets/minecraft/blockstates/chest.json'] = { variants: { '': { model: 'test:block/none' } } };
+// 展示框、TNT 的方块形状（虚构的盒子）：物体图层借它们画（T-ANIM-OBJ）
+SCENE_FILES['assets/minecraft/blockstates/item_frame.json'] = { variants: { '': { model: 'test:block/frame' } } };
+SCENE_FILES['assets/test/models/block/frame.json'] = { ...DOOR_BOX, elements: DOOR_BOX.elements.map((e) => ({ ...e, from: [2, 2, 15], to: [14, 14, 16] })) };
+SCENE_FILES['assets/minecraft/blockstates/tnt.json'] = { variants: { '': { model: 'test:block/brick' } } };
 SCENE_FILES['assets/test/models/block/none.json'] = { textures: { particle: 'test:scene/plank' } };
 const readBlockJson: ReadJson = async (path) => SCENE_FILES[path] ?? readStructureJson(path);
 
@@ -285,7 +289,7 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
   if (kind === 'model') return fakeModel(id);
   if (kind === 'item-model') return fakeItemModel(id);
   // 不在方块目录里的方块（docs/03-assets.md 3.7.2）：只有上面虚构的 test: 方块状态（原版 ID 照旧没有，别的测试不受影响）
-  if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone' || id.startsWith('minecraft:chest['))) {
+  if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone' || /^minecraft:(chest|item_frame|tnt)\[/.test(id))) {
     const baked = (await bakeBlockStates([id], readBlockJson)).blocks[0];
     return baked && baked.fallback !== 'placeholder' ? { kind: 'block-model', data: baked } : null;
   }

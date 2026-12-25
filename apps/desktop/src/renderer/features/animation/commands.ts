@@ -29,6 +29,9 @@ import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, re
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { applyBlockMotion, CELL_MOTIONS, withCell, type CellMotion } from '../../../shared/animation/cells';
+import { CREATURES } from '../../../shared/animation/creatures';
+import { seatLayer, throwLayer } from '../../../shared/animation/flight';
+import { creatureTitle } from './creatureLabels';
 import { blockDisplayName, blockName, isRegisteredBlock } from '../structure-editor/blocks';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
@@ -403,9 +406,10 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     hideInPalette: true,
     enabled: isAnimationActive,
     // parent 不写时放进当前打开的合成；选中了三维场景时放进那个场景。light 是灯的种类，只用于灯光图层
-    input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
+    input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional(), entity: z.enum(CREATURES).optional() })
+      .refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"').refine((v) => v.entity === undefined || v.type === 'entity', 'entity needs type "entity"'),
     output: z.string().nullable(),
-    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) }),
+    run: ({ type, parent, light, entity }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(entity !== undefined && { entity, name: creatureTitle(entity) }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) }),
   }),
   defineCommand({
     id: 'animAddModel',
@@ -497,6 +501,46 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: LayerIdInput, motion: z.enum(CELL_MOTIONS) }),
     output: z.boolean(),
     run: ({ layer, motion }) => moveBlock(layer, motion),
+  }),
+  defineCommand({
+    id: 'animThrowLayer',
+    titleKey: 'anim.commands.throw',
+    effect: 'write',
+    undoLabelKey: 'anim.history.throw',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, target: LayerIdInput, duration: z.number().min(0.05).max(60).optional(), height: z.number().min(0).max(100000).optional() }),
+    output: z.boolean(),
+    run: ({ layer, target, duration, height }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const r = throwLayer(doc, layer, { t: editTime(), to: { layer: target }, duration, height }, easeEval);
+      if ('error' in r) {
+        notify('error', t(`anim.flight.errors.${r.error}`));
+        return false;
+      }
+      return replaceDoc(r.doc);
+    },
+  }),
+  defineCommand({
+    id: 'animRideLayer',
+    titleKey: 'anim.commands.ride',
+    effect: 'write',
+    undoLabelKey: 'anim.history.ride',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, on: LayerIdInput }),
+    output: z.boolean(),
+    run: ({ layer, on }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const r = seatLayer(doc, layer, on);
+      if ('error' in r) {
+        notify('error', t(`anim.flight.errors.${r.error}`));
+        return false;
+      }
+      return replaceDoc(r.doc);
+    },
   }),
   defineCommand({
     id: 'animPoseModel',
