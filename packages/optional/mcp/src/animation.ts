@@ -112,6 +112,12 @@ export const MAX_MESSAGE = 64 * KIB;
 /** 能带整份文档的写入工具，请求最多这么大 */
 export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
 
+const MAX_SCRIPT = 100_000;
+const scriptSetting = z.union([z.number(), z.boolean(), z.string().max(500)]);
+const scriptRun = {
+  params: z.array(z.strictObject({ key: z.string().max(32), value: scriptSetting, default: scriptSetting, label: z.string().max(500).optional(), min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), options: z.array(z.string().max(500)).max(1000).optional() })).max(32),
+  controls: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)).optional(), logs: z.array(z.string().max(1000)).max(200).optional(),
+};
 const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
 const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1), reason: z.string().max(300).optional() });
@@ -153,6 +159,23 @@ const tools = {
   edit_layers: {
     description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers, new groups, the later halves of split layers and saved clips, and notes about things to check.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
+  },
+  get_script_guide: {
+    description: 'Read how to write an animation script: rules, functions, examples and limits. A script moves layers by JavaScript on every frame: many copies flying by a rule, staggered characters, a camera that follows a formula. Read this before set_script.',
+    input: empty, reply: z.strictObject({ guide: z.json() }), readOnly: true, maxReply: 256 * KIB,
+  },
+  get_script: {
+    description: 'Read the script of the open animation, its adjustable params with their values, which properties it controls, what log() printed, and what is wrong with it. status waiting means it came with the file and the user has not allowed it to run.',
+    input: empty, reply: z.strictObject({ revision, code: z.string().max(MAX_SCRIPT).nullable(), status: z.enum(['none', 'running', 'failing', 'waiting']), issues: z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20).optional(), ...scriptRun }), readOnly: true, maxReply: 512 * KIB,
+  },
+  set_script: {
+    description: 'Write, test or remove the script of the animation. It is always run over the whole animation first; if that fails, nothing changes and issues give the line and column. dryRun true only tests. Leave code out to change values only; code null removes the script. msPerFrame is the time one frame of the script took at most. One undo step.',
+    input: z.strictObject({ revision, code: z.string().max(MAX_SCRIPT).nullable().optional(), values: z.record(z.string().max(32), scriptSetting.nullable()).optional().describe('Params to change by key. null goes back to the default'), dryRun: z.boolean().optional() }),
+    reply: z.strictObject({ revision, dryRun: z.boolean(), msPerFrame: z.number().optional(), notes: z.array(z.string().max(500)).max(200).optional(), ...scriptRun }), destructive: true, largeInput: true, maxReply: 512 * KIB,
+  },
+  bake_script: {
+    description: 'Turn the result of the script into ordinary keyframes and remove the script, so that the user can adjust everything in the timeline. Copies become separate layers in a group. tolerance is the largest position error in stage units (default 0.5); more gives fewer keyframes. One undo step.',
+    input: z.strictObject({ revision, tolerance: z.number().min(0.05).max(20).optional() }), reply: z.strictObject({ revision, keys: z.int(), bakedLayers: z.int() }), destructive: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate. Stage units stay the same (the short side is 1080), so layers keep their place relative to the short side; a different aspect ratio shows more or less at the edges. Check the framing with render_frames afterwards. One undo step.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   create_model: {

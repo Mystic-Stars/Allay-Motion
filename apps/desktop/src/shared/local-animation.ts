@@ -8,6 +8,7 @@ import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems
 import { ALIGNMENTS } from './animation/layer-edit';
 import { SCENE_PRESETS } from './animation/scene3d';
 import { SMOOTH_ENDS } from './animation/smooth';
+import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS, SCRIPT_PARAM_KEY_RE } from './animation/script';
 import { ANIM_WORKSPACES } from './anim-layout';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
@@ -30,6 +31,11 @@ export const MAX_OPERATIONS = 200;
 export const MAX_SELECTION = 200;
 
 const empty = z.strictObject({});
+const ScriptSetting = z.union([z.number(), z.boolean(), z.string().max(500)]);
+/** 脚本里 param() 声明的一个参数和现在的取值 */
+const ScriptParamInfo = z.strictObject({ key: z.string().max(32), value: ScriptSetting, default: ScriptSetting, label: z.string().max(500).optional(), min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), options: z.array(z.string().max(500)).max(1000).optional() });
+/** 脚本写了哪些图层的哪些属性，log() 说了什么 */
+const ScriptRun = { params: z.array(ScriptParamInfo).max(MAX_SCRIPT_PARAMS), controls: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)).optional(), logs: z.array(z.string().max(1000)).max(200).optional() };
 const time = z.number().min(0).max(MAX_ANIMATION_DURATION);
 const revision = z.int().min(0);
 const id = z.string().regex(LAYER_ID_RE);
@@ -80,6 +86,18 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('set_animation'), args: z.strictObject({ revision, animation: fields }) }),
   z.strictObject({ name: z.literal('update_animation'), args: z.strictObject({ revision, changes: fields }) }),
   z.strictObject({ name: z.literal('edit_layers'), args: z.strictObject({ revision, operations: z.array(LayerOperation).min(1).max(MAX_OPERATIONS) }) }),
+  z.strictObject({ name: z.literal('get_script_guide'), args: empty }),
+  z.strictObject({ name: z.literal('get_script'), args: empty }),
+  z.strictObject({ name: z.literal('set_script'), args: z.strictObject({
+    revision,
+    /** 不写是沿用现在的，null 是去掉脚本 */
+    code: z.string().max(MAX_SCRIPT_CHARS).nullable().optional(),
+    /** 参数的取值：只改给了的，null 回到默认 */
+    values: z.partialRecord(z.string().regex(SCRIPT_PARAM_KEY_RE), ScriptSetting.nullable()).optional(),
+    /** 只试跑，不写 */
+    dryRun: z.boolean().optional(),
+  }) }),
+  z.strictObject({ name: z.literal('bake_script'), args: z.strictObject({ revision, tolerance: z.number().min(0.05).max(20).optional() }) }),
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
   z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional(), insert: z.boolean().optional() }) }),
   z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
@@ -162,6 +180,10 @@ export const AnimationResult = z.union([
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
+  z.strictObject({ guide: z.json() }),
+  z.strictObject({ revision, code: z.string().max(MAX_SCRIPT_CHARS).nullable(), status: z.enum(['none', 'running', 'failing', 'waiting']), issues: z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20).optional(), ...ScriptRun }),
+  z.strictObject({ revision, dryRun: z.boolean(), msPerFrame: z.number().optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional(), ...ScriptRun }),
+  z.strictObject({ revision, keys: z.int(), bakedLayers: z.int() }),
   SkinWritten,
   StructureWritten,
   StructureItems,
