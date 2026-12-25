@@ -530,6 +530,15 @@ interface StructureMesh {
 
 ---
 
+### 6.6 能单独动的格子
+
+`StructureOptions.movable` 列出要单独动的格子（最多 256 个，每个最多再列 64 种方块状态），`StructureMesh.cells` 按同样的次序给出控制它们的对象 `StructureCell`：改 `object` 的位置、旋转、缩放，用 `set({ state, open, opacity })` 换样子。动画编辑器的方块格图层就用它（`docs/animation-editor.md` 12.12）。
+
+- 这些格子不进整个结构的网格，各建一小份；邻居露出来的面照空气补上，含水的格子水留在原地。没列出的格子仍是原来那几次绘制，不写 `movable` 的结构走原来的路径。
+- 开合（`packages/engine/src/block-opening.ts`）认方块状态，不认名字：有 `hinge` 的是门，`half` 加 `facing` 加 `open` 是活板门，`in_wall` 是栅栏门，`face` 加 `powered` 是拉杆和按钮，其余有 `open` 的过半时换成打开的模型。中间的样子是把合着的模型刚体转过去，两头正好是资源栈里的两个模型，资源包和模组方块一样能用。箱子和潜影盒的盖按实体模型转。
+- 缺素材、画成占位的方块不开合。
+- 不能和 `copies()` 一起用。和 `cutaway` 一起用时，格子也留在整个网格里，由模板决定画哪一份。
+
 ## 7. 示例模板与使用
 
 ### 7.1 示例内置模板（第二阶段）

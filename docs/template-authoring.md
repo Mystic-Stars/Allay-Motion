@@ -64,6 +64,7 @@ export default {
 | `ctx.resources.texture` | `texture(id: string, opts: { optional: true; filter?: TextureFilter }): Promise<THREE.Texture \| null>` | 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径 （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法 |
 | `ctx.resources.block` | `block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }): Promise<BlockHandle \| null>` | 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null， 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图 |
 | `ctx.resources.block` | `block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>` | 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图 |
+| `ctx.resources.blockParticle` | `blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<BlockParticle>` | 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。 state 可以带方块状态。没有素材时是占位贴图 |
 | `ctx.resources.item` | `item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle \| null>` | 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图） 在资源栈里不全时返回 null，不记警告 |
 | `ctx.resources.item` | `item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>` | 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告。textures 换掉其中几张贴图 |
 | `ctx.resources.animation` | `animation(texture: THREE.Texture): TextureAnimation \| null` | 贴图的 .mcmeta 动画（同步，setup 和 update 里都能调）：在自己的着色器里采样动画贴图时，按它算 t 时刻取哪一帧。 不是动画贴图（没有 .mcmeta 动画、占位图、不是 texture() 给的贴图）时为 null |

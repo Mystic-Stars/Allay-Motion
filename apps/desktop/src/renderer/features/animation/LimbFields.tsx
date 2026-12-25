@@ -1,13 +1,13 @@
 // 检查器里手脚的目标（docs/animation-editor.md 6.23）：角色选中手臂或腿时、骨骼图层里都用这一份
 import { Button } from '@allay/ui/components/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
-import { BooleanField } from '@allay/ui/editor';
+import { BooleanField, ScrubNumberField } from '@allay/ui/editor';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { layerTree } from '../../../shared/animation/layers';
 import { compositionOf } from '../../../shared/animation/limbs';
-import { LIMB_NAMES, LIMBS, type Limb } from '../../../shared/animation/roles';
-import type { Layer } from '../../../shared/animation/schema';
+import { GAZE_PROPS, LIMB_NAMES, LIMBS, type Limb } from '../../../shared/animation/roles';
+import { isPartLayer, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { boneTip } from './BoneOverlay';
 import { useEditDoc } from './composition';
@@ -20,34 +20,38 @@ interface AimProps {
   layer: Layer;
   /** 角色的哪只手脚；骨骼图层不给 */
   limb?: Limb;
+  /** 头看着的目标 */
+  gaze?: boolean;
   aim: { target?: string | undefined } | undefined;
   lead?: ReactNode;
   children?: ReactNode;
 }
 
-function AimFields({ layer, limb, aim, lead, children }: AimProps) {
+function AimFields({ layer, limb, gaze, aim, lead, children }: AimProps) {
   const { t } = useTranslation();
   const doc = useEditDoc();
   const own = layer.type === 'bone' ? layer.parent : layer.id;
   const targets = useMemo(() => {
     if (!doc) return [];
     const box = compositionOf(doc, own ?? layer.id);
-    return layerTree(doc).filter(({ layer: l }) => l.id !== own && l.type !== 'adjust' && l.type !== 'bone' && compositionOf(doc, l.id) === box);
+    return layerTree(doc).filter(({ layer: l }) => l.id !== own && l.type !== 'adjust' && !isPartLayer(l.type) && compositionOf(doc, l.id) === box);
   }, [doc, own, layer.id]);
   const set = async (patch: Record<string, unknown>) => {
     const point = layer.type === 'bone' && patch.on !== false ? await boneTip(layer.parent!, layer.bone) : null;
-    trigger('animSetLimb', { layer: layer.id, ...(limb && { limb }), ...(point && { point }), ...patch });
+    trigger(gaze ? 'animSetGaze' : 'animSetLimb', { layer: layer.id, ...(limb && { limb }), ...(point && { point }), ...patch });
   };
   const nameOf = (id: string) => (id === POINT ? t('anim.limbs.point') : (targets.find((x) => x.layer.id === id)?.layer.name ?? id));
+  const title = t(gaze ? 'anim.gaze.on' : 'anim.limbs.on');
+  const ids = gaze ? 'anim-gaze' : 'anim-limb';
   return (
     <>
-      <Row label={t('anim.limbs.on')} lead={lead}>
-        <BooleanField value={!!aim} label={t('anim.limbs.on')} testId="anim-limb-on" onChange={(on) => void set({ on })} />
+      <Row label={title} lead={lead}>
+        <BooleanField value={!!aim} label={title} testId={`${ids}-on`} onChange={(on) => void set({ on })} />
       </Row>
       {aim && <>
         <Row label={t('anim.limbs.target')} lead={lead}>
           <Select value={aim.target ?? POINT} onValueChange={(v) => void (v === NEW ? set({ create: true }) : typeof v === 'string' && set({ target: v === POINT ? null : v }))}>
-            <SelectTrigger className="w-full" aria-label={t('anim.limbs.target')} data-testid="anim-limb-target">
+            <SelectTrigger className="w-full" aria-label={t('anim.limbs.target')} data-testid={`${ids}-target`}>
               <SelectValue>{(v: unknown) => <span className="truncate">{nameOf(String(v))}</span>}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -91,6 +95,29 @@ export function LimbFields({ layer, joint, lead, track }: { layer: Role; joint: 
         </div>
       </Row>
     </>
+  );
+}
+
+/** 选中头部时：看向目标（6.28） */
+export function GazeFields({ layer, lead, track }: { layer: Role; lead: ReactNode; track(prop: typeof GAZE_PROPS[number]): ReactNode }) {
+  const { t } = useTranslation();
+  const set = (patch: Record<string, unknown>) => trigger('animSetGaze', { layer: layer.id, ...patch });
+  const { gaze } = layer;
+  return (
+    <AimFields layer={layer} gaze aim={gaze} lead={lead}>
+      {GAZE_PROPS.map(track)}
+      {gaze && <>
+        <Row label={t('anim.gaze.limit')} lead={lead}>
+          <ScrubNumberField value={gaze.limit} min={0} max={180} step={1} unit="°" label={t('anim.gaze.limit')} testId="anim-gaze-limit" onChange={(limit) => set({ limit })} />
+        </Row>
+        <Row label={t('anim.gaze.body')} lead={lead}>
+          <ScrubNumberField value={gaze.body} min={0} max={1} step={0.01} label={t('anim.gaze.body')} testId="anim-gaze-body" onChange={(body) => set({ body })} />
+        </Row>
+        <Row label={t('anim.gaze.delay')} lead={lead}>
+          <ScrubNumberField value={gaze.delay} min={0} max={2} step={0.01} unit="s" label={t('anim.gaze.delay')} testId="anim-gaze-delay" onChange={(delay) => set({ delay })} />
+        </Row>
+      </>}
+    </AimFields>
   );
 }
 

@@ -15,6 +15,7 @@ import { ProjectService } from './project/service';
 import { ExportService } from './export/export-service';
 import { CoverService } from './export/cover-service';
 import { createIpcRegistrar } from './ipc';
+import { MotionStore } from './motion-store';
 import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
 import { EMBEDDED_UNIFONT_FILE, EmbeddedUnifont, UserFontStore } from './resources/fonts';
@@ -26,6 +27,7 @@ import { hardenSession, installGlobalHardening } from './security';
 import { FolderService } from './folders';
 import { TrustedScripts } from './trusted-scripts';
 import { SettingsStore } from './settings-store';
+import { watchOwner } from './test-owner';
 import { readTestSwitches } from './test-switches';
 import { ThumbCache } from './thumb-cache';
 import { PresetStore } from './templates/preset-store';
@@ -105,6 +107,13 @@ const log = createLogger(join(app.getPath('userData'), 'logs'));
 installGlobalHardening(devOrigin, log);
 const glHost = new GlHost(log);
 startup.attach(log);
+// 拉起应用的测试进程没了就退出。先正常退出（收掉导出等子进程），10 秒还没退完就强行退
+if (testSwitches.ownerPid !== null)
+  watchOwner(testSwitches.ownerPid, () => {
+    log.warn('app', 'test process is gone, quitting');
+    setTimeout(() => app.exit(0), 10_000);
+    app.quit();
+  });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -205,6 +214,7 @@ if (!app.requestSingleInstanceLock()) {
   // 测试可以换成自己生成的目录（只在未打包时生效，同其他测试开关）
   const templates = new TemplateService({ builtinDir: testSwitches.templatesDir ?? join(bundledResources, 'templates'), userDataDir: userData, appVersion: app.getVersion(), log });
   const presets = new PresetStore(userData, log);
+  const motions = new MotionStore(userData, log);
   const templatesReady = templates.init().then(
     () => startup.mark('templates-ready'),
     (error: unknown) => log.error('templates', 'init failed', { error }),
@@ -441,6 +451,7 @@ if (!app.requestSingleInstanceLock()) {
         openFiles.markReady();
       },
       presets,
+      motions,
       projects,
       closeGuard,
       editGranted: (grant) => services.granted(grant),

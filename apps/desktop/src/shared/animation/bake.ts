@@ -16,8 +16,8 @@ interface Key {
 /** 误差上限按位置给（设计单位）；角度、比例按这个系数换算 */
 export const DEFAULT_BAKE_TOLERANCE = 0.5;
 const ANGLE = /(^rot|Rot|^(head|body|jaw|tail)[XYZ]$|(Arm|Leg|Wing)[XYZ]$|Elbow$|Knee$|^pole$|Pole$|^hue$)/;
-/** 手里东西的位置、手脚的目标：数值本来就小 */
-const SMALL = /(Hand|Foot|goal|Goal)/;
+/** 手里东西的位置、手脚和看向的目标：数值本来就小 */
+const SMALL = /(Hand|Foot|goal|Goal|^gaze[XYZ])/;
 export const toleranceOf = (prop: string, tolerance: number): number => tolerance * (/^[xyz]$/.test(prop) ? 1 : ANGLE.test(prop) ? 0.5 : SMALL.test(prop) ? 0.02 : 0.004);
 
 const X1 = 0.3333;

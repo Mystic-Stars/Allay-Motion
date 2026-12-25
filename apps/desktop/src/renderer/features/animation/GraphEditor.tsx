@@ -1,5 +1,5 @@
 import { propLabel } from './InspectorFields';
-import { BENDS, GRIPS, IK_PROPS, ROTATIONS } from '../../../shared/animation/roles';
+import { BENDS, FACE_PROPS, type FaceProp, GRIPS, IK_PROPS, OVERLAY_PROPS, ROTATIONS } from '../../../shared/animation/roles';
 // 曲线视图（图表编辑器，docs/animation-editor.md 6.5）：时间轴的另一种视图。
 // 左侧列出选中图层（没选时是全部图层）有关键帧的属性，点一下显示或隐藏；右侧把显示的属性叠在同一张图上，
 // 每条属性一种颜色（只用设计变量里已有的颜色）。纵轴自动取显示的曲线的范围；“各自的纵轴”打开时每条曲线各用自己的
@@ -47,6 +47,10 @@ const COLORS: Record<AnimProp, string> = {
   scaleZ: 'var(--stage-exit)',
   stretch: 'var(--amethyst)',
   opacity: 'var(--fg-muted)',
+  open: 'var(--stage-enter)',
+  crack: 'var(--stage-exit)',
+  slack: 'var(--primary)',
+  amount: 'var(--primary)',
   progress: 'var(--stage-hold)',
   facing: 'var(--stage-hold)',
   draw: 'var(--primary-text)',
@@ -84,12 +88,20 @@ const COLORS: Record<AnimProp, string> = {
   ...Object.fromEntries(BENDS.map((p) => [p, 'var(--cue)'])) as Record<typeof BENDS[number], string>,
   ...Object.fromEntries(GRIPS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : p.endsWith('Z') ? 'var(--danger)' : 'var(--primary-text)'])) as Record<typeof GRIPS[number], string>,
   ...Object.fromEntries(IK_PROPS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : p.endsWith('Z') ? 'var(--danger)' : 'var(--cue)'])) as Record<typeof IK_PROPS[number], string>,
+  ...Object.fromEntries(FACE_PROPS.map((p) => [p, p.startsWith('eye') ? 'var(--mark)' : p.startsWith('lid') ? 'var(--stage-enter)' : p.startsWith('brow') ? 'var(--cue)' : 'var(--danger)'])) as Record<FaceProp, string>,
+  hurt: 'var(--danger)',
+  fall: 'var(--stage-enter)',
+  gaze: 'var(--cue)',
+  gazeX: 'var(--mark)',
+  gazeY: 'var(--stage-enter)',
+  gazeZ: 'var(--danger)',
   ik: 'var(--cue)',
   goalX: 'var(--mark)',
   goalY: 'var(--stage-enter)',
   goalZ: 'var(--danger)',
   pole: 'var(--primary)',
   stride: 'var(--primary-text)',
+  ...Object.fromEntries(OVERLAY_PROPS.map((p) => [p, 'var(--cue)'])) as Record<typeof OVERLAY_PROPS[number], string>,
 };
 
 interface Curve {

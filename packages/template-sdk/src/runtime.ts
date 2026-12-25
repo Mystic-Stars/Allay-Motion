@@ -110,6 +110,11 @@ export interface SetupContext {
     /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图 */
     block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;
     /**
+     * 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。
+     * state 可以带方块状态。没有素材时是占位贴图
+     */
+    blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<BlockParticle>;
+    /**
      * 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）
      * 在资源栈里不全时返回 null，不记警告
      */
@@ -224,6 +229,13 @@ export interface TextureFrame {
 /** 方块的六个面：上、下、北（-z）、南（+z，朝向默认相机）、东（+x）、西（-x） */
 export type BlockFace = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
 
+/** 方块碎屑的样子：在 texture 上随便裁一小块。贴图是引擎缓存里的，模板不要释放 */
+export interface BlockParticle {
+  texture: THREE.Texture;
+  /** #RRGGBB */
+  color: string;
+}
+
 export interface BlockHandle {
   /** 边长为 1 的方块，中心在原点，模板自己缩放 */
   single(): THREE.Object3D;
@@ -269,6 +281,73 @@ export interface PlayerPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用 */
   reach?: LimbGoals;
+  /** 表情；创建时要写 face，否则不起作用 */
+  face?: FacePose;
+  /** 披风怎么飘；创建时要写 cape，否则不起作用。不写时自然垂着 */
+  cape?: CapePose;
+  /** 部件再转一点 */
+  swing?: PartSwings;
+  /** 受伤的红色（0–1）：皮肤和五官变红，盔甲、披风和手里的东西不变，和游戏一样 */
+  hurt?: number;
+  fall?: FallPose;
+}
+
+/**
+ * 部件或骨骼名 → 在别的姿势都摆好以后再绕自己的关节转多少：转轴方向 × 度数，方向是 handle.object 的父坐标（同 anchor）。
+ * 头发、尾巴跟着晃用；下级跟着上级一起转。手脚要够到目标时先转再够
+ */
+export type PartSwings = Readonly<Record<string, readonly [number, number, number]>>;
+/** 披风：贴图 ID（披风的 64 × 32 格式，或任何一张图，整张铺上去）；不给或取不到时是一块纯色 */
+export interface PlayerCape {
+  texture?: string;
+  /** #RRGGBB，默认暗红 */
+  color?: string;
+}
+/** 披风的样子：[往后抬多少度（0 贴着后背，90 水平），往角色左边歪多少度]。上下两头分开给，中间均匀变过去，就弯了 */
+export interface CapePose {
+  top?: readonly [number, number];
+  bottom?: readonly [number, number];
+}
+/** 倒下：绕脚底转到躺平。朝向是角色自己的前后左右 */
+export interface FallPose {
+  /** 0 站着，1 躺平；可以稍微过头 */
+  amount: number;
+  to?: 'left' | 'right' | 'front' | 'back';
+  /** 身体中线到着地那一面多远（格）：倒下时抬起这么多，不陷进地里。默认 0 */
+  half?: number;
+}
+/** 脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看 */
+export type FaceRect = readonly [number, number, number, number];
+/** 会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸 */
+export interface PlayerFace {
+  /** 皮肤上右眼（画面左边）、左眼、嘴在哪里；默认是史蒂夫的位置 */
+  rightEye?: FaceRect;
+  leftEye?: FaceRect;
+  mouth?: FaceRect;
+  /** false：不画眉毛（皮肤自己画了的时候）。默认画，颜色是头发 */
+  brows?: boolean;
+  /** 五官画在头的外套层（帽子）前面：眼睛画在外套上的皮肤用 */
+  over?: boolean;
+  /** 颜色（#RRGGBB）；不写的从皮肤上取，嘴、牙齿、舌头有固定的默认色 */
+  colors?: { white?: string; iris?: string; lid?: string; lash?: string; brow?: string; mouth?: string; teeth?: string; tongue?: string };
+}
+/** 这一刻的表情；都不写就是皮肤原来的脸。左右是角色自己的左右 */
+export interface FacePose {
+  /** 眼珠：x −1 往角色的右边（画面左边）、1 往左边；y 1 往上 */
+  eyeX?: number;
+  eyeY?: number;
+  /** 眼皮：0 睁着，1 闭上 */
+  lidRight?: number;
+  lidLeft?: number;
+  /** 眉毛：1 抬起，−1 压低 */
+  browRight?: number;
+  browLeft?: number;
+  /** 1 皱眉（生气），−1 八字眉（难过） */
+  browTilt?: number;
+  /** 嘴：张开 0–1；宽 −1（嘟嘴）到 1（咧开）；嘴角 −1（往下）到 1（笑） */
+  mouthOpen?: number;
+  mouthWide?: number;
+  smile?: number;
 }
 
 /** 手（手臂末端的中心）或脚（脚底的中心）要够到的一点 */
@@ -328,6 +407,10 @@ export interface PlayerOptions {
   items?: HeldItems;
   /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
   bend?: boolean;
+  /** 会动的五官（pose.face）；没有身体网格时不起作用 */
+  face?: PlayerFace;
+  /** 披风（pose.cape）；穿着鞘翅时不画，和游戏一样 */
+  cape?: PlayerCape;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
   textures?: TextureSwaps;
 }
@@ -360,12 +443,20 @@ export interface PlayerArmor {
   feet?: ArmorPiece;
 }
 
+/** 部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底） */
+export type AnchorAt = 'pivot' | 'center' | 'end';
+
 /** 玩家模型：object 加进场景（1 格 = 1 单位，脚底中心在原点，y 朝上）；setPose 随时改姿势（在 update 里按 t 算） */
 export interface PlayerHandle {
   readonly object: THREE.Group;
   setPose(pose: PlayerPose): void;
   /** 站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts */
   idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };
+  /**
+   * 这个部位现在在哪里（按最近一次 setPose，含弯肘弯膝和 reach）：在 object 的父坐标里的矩阵，写进 out 并返回。
+   * 朝向从静止姿势算起，站直时就是 object 自己的朝向。at 默认 'pivot'；没有这个部位时返回 null
+   */
+  anchor(part: PlayerPartName, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** ctx.resources.entity() 的选项 */
@@ -419,6 +510,9 @@ export interface EntityPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方，同 PlayerPose.reach */
   reach?: LimbGoals;
+  /** 部件再转一点，同 PlayerPose.swing */
+  swing?: PartSwings;
+  fall?: FallPose;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
@@ -429,6 +523,8 @@ export interface EntityHandle {
   readonly parts: readonly string[];
   readonly controls: readonly string[];
   setPose(pose: EntityPose): void;
+  /** 部件（见 parts）现在在哪里，同 PlayerHandle.anchor */
+  anchor(part: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** 模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势 */
@@ -443,6 +539,8 @@ export interface ModelPlayback {
   bones?: Readonly<Record<string, ModelBonePose>>;
   /** 骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用 */
   reach?: Readonly<Record<string, ModelBoneGoal>>;
+  /** 骨骼再转一点，同 PlayerPose.swing；在 bones 之后、reach 之前 */
+  swing?: PartSwings;
 }
 
 export interface ModelBoneGoal extends LimbGoal {
@@ -470,6 +568,8 @@ export interface ModelHandle {
   /** 静止时的范围（格） */
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   setPose(playback?: ModelPlayback): void;
+  /** 骨骼（见 bones，重名时取第一块）现在在哪里，同 PlayerHandle.anchor；骨骼放大时矩阵也放大 */
+  anchor(bone: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
   /** 画很多份：每次 set 用 object 那一刻的姿势，所以各份的姿势可以不同 */
   copies(count: number): ObjectCopies;
 }
@@ -518,6 +618,13 @@ export interface StructureOptions {
   luminance?: boolean;
   /** 换掉其中几张贴图：用到它们的方块都跟着变 */
   textures?: TextureSwaps;
+  /**
+   * 能单独动的格子（docs/structures.md 6.6），最多 256 个：从整个结构的网格里拿出来单独画，用 StructureMesh.cells 控制，
+   * 露出来的邻居照常有面。at 是格坐标（可以是空气，那时要给 states）；states 是除了原来的样子以外要换成的方块状态，
+   * 和原来是同一种方块时可以只写变了的状态。门的上下两半、床、大箱子按一个算。和 copies() 不能一起用；
+   * 和 cutaway 一起用时，这些格子也留在整个结构的网格里
+   */
+  movable?: readonly { at: readonly [number, number, number]; states?: readonly string[] }[];
 }
 
 /** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */
@@ -536,6 +643,8 @@ export interface StructureHandle {
    * step 是在结构编辑器里搭的第几步（从 1 起，同一步放下的方块步号相同）；导入的、原版的结构不知道，为 0
    */
   block(i: number): { x: number; y: number; z: number; name: string; step: number };
+  /** 从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算 */
+  tops(): Float32Array;
 }
 
 /** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */
@@ -549,8 +658,30 @@ export interface StructureMesh {
   commit(): void;
   /** 画很多份；不能和 setBlock、setOpacity 一起用 */
   copies(count: number): ObjectCopies;
+  /** 次序同 StructureOptions.movable；不在结构里、什么都没有的为 null。同一扇门的两半是同一个对象 */
+  readonly cells: readonly (StructureCell | null)[];
   /** 释放这个网格自己的逐方块数据（几何体和贴图归引擎管） */
   dispose(): void;
+}
+
+/** 结构里能单独动的一格（或成对的两格） */
+export interface StructureCell {
+  /** 改它的 position、rotation、scale 就是动这一格：单位是格，原点在格子（成对时是两格）的中心，方向同结构 */
+  readonly object: THREE.Object3D;
+  /** 占着结构里的哪几格（一格，或门、床、大箱子的两格） */
+  readonly cells: readonly (readonly [number, number, number])[];
+  /** 中心在结构里的坐标 */
+  readonly center: readonly [number, number, number];
+  /** 结构里原来的方块状态，空气为空串 */
+  readonly state: string;
+  /** 原来的方块能不能开合 */
+  readonly opens: boolean;
+  /**
+   * 换样子，没写的回到原样。state 是 movable 里写过的一个；open 是打开到几成（0 合着、1 全开，可以稍微过头，−0.5 到 1.5）：
+   * 箱子、潜影盒、门、活板门、栅栏门、拉杆、按钮平滑地动，木桶过半时换成打开的样子，不能开合的方块不变，null 照方块原来的状态；
+   * opacity 0 时不画。update 里会改 opacity 的，先在 setup 里用 0 到 1 之间的 opacity 调一次：逐方块的数据那时才建
+   */
+  set(look?: { state?: string; open?: number | null; opacity?: number }): void;
 }
 
 export interface BlockInstances {

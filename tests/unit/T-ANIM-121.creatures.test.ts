@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { creatureNames } from '../../apps/desktop/src/renderer/features/animation/creatureLabels';
 import { resources as text } from '../../apps/desktop/src/renderer/i18n';
-import { CREATURE_RIGS, CREATURES, FLAGS, joinVariant, PICKS, splitVariant, type Creature, type Drive } from '../../apps/desktop/src/shared/animation/creatures';
+import { CREATURE_RIGS, CREATURES, isObject, FLAGS, joinVariant, PICKS, splitVariant, type Creature, type Drive } from '../../apps/desktop/src/shared/animation/creatures';
 import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src/shared/animation/compile';
 import { limbAt } from '../../apps/desktop/src/shared/animation/limbs';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
@@ -26,7 +26,13 @@ const ESTIMATED: readonly Creature[] = ['minecraft:pig', 'minecraft:cow', 'minec
 const texture = async (name: string) => Object.assign(new THREE.DataTexture(new Uint8Array(64 * 64 * 4).fill(255), 64, 64), { name });
 const fail = (message: string) => { throw new Error(message); };
 const item = async () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
-const entity = async (id: string, opts?: EntityOptions) => (await createEntityHandle({ texture } as never, id, opts, fail, undefined, item as never))!;
+// 展示框的方块模型只有靠墙的一薄片
+const block = async (state: string) => {
+  const mesh = await item();
+  if (state.includes('item_frame')) mesh.geometry.scale(0.75, 0.75, 1 / 16).translate(0, 0, 0.46875);
+  return mesh;
+};
+const entity = async (id: string, opts?: EntityOptions) => (await createEntityHandle({ texture } as never, id, opts, fail, isObject(id as never) ? block as never : undefined, item as never))!;
 const layer = (id: Creature, fields: object = {}) => ({ id: 'mob', name: 'Mob', type: 'entity', entity: id, props: {}, ...fields });
 const doc = (l: object) => AnimationDocSchema.parse({ ...newAnimationDoc('Test'), layers: [l] });
 const valid = (l: object) => AnimationDocSchema.safeParse({ ...newAnimationDoc('Test'), layers: [l] }).success;
@@ -119,7 +125,7 @@ describe('T-ANIM-121 生物图层', () => {
       if (rig.gait) for (const action of ['walk', 'run']) await same(action, { action });
       if (baby) continue;
       for (const flag of FLAGS) if (rig.flags?.[flag] !== undefined) await same(`开关 ${flag}`, { controls: { [flag]: !rig.flags[flag] } }, flag !== 'ridden' ? {} : id === 'minecraft:happy_ghast' ? { variant: 'red' } : { controls: { saddle: true } });
-      for (const key of PICKS) for (let i = 0; i < (rig.picks?.[key]?.[0].length ?? 0); i++) if (i !== rig.picks![key]![1]) await same(`${key} ${i}`, { controls: { [key]: i } });
+      for (const key of PICKS) for (let i = 0; i < (rig.picks?.[key]?.[0].length ?? 0); i++) if (i !== rig.picks![key]![1]) await same(`${key} ${i}`, { controls: { [key]: i } }, key === 'turn' ? { items: { mainHand: 'minecraft:stone' } } : {});
     }
     expect(problems).toEqual([]);
   }, 60_000);

@@ -5,6 +5,7 @@ import { useAnimationUi } from './uiState';
 import { editTime } from './composition';
 import { z } from 'zod';
 import { setPropValues } from '../../../shared/animation/params';
+import { dropLostParts } from '../../../shared/animation/attach';
 import { fitCreaturePatch } from '../../../shared/animation/roles';
 import { CameraSchema, MAX_ANIMATION_DURATION, ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -44,6 +45,7 @@ export function updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<R
   }
   const before = doc.layers[i]!;
   if (before.type === 'entity') fitCreaturePatch(before, l, fields);
+  dropLostParts(next.layers, next.layers[i]!);
   return next;
 }
 

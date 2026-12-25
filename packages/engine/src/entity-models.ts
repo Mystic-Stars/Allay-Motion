@@ -2,6 +2,7 @@
 // 每种实体一份部件树（box-model.ts 的格式）：数值按公开的贴图布局写，用游戏 26.1.2 本机核对过（只核对数值和规则，不抄代码）。
 // 贴图运行时从资源栈取（硬性规则 1）。控制量的公式写成我们自己的函数：模板每帧按 t 给控制量，画面是时间的纯函数。
 import type { ModelBox, ModelPart, Vec3 } from './box-model';
+import { OBJECT_MODELS } from './object-models';
 import { applyKeyframes, degreeVec, posVec, scaleVec, type KeyframeAnimationDef } from './keyframes';
 
 /** 模型空间到实体坐标（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z）的放法 */
@@ -46,7 +47,7 @@ export interface ModelLayer {
   opacity?(c: Readonly<Record<string, number>>): number;
   /** 可以用 EntityOptions.color 染色（羊毛），这是不写时的颜色；eyes 层是乘上的颜色（充能苦力怕的电流是灰色 #808080） */
   tint?: string;
-  /** 按控制量算的颜色（#RRGGBB，热带鱼的花纹色），每次 setPose 时算；cutout、translucent 层才认 */
+  /** 按控制量算的颜色（#RRGGBB，热带鱼的花纹色、经验球），每次 setPose 时算；eyes 层不认 */
   tintOf?(c: Readonly<Record<string, number>>): string;
   /**
    * 贴图滚动（游戏的 OffsetTextureTransform）：贴图坐标（0–1，v 朝下）加上 (control · u mod 1, control · v mod 1)，
@@ -115,6 +116,8 @@ export interface EntityModelDef {
   carry?(c: Readonly<Record<string, number>>, at: (part: string) => Vec3): readonly CarryOp[] | null;
   /** 叼着的物品跟随哪个部件。不写时相对模型根。 */
   carryPart?: string;
+  /** 按物品模型的哪种 display 放，不写是 ground；fixed 是展示框里的（再缩一半） */
+  carryAs?: 'ground' | 'fixed';
   texSize: readonly [number, number];
   /** 变种 → 贴图 ID（第一个是默认） */
   variants: Readonly<Record<string, string>>;
@@ -133,7 +136,7 @@ export interface EntityModelDef {
    * 挂在模型上的方块模型（哞菇背上的蘑菇）：block 是 变种 → 方块 ID；at 里每一个放一份，part 是挂在哪个部件里（不写是模型的根），
    * ops 是游戏 PoseStack 的写法（格为单位，模型空间 y 朝下；按顺序右乘），方块是中心在原点、边长 1 的 ctx.resources.block()。幼年不画
    */
-  blocks?: { block: Readonly<Record<string, string>>; at: readonly { part?: string; ops: readonly PoseOp[] }[] };
+  blocks?: { block: Readonly<Record<string, string>>; at: readonly { part?: string; ops: readonly PoseOp[]; /** 只有这几个变种放 */ only?: readonly string[] }[] };
   /** 按控制量改部件（在初始的枢轴、转角上改；转角是弧度，位置是模型像素） */
   apply?(c: Readonly<Record<string, number>>, parts: Record<string, PartState>): void;
   /** 本体按控制量算的乘色（#RRGGBB，热带鱼的底色，游戏的 getModelTint），每次 setPose 时算 */
@@ -10383,6 +10386,7 @@ const PUBLIC_MORE: Readonly<Record<string, EntityModelDef>> = {
     parts: GOLEM_POSE_PARTS.standing,
     controls: {},
   },
+  ...OBJECT_MODELS,
 };
 
 export const ALL_ENTITY_MODELS: Readonly<Record<string, EntityModelDef>> = {

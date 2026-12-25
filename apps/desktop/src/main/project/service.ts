@@ -22,6 +22,7 @@ import {
   type RecentProject,
   type RecoveryInfo,
 } from '../../shared/project';
+import { layerImage } from '../../shared/animation/schema';
 import type { FileGrants } from '../file-grants';
 import type { Logger } from '../logger';
 import { jsonText, writeJsonAtomic } from '../settings-store';
@@ -197,11 +198,12 @@ export class ProjectService {
       if (entries.length > 0) animation = structuredClone(animation);
       for (const [layerId, p] of entries) {
         const layer = animation.layers.find((l) => l.id === layerId);
-        if (!layer || layer.type !== 'image' || layer.image !== '') continue;
+        const image = layer && layerImage(layer);
+        if (!layer || image?.get() !== '') continue;
         try {
           const info = await stat(p);
           if (!info.isFile()) throw new Error('not a file');
-          layer.image = `file:${this.opts.grants.grant(p)}`;
+          image.set(`file:${this.opts.grants.grant(p)}`);
         } catch {
           missingFiles.push(layer.name);
         }
@@ -288,15 +290,15 @@ export class ProjectService {
     // 图片图层的 file: 引用：文档里存成空，路径记进 animationFiles（引用只在这次运行有效）
     let animation = data.animation;
     const animationFiles: Record<string, string> = {};
-    if (animation?.layers.some((l) => l.type === 'image' && typeof l.image === 'string' && l.image.startsWith('file:'))) {
+    if (animation?.layers.some((l) => layerImage(l)?.get().startsWith('file:'))) {
       animation = structuredClone(animation);
       for (const l of animation.layers) {
-        if (l.type !== 'image' || typeof l.image !== 'string') continue;
-        const m = FILE_REF.exec(l.image);
+        const image = layerImage(l);
+        const m = image && FILE_REF.exec(image.get());
         if (!m) continue;
         const p = this.opts.grants.resolve(m[1]!);
         if (p) animationFiles[l.id] = p;
-        l.image = '';
+        image.set('');
       }
     }
     return {

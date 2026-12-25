@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
+import { MotionIdSchema, MotionIdsSchema, MotionPatchSchema, SaveMotionSchema } from './motions';
 import { MAX_SKINS, SkinBytesSchema, SkinNameSchema } from './skins';
 import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
 import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
@@ -173,6 +174,12 @@ export const IPC_ARGS = {
   [IPC.presets.remove]: z.tuple([PresetIdSchema]),
   [IPC.presets.importFile]: z.tuple([]),
   [IPC.presets.exportFile]: z.tuple([PresetIdSchema]),
+  [IPC.motions.list]: z.tuple([]),
+  [IPC.motions.save]: z.tuple([SaveMotionSchema]),
+  [IPC.motions.update]: z.tuple([MotionIdSchema, MotionPatchSchema]),
+  [IPC.motions.remove]: z.tuple([MotionIdSchema]),
+  [IPC.motions.importFile]: z.tuple([]),
+  [IPC.motions.exportFile]: z.tuple([MotionIdsSchema]),
   [IPC.project.open]: z.tuple([]),
   [IPC.project.openRequested]: z.tuple([OpenRequestTokenSchema]),
   [IPC.project.openRecent]: z.tuple([z.uuid()]),
