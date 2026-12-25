@@ -78,11 +78,11 @@ function resolveAnimation(doc, values) {
  * @param {any} doc 已按 AnimationDocSchema 校验过的动画文档
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
+async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -2652,6 +2652,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       opacity: 1,
       solo: def.solo === true,
       path: def.path ? pathTable(def.path) : null,
+      /** 朝前进方向转身的表，用到时才算 */
+      facing: null,
     };
     layers.push(layer);
     if (built.lazy) built.lazy(layer);
@@ -2805,20 +2807,45 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
   }
   let started = false;
+  /** 朝前进方向转身（字段 face）：沿整段位移走一遍，记下每一刻的朝向（同 facing.ts 的 facingYaw） */
+  function facingOf(l) {
+    const { def, tracks } = l;
+    let end = Math.max(duration, l.to === Infinity ? 0 : l.to);
+    for (const p of ['x', 'z', 'progress']) end = Math.max(end, tracks[p].times[tracks[p].times.length - 1]);
+    // 整组合成里的时刻可以比整段动画长
+    for (let p = l.parent >= 0 ? layers[l.parent] : null; p; p = p.parent >= 0 ? layers[p.parent] : null) {
+      if (typeof p.def.offset === 'number') end += Math.abs(p.def.offset);
+      if (p.remap) end = Math.max(end, ...p.remap.values);
+    }
+    const place = (t) => {
+      const on = l.path ? pathAt(l.path, linkAt(l, 'progress', t)) : null;
+      return [linkAt(l, 'x', t) + (on ? on.x : 0), linkAt(l, 'z', t) - (on && def.path.flat ? on.y : 0)];
+    };
+    return facingTable(place, (t) => linkAt(l, 'facing', t), 0, end + def.face.lead + def.face.smooth, def.size, def.face.smooth, def.face.lead);
+  }
   function localAt(l, tt, out) {
     const tr = l.tracks;
     let px = 0;
     let py = 0;
+    let pz = 0;
     let pa = 0;
+    let yaw = 0;
     if (l.path) {
-      // 路径：位置是路径上的点加上 x、y 的偏移；自动朝向时 rotZ 加上切线方向
+      // 路径：位置是路径上的点加上 x、y 的偏移；自动朝向时 rotZ 加上切线方向。铺在地上时上下换成前后，朝向绕竖直方向（同 path.ts 的 pathShift）
       const at = pathAt(l.path, sample(tr.progress, tt));
+      const turn = l.def.path.orient ? at.angle : 0;
       px = at.x;
-      py = at.y;
-      if (l.def.path.orient) pa = at.angle;
+      if (l.def.path.flat) {
+        pz = -at.y;
+        yaw = turn;
+      } else {
+        py = at.y;
+        pa = turn;
+      }
     }
-    position.set(sample(tr.x, tt) + px, sample(tr.y, tt) + py, sample(tr.z, tt));
-    euler.set(sample(tr.rotX, tt) * DEG, sample(tr.rotY, tt) * DEG, (sample(tr.rotZ, tt) + pa) * DEG, 'YXZ');
+    if (l.def.face) yaw += facingAt(l.facing || (l.facing = facingOf(l)), tt, sample(tr.facing, tt));
+    position.set(sample(tr.x, tt) + px, sample(tr.y, tt) + py, sample(tr.z, tt) + pz);
+    euler.set(sample(tr.rotX, tt) * DEG, (sample(tr.rotY, tt) + yaw) * DEG, (sample(tr.rotZ, tt) + pa) * DEG, 'YXZ');
     quaternion.setFromEuler(euler);
     return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }

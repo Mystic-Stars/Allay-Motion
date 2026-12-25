@@ -17,7 +17,8 @@ import { childTime } from './composition-time';
 import type { EaseEval } from './edit';
 import { propValue } from './edit';
 import type { ResolvedDoc, ResolvedLayer } from './resolve';
-import { insideShape, pathAt, pathTable, shapeHalf, type AnimPath, type PathTable } from './path';
+import { facingYaw } from './facing';
+import { insideShape, pathAt, pathShift, pathTable, shapeHalf, type AnimPath, type PathTable } from './path';
 
 /** 平面仿射：x' = a·x + c·y + e，y' = b·x + d·y + f */
 export interface Affine {
@@ -84,7 +85,9 @@ export interface LayerFrame {
   /** 这一刻的 x、y（有路径时是相对路径的偏移） */
   offset: { x: number; y: number };
   /** 路径在这一刻贡献的位置和朝向（没有路径时是 0）：预览里移动、旋转时要先减掉 */
-  onPath: { x: number; y: number; angle: number };
+  onPath: { x: number; y: number; z: number; angle: number };
+  /** 铺在地上的路径（path.flat）所在的平面：x 是父级的左右，y 往远处。没有透视镜头时没有 */
+  floor?: Projection;
   /** 图层原点在世界里的 z（沿父级累加，乘父级的缩放） */
   z: number;
   /**
@@ -186,11 +189,13 @@ export function cameraDistance(doc: Pick<ResolvedDoc, 'camera'>, stageHeight: nu
 }
 
 function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>, space = false, measured?: MeasuredBounds) {
+  const source = doc;
   doc = linkedFrame(doc, outer, ease, localClocks);
   const D = cameraDistance(doc, stageHeight);
   const byId = new Map(doc.layers.map((l, i) => [l.id, i]));
   const clocks = new Map<string, { t: number; ok: boolean }>();
-  const spatial = space || (doc.camera.type === 'perspective' && doc.camera.motion);
+  // 铺在地上的路径要按父级的三个方向画
+  const spatial = space || doc.layers.some((l) => l.path?.flat) || (doc.camera.type === 'perspective' && doc.camera.motion);
   const planes: Basis[] = [];
   /** 各层里 z 方向一个单位有多长 */
   const depths = new Map<string, number>();
@@ -216,23 +221,25 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       // 同一文档的路径缩略图采样共用长度表，改文档时整批释放。
       const table = targetPaths?.get(l.path) ?? pathTable(l.path);
       targetPaths?.set(l.path, table);
-      on = pathAt(l.path, table, v('progress'));
+      on = pathShift(l.path, pathAt(l.path, table, v('progress')));
     }
+    const yaw = v('rotY') + (on?.rotY ?? 0) + facingYaw(source.layers[i]!, t, ease, source);
+    const depthAt = v('z') + (on?.z ?? 0);
     const s = v('scale');
     const axes = stretchOf(v);
-    const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on && l.path?.orient ? on.angle : 0), s * axes[0], s * axes[1]));
+    const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on?.rotZ ?? 0), s * axes[0], s * axes[1]));
     if (spatial) {
       const rad = Math.PI / 180;
       const base = parentFrame ? planes[parentFrame.index] : undefined;
-      const pos = { x: v('x') + (on?.x ?? 0), y: v('y') + (on?.y ?? 0), z: v('z') };
+      const pos = { x: v('x') + (on?.x ?? 0), y: v('y') + (on?.y ?? 0), z: depthAt };
       parents[i] = basis(base, { x: 0, y: 0, z: pos.z }, 0, 0, 0, 1);
       // 方块自身的旋转已计入估算外框，子层仍继承完整姿态。
-      planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, [s * axes[0], s * axes[1], s * axes[2]]);
+      planes[i] = basis(base, pos, v('rotX') * rad, yaw * rad, (v('rotZ') + (on?.rotZ ?? 0)) * rad, [s * axes[0], s * axes[1], s * axes[2]]);
     }
-    const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), v('rotY'), measured, axes);
+    const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), yaw, measured, axes);
     const unitZ = parentFrame ? depths.get(parentFrame.id)! : 1;
     depths.set(l.id, unitZ * Math.abs(s * axes[2]));
-    const z = (parentFrame ? parentFrame.z : 0) + unitZ * v('z');
+    const z = (parentFrame ? parentFrame.z : 0) + unitZ * depthAt;
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
     const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
@@ -254,7 +261,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       index: i,
       aspect: axes[1] / (axes[0] || 1),
       offset: { x: v('x'), y: v('y') },
-      onPath: on ? { x: on.x, y: on.y, angle: l.path?.orient ? on.angle : 0 } : { x: 0, y: 0, angle: 0 },
+      onPath: on ? { x: on.x, y: on.y, z: on.z, angle: on.rotZ } : { x: 0, y: 0, z: 0, angle: 0 },
       z,
       k,
       screen: multiply({ a: k, b: 0, c: 0, d: k, e: 0, f: 0 }, world),
@@ -333,6 +340,13 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
       const origin = f.plane.project(0, 0), x = f.plane.project(1, 0), y = f.plane.project(0, 1);
       f.screen = { a: x.x - origin.x, b: x.y - origin.y, c: y.x - origin.x, d: y.y - origin.y, e: origin.x, f: origin.y };
     }
+  }
+  for (const f of frames) {
+    const lens = doc.layers[f.index]!.path?.flat ? lensOf(f.id) ?? (camera.type === 'perspective' ? viewOf(camera, outer) : null) : null;
+    if (!lens) continue;
+    const { origin, right, up, back } = parents[f.index]!;
+    const on = (k: 'x' | 'y' | 'z') => origin[k] + up[k] * f.offset.y - back[k] * f.onPath.z;
+    f.floor = cameraPlane(lens, { origin: { x: on('x'), y: on('y'), z: on('z') }, right, up: { x: -back.x, y: -back.y, z: -back.z }, back: up });
   }
   if (boxed) {
     for (const f of frames) {
