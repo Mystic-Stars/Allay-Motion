@@ -7,6 +7,7 @@ import { loadShader } from '../../engine-host/shaders';
 import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type RenderMode, type OutputSettings, type ParamValues } from '@allay/template-sdk';
 import { hasLitScene } from '../../../shared/animation/scene3d';
 import type { ExportErrorCode, ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
+import { ScriptProblem, scriptForRender } from '../../engine-host/anim-script';
 import { EngineHost } from '../../engine-host/EngineHost';
 import { missingAssetsOf, renderFailureOf, type RenderFailureReason } from '../../engine-host/render-failure';
 import { denoiserWeights, TracedRenderError, videoSamples } from '../../engine-host/path-trace';
@@ -147,7 +148,7 @@ export function minAlpha(pixels: Uint8Array): number {
 async function loadForExport(host: EngineHost, req: Pick<ExportRequest, 'shader' | 'template' | 'params' | 'output'>) {
   const shader = await loadShader(req.shader, true);
   if (shader?.settings.enabled && !shader.data) throw Object.assign(new Error('missing'), { shaderIssue: { code: 'missing' } });
-  const loaded = await host.load({ manifest: req.template.manifest, code: req.template.code, params: req.params, output: req.output, resourceStamp: loadStamp(req.template.assets), shader });
+  const loaded = await host.load({ manifest: req.template.manifest, code: req.template.code, params: req.params, output: req.output, resourceStamp: loadStamp(req.template.assets), shader, ...scriptForRender(req.template) });
   if (loaded.shaderIssue) throw Object.assign(new Error(loaded.shaderIssue.code), { shaderIssue: loaded.shaderIssue });
   return loaded;
 }
@@ -322,7 +323,7 @@ export class ExportRun {
       // 主进程把它写进日志
       console.error(`[export] ${reason}: ${detail}`);
       const code = error instanceof TracedRenderError && error.reason === 'no-gpu' ? 'render-no-gpu' : FAILURE_CODES[reason];
-      return { kind: 'failed', error: { code, detail }, frame };
+      return { kind: 'failed', error: { code, detail: error instanceof ScriptProblem ? error.text : detail }, frame };
     } finally {
       this.host?.dispose();
       this.host = null;

@@ -415,6 +415,10 @@ export interface AllayApi {
   animations: {
     openExternal(req: { key: string; text: string }): Promise<OpenExternalResult>;
     syncFile(req: { key: string; text: string }): Promise<void>;
+    /** 这段动画脚本同意过没有（docs/animation-editor.md 15.5） */
+    scriptTrusted(code: string): Promise<boolean>;
+    /** 同意它；keep 是现在就记进文件，不然等工程存盘 */
+    trustScript(code: string, keep: boolean): Promise<void>;
     onFileChanged(callback: (change: AnimationFileChange) => void): () => void;
   };
   cache: {

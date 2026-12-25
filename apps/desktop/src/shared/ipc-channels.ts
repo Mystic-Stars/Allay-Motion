@@ -283,6 +283,9 @@ export const IPC = {
   animations: {
     openExternal: 'animations:openExternal',
     syncFile: 'animations:syncFile',
+    /** 这段动画脚本同意过没有；同意它（docs/animation-editor.md 15.5） */
+    scriptTrusted: 'animations:scriptTrusted',
+    trustScript: 'animations:trustScript',
     /** 主进程 → 主窗口的事件：外部编辑器改了动画文件 */
     fileChanged: 'animations:fileChanged',
   },
@@ -468,6 +471,8 @@ export const INVOKE_CHANNELS = [
   IPC.editors.chooseProgram,
   IPC.animations.openExternal,
   IPC.animations.syncFile,
+  IPC.animations.scriptTrusted,
+  IPC.animations.trustScript,
   IPC.cache.getThumb,
   IPC.cache.putThumb,
   IPC.cache.clear,

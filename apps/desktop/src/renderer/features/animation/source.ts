@@ -3,6 +3,8 @@
 // 所以撤销重做、“已修改”、保存、预览、导出全部沿用现有的机制（projectStore），不另起一套。
 // 可视化编辑：改文档对象 → 序列化成文本；代码编辑：改文本 → 解析得过就换文档。两边改的是同一份文本。
 import { useAnimationUi } from './uiState';
+import { trustWritten } from './scriptTrust';
+import { scriptCodeOf, scriptTrusted } from '../../engine-host/anim-script';
 import i18next from 'i18next';
 import type { z } from 'zod';
 import { draftManifest, draftTemplateCode } from '../../../shared/animation/compile';
@@ -35,6 +37,10 @@ export function sourceFromDoc(ref: { id: string; version: string }, doc: Animati
 
 /** 提交一份新的模板来源：manifest 没变时只改参数（预览走 setParams），变了才重新装载 */
 function commitSource(cur: TemplateSource, next: TemplateSource): void {
+  // 改过的脚本就是在这里写的。打开时还没同意的除外：先看过、同意了再改
+  const before = scriptCodeOf(cur);
+  const after = scriptCodeOf(next);
+  if (after !== null && after !== before && (before === null || scriptTrusted(before))) trustWritten(after);
   const store = useProjectStore.getState();
   if (next.code === cur.code && JSON.stringify(next.manifest) === JSON.stringify(cur.manifest)) store.setAnimationSource(next);
   else store.setTemplate(next, store.params, i18next.language);

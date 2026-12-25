@@ -11,6 +11,7 @@ import { TEMPLATE_API_DTS_NAME, TEMPLATE_JSCONFIG_NAME, templateJsconfigText } f
 import type { CreateFromAnimationResult, ReadAnimationResult, ReadSourceResult, UpdateFromAnimationRequest, TemplateDevChange, TemplateDevResult, WriteSourceRequest, WriteSourceResult } from '../../shared/templates';
 import { errorCode, replaceFiles, RollbackError } from '../atomic-write';
 import type { Logger } from '../logger';
+import type { TrustedScripts } from '../trusted-scripts';
 import { hashTemplateDir, type TemplateWatcher } from './dev-watcher';
 import { readImageFile, type TemplateService } from './service';
 import type { TemplateEntry } from '../../shared/templates';
@@ -25,6 +26,8 @@ export interface TemplateDevServiceOptions {
    * 绝不传 .js 文件：Windows 上对 .js 调用 openPath 可能交给 Windows Script Host 执行。
    */
   openFolder(dir: string): Promise<string>;
+  /** 转成、更新模板时记下里面认过的脚本，之后重新打开不再问 */
+  trustedScripts?: TrustedScripts;
   log: Logger;
 }
 
@@ -179,6 +182,7 @@ export class TemplateDevService {
     }
     const created = await this.opts.templates.createUser(files, assets);
     if (!created.ok) return { ok: false, error: created.error === 'bad-id' ? 'io' : 'invalid', ...(created.detail ? { detail: created.detail } : {}) };
+    await this.opts.trustedScripts?.keep(parsed.doc.script?.code);
     const dev = await this.writeDevFiles(ref);
     if (!dev.ok) this.opts.log.warn('templates', 'could not write dev files for animation template', { id: ref.id, error: dev.error });
     return created;
@@ -225,6 +229,7 @@ export class TemplateDevService {
       this.opts.log.warn('templates', 'update from animation failed', { id: req.id, error: errorCode(rollback ? error.cause : error), ...(rollback && { notRestored: error.files }) });
       return { ok: false, error: 'io' };
     }
+    await this.opts.trustedScripts?.keep(parsed.doc.script?.code);
     const entry = await this.opts.templates.refreshUser(req.id, req.version);
     return entry ? { ok: true, entry } : { ok: false, error: 'invalid', detail: 'the updated template could not be read' };
   }

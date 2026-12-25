@@ -11,6 +11,7 @@ import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefault
 import { z } from 'zod';
 import { FX_KINDS, MAX_FX_PARTICLES } from './fx';
 import { PathPointSchema, PathSchema } from './path';
+import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS, SCRIPT_PARAM_KEY_RE } from './script';
 
 export const ANIMATION_KIND = 'allay-animation';
 /**
@@ -933,6 +934,11 @@ export const ClipSchema = z.strictObject({
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipTracks = Clip['tracks'];
 
+export const AnimScriptSchema = z.strictObject({
+  code: z.string().max(MAX_SCRIPT_CHARS),
+  values: z.record(z.string().regex(SCRIPT_PARAM_KEY_RE), z.union([finite, z.boolean(), z.string().max(500)])).refine((v) => Object.keys(v).length <= MAX_SCRIPT_PARAMS, 'too many script values').optional(),
+});
+
 export const AnimationDocShape = z
   .strictObject({
     kind: z.literal(ANIMATION_KIND),
@@ -964,6 +970,8 @@ export const AnimationDocShape = z
     clips: z.array(ClipSchema).max(MAX_CLIPS).refine((clips) => new Set(clips.map((c) => c.id)).size === clips.length, 'duplicate clip id').optional(),
     /** 封面（docs/cover-maker.md）：有它时这份文档是一张封面，导出封面取 t 这一刻（秒）。画面本身不用它 */
     cover: z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION) }).optional(),
+    /** 脚本（docs/animation-editor.md 第 15 节）。写到一半、有错误的也照存；values 是在检查器里调过的参数 */
+    script: AnimScriptSchema.optional(),
   })
   .superRefine((doc, ctx) => {
     if (doc.cover && typeof doc.duration === 'number' && doc.cover.t > doc.duration) ctx.addIssue({ code: 'custom', path: ['cover', 't'], message: 'cover.t must not be after the end' });

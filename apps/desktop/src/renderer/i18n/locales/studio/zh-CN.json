@@ -1898,6 +1898,15 @@
       "undoCommand": "撤销 AI 的上一步",
       "show": "选中 AI 刚改过的图层",
       "dismiss": "收起提示"
+    },
+    "script": {
+      "waiting": "这个动画带有脚本，现在没有运行。脚本只能移动这个动画里的东西，读不到你的文件，也不能联网。",
+      "allow": "运行脚本",
+      "show": "看代码",
+      "issue": "脚本出错，画面用的是上一份能跑的：{{message}}",
+      "issueAt": "脚本第 {{line}} 行出错，画面用的是上一份能跑的：{{message}}",
+      "renderWaiting": "动画里的脚本还没有运行。请先在预览上方点“运行脚本”。",
+      "renderBroken": "动画里的脚本有错误，请先改好：{{message}}"
     }
   },
   "cover": {

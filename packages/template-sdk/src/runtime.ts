@@ -82,6 +82,8 @@ export interface SetupContext {
   /** 指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。 */
   setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;
   THREE: typeof THREE;
+  /** 动画编辑器里写的脚本（动画自己的代码，另成一个模块）。普通模板恒为 null */
+  readonly script: ((api: unknown) => unknown) | null;
   params: Readonly<ParamValues>;
   stage: Readonly<StageInfo>;
   scene: THREE.Scene;
@@ -984,6 +986,8 @@ export interface TemplateInstance {
    * 量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算
    */
   content?(): Iterable<ContentPart>;
+  /** 动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用） */
+  script?(): { controlled: Record<string, string[]>; logs: string[] };
   dispose?(): void;
 }
 

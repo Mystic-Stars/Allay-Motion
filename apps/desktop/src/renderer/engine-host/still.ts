@@ -5,6 +5,7 @@ import { frameCount } from '@allay/engine/frames';
 import type { TraceProgress } from '@allay/engine';
 import type { FrameQuality, LoadRequest, Opaque, ParamValues } from '@allay/template-sdk';
 import type { TemplateSource } from '../templates/catalog';
+import { scriptForRender } from './anim-script';
 import { EngineHost } from './EngineHost';
 import { TracedRenderError } from './path-trace';
 import { createResolver, loadStamp } from './resource-client';
@@ -72,7 +73,7 @@ export function clampStillSize(width: number, height: number, maxEdge = STILL_MA
 export async function openStill(host: EngineHost, req: StillRequest): Promise<StillSession> {
   const size = clampStillSize(req.width, req.height, req.maxEdge);
   const output = { ...size, fps: req.fps };
-  const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale, ...(req.shader && { shader: req.shader }) });
+  const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale, ...(req.shader && { shader: req.shader }), ...scriptForRender(req.source) });
   const total = frameCount(loaded.duration, req.fps);
   let rendered = 0;
   const clamp = (index: number) => {
