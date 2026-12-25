@@ -2951,6 +2951,13 @@
           "doc": "动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用）"
         },
         {
+          "name": "scriptSamples",
+          "kind": "method",
+          "optional": true,
+          "signature": "scriptSamples?(times: readonly number[]): { known: number; tracks: { layer: string; copy: number; prop: string; values: Float64Array<ArrayBuffer> }[]; copies: { layer: string; copy: number; delay: number; offset: [number, number, number]; plain: boolean; block?: string }[]; };",
+          "doc": "脚本在这几个时刻写出的值，转成关键帧用（可选，只给动画编辑器用）"
+        },
+        {
           "name": "dispose",
           "kind": "method",
           "optional": true,
