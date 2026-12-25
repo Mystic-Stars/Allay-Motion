@@ -47,6 +47,9 @@ import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
 import type { HighFrames } from './localFrames';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
+import { changeMotion, keepMotion, listMotions } from './localMotions';
+import { loadMotions, motionOf } from '../features/animation/motionLibrary';
+import { MotionIdSchema } from '../../shared/motions';
 import { NOT_MY_SKIN, swapSkin, writeSkin } from './localSkins';
 import { defineCommand, dispatch } from './registry';
 
@@ -183,7 +186,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
       next = doc;
     } else {
       const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer,
-        output: project.output, measured: usePreviewStore.getState().contentBounds, splitSuffix: i18next.t('anim.layers.splitSuffix'), structures,
+        output: project.output, measured: usePreviewStore.getState().contentBounds, splitSuffix: i18next.t('anim.layers.splitSuffix'), structures, motion: motionOf,
         lightNames: Object.fromEntries(PRESET_LIGHTS.map((k) => [k, i18next.t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>,
       });
       if (!edited.ok) return rejected(edited.issues);
@@ -437,6 +440,10 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     const found = await listStructures(project.template?.animation?.doc);
     return held() ? { structures: found.map(({ id, ...s }) => ({ structure: owner.refs.hide(id, StructureIdSchema), ...s })) } : { error: 'inactive' };
   }
+  if (action.name === 'list_motions' || action.name === 'update_motion') {
+    const out = action.name === 'list_motions' ? await listMotions(action.args) : await changeMotion(action.args);
+    return held() ? out : { error: 'inactive' };
+  }
   const template = project.template;
   if (!template?.animation) return { error: 'unavailable' };
   switch (action.name) {
@@ -448,11 +455,17 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return write(owner, project, action);
     case 'edit_layers': {
       const { operations } = action.args;
-      if (!operations.some((op) => op.op === 'ground')) return write(owner, project, action);
+      const library = operations.some((op) => op.op === 'placeClip' && MotionIdSchema.safeParse(op.clip).success);
+      if (!library && !operations.some((op) => op.op === 'ground')) return write(owner, project, action);
+      if (library) await loadMotions();
       const structures = await structuresFor(template.animation.doc, operations);
       if (!held()) return { error: 'inactive' };
       // 等的时候用户改过就是 conflict；撤销记录的来源要重新标
       return withOrigin({ labelKey: localAnimationCommand.titleKey, source: 'main' }, () => write(owner, useProjectStore.getState(), action, structures));
+    }
+    case 'save_motion': {
+      const out = await keepMotion(template.animation.doc, action.args);
+      return held() ? out : { error: 'inactive' };
     }
     case 'get_editor_state':
       return editorState(owner.connection);

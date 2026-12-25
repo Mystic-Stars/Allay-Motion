@@ -27,7 +27,7 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: ease.optional().describe('How the value moves from this key to the next: an easing name from list_assets, "hold", or a cubic bezier [x1,y1,x2,y2]. Without it a new key copies the ease of the key before it, or moves at constant speed (linear) when that has none') }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
   z.strictObject({
-    op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
+    op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format, or a motion from list_motions'), at: t,
     speed: z.number().min(0.1).max(10).optional(), repeat: z.int().min(1).max(100).optional(), mirror: z.boolean().optional(),
     fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
     inPlace: z.boolean().optional().describe('For walk, sprint, climb and swim: stay on the spot because the layer already moves'),
@@ -88,6 +88,9 @@ const at = triple(cell);
 const block = z.string().min(1).max(300).describe('Palette key, or a block state such as oak_stairs[facing=east,half=top]. air clears');
 const onlyAir = z.boolean().optional().describe('Leave cells that already have a block');
 const axis = z.int().min(1).max(256);
+const motionId = z.string().regex(/^[0-9a-f]{32}$/).describe('Id from list_motions or save_motion');
+const motionCategory = z.string().trim().max(30);
+const MotionItem = { motion: z.string().max(32), name: z.string().max(60), category: z.string().max(30), length: z.number(), moves: z.array(z.string().max(300)).max(80) };
 const structureId = z.string().min(1).max(256).describe('Id from create_structure or list_structures');
 const count = z.int().min(0);
 const blockPalette = z.record(z.string().regex(/^[^.\s]$/u), z.string().min(1).max(300)).optional().describe('One-character keys for blocks, e.g. {"p":"spruce_planks","s":"spruce_stairs[facing=east,half=bottom]"}');
@@ -191,6 +194,18 @@ const tools = {
   list_structures: {
     description: 'List structures made with create_structure and those this animation uses, with name, size and number of blocks. editable ones work with get_structure and update_structure. Structures of the game are in list_assets.',
     input: empty, reply: z.strictObject({ structures: z.array(z.strictObject({ ...StructureInfo, name: z.string().max(256), editable: z.boolean(), used: z.boolean() })).max(500) }), readOnly: true, maxReply: 512 * KIB,
+  },
+  list_motions: {
+    description: 'List the motion library of the user, which is shared by all projects: name, category, length in seconds and which properties each motion moves. Place one with placeClip in edit_layers, giving its id as clip. Built-in clips are not listed here, see get_animation_format.',
+    input: z.strictObject({ query: z.string().max(100).optional().describe('Part of the name or category'), category: motionCategory.optional() }), reply: z.strictObject({ motions: z.array(z.strictObject(MotionItem)).max(500) }), readOnly: true, maxReply: 1024 * KIB,
+  },
+  save_motion: {
+    description: 'Copy the keyframes of a character or model from "from" to "to" (default all) into the motion library of the user, to reuse in any project. The animation does not change. To keep a clip only in this document use saveClip in edit_layers.',
+    input: z.strictObject({ layer, name: z.string().trim().min(1).max(60), category: motionCategory.optional(), from: t.optional(), to: t.optional() }), reply: z.strictObject(MotionItem), destructive: true,
+  },
+  update_motion: {
+    description: 'Rename a motion of the library or move it to another category. An empty category means none. Only the user can delete motions, in the app.',
+    input: z.strictObject({ motion: motionId, name: z.string().trim().min(1).max(60).optional(), category: motionCategory.optional() }), reply: z.strictObject(MotionItem), destructive: true,
   },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',

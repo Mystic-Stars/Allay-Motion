@@ -1,7 +1,7 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
-import { clipRange, placeClip, saveClip, type ClipError } from './clips';
+import { clipRange, placeClip, saveClip, type ClipContent, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
 import { groundPath, groundStructures, groundY, type GroundStructure } from './ground';
@@ -31,13 +31,15 @@ export interface LayerEditOptions {
   lightNames: Record<PresetLight, string>;
   /** 已经读进来的结构：落地用 */
   structures: ReadonlyMap<string, GroundStructure>;
+  /** 个人动作库里的动作；不是库里的编号返回 null */
+  motion?: ((id: string) => ClipContent | null) | undefined;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
 const CLIP_ERRORS: Record<ClipError, [path: string, message: string]> = {
   layer: ['id', 'only player, entity and model layers can use clips'],
   locked: ['id', 'the layer or one of its bones is locked'],
-  clip: ['clip', 'unknown clip; use a built-in one or an id from clips in the document'],
+  clip: ['clip', 'unknown clip; use a built-in one, an id from clips in the document or a motion from list_motions'],
   target: ['clip', 'this clip has nothing that fits this layer. Built-in clips other than look need a humanoid; a model needs bone layers with matching names'],
   linked: ['id', 'every property this clip moves is linked to another layer'],
   tooMany: ['repeat', 'this would need more keyframes or clips than allowed'],
@@ -150,7 +152,7 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       }
       case 'placeClip': {
         const { op: _op, id: _id, clip, ...rest } = op;
-        const placed = placeClip(doc, op.id, clip, rest, opts.ease);
+        const placed = placeClip(doc, op.id, opts.motion?.(clip) ?? clip, rest, opts.ease);
         if ('error' in placed) return fail([CLIP_ERRORS[placed.error][0]], CLIP_ERRORS[placed.error][1]);
         ids.push(...placed.added);
         next = placed.doc;

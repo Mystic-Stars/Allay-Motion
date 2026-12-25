@@ -4,7 +4,9 @@
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
-import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
+import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
+import { MotionCategorySchema, MotionNameSchema } from '../../../shared/motions';
+import { motionOf, saveMotion } from './motionLibrary';
 import { holdLimb, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
 import { LIMB_NAMES } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
@@ -431,7 +433,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     // at 不给是播放头；bones 是目标模型的骨骼名，缺的骨骼图层按它补
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), ...PlaceOptionsShape, bones: z.array(z.string().max(256)).max(512).optional() }),
     output: z.boolean(),
-    run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, clip, { ...options, at: at ?? editTime() }, easeEval)),
+    run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, motionOf(clip) ?? clip, { ...options, at: at ?? editTime() }, easeEval)),
   }),
   defineCommand({
     id: 'animSaveClip',
@@ -448,6 +450,31 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
       if (!range) return { error: 'empty' };
       return saveClip(doc, layer, { ...range, name, ...(keys && { only: new Set(keys.map((k) => `${k.layer}.${k.prop}`)) }) }, easeEval);
     }),
+  }),
+  defineCommand({
+    id: 'animSaveMotion',
+    titleKey: 'anim.motions.save',
+    effect: 'read',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 存进个人动作库：动画不变，不进撤销。clip 是工程里已有的片段；不给就取图层的关键帧，keys 同 animSaveClip
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE).optional(), clip: z.string().regex(LAYER_ID_RE).optional(), name: MotionNameSchema, category: MotionCategorySchema.default(''), keys: KeyListSchema.optional() }),
+    output: z.boolean(),
+    run: async ({ layer, clip, name, category, keys }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const own = doc.clips?.find((c) => c.id === clip);
+      const range = keys ? { from: Math.min(...keys.map((k) => k.t)), to: Math.max(...keys.map((k) => k.t)) } : layer ? clipRange(doc, layer) : null;
+      const cut = own ?? (layer && range ? cutClip(doc, layer, { ...range, ...(keys && { only: new Set(keys.map((k) => `${k.layer}.${k.prop}`)) }) }, easeEval) : { error: 'empty' as const });
+      if ('error' in cut) {
+        notify('error', i18next.t(`anim.clips.errors.${cut.error}`));
+        return false;
+      }
+      const saved = await saveMotion({ name, category, length: cut.length, tracks: cut.tracks, ...(cut.bones && { bones: cut.bones }) });
+      if (saved.ok) notify('info', i18next.t('anim.motions.saved', { name }));
+      else notify('error', i18next.t(`anim.motions.errors.${saved.error}`));
+      return saved.ok;
+    },
   }),
   defineCommand({
     id: 'animRemoveClip',
