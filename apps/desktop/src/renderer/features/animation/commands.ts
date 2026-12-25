@@ -287,7 +287,7 @@ export async function moveBlock(layer: string, motion: CellMotion): Promise<bool
   const id = structureOfLayer(before, layer);
   const structure = id ? await loadStructureForEngine(id) : null;
   if (currentAnimation()?.doc !== before) return false;
-  const moved = applyBlockMotion(before, layer, { motion, t: editTime() }, easeEval, structure?.data ?? null, blockTitle);
+  const moved = applyBlockMotion(before, layer, { motion, t: editTime() }, easeEval, structure?.data ?? null, blockTitle, t('anim.cells.debris'));
   if ('error' in moved) {
     notify('error', t(`anim.cells.errors.${moved.error}`));
     return false;

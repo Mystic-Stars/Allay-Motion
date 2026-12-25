@@ -1,5 +1,5 @@
 // 检查器里特效图层的内容（docs/animation-editor.md 第 13 节）。没写进图层的数值显示这种特效的缺省值。
-import { BooleanField, ColorField, EnumField, ScrubNumberField, SeedField, TextureField } from '@allay/ui/editor';
+import { BlockPicker, BooleanField, ColorField, EnumField, ScrubNumberField, SeedField, TextureField } from '@allay/ui/editor';
 import { Switch } from '@allay/ui/components/switch';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,7 @@ const RANGE: Record<keyof FxNumbers, { min: number; max: number; step: number }>
   gravity: { min: -20000, max: 20000, step: 10 },
   drag: { min: 0, max: 20, step: 0.1 },
   reach: { min: 1, max: 100000, step: 10 },
+  rest: { min: 0, max: 100000, step: 1 },
 };
 
 export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
@@ -36,9 +37,10 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
   const { t } = useTranslation();
   const label = (key: string) => t(`anim.fx.${key}`);
   const beam = layer.kind === 'beam';
+  const burst = layer.kind === 'explosion' || (layer.kind === 'debris' && !layer.emit);
   const values = fxNumbers(layer);
   // 换种类时回到那种特效的缺省值：烟的重力、大小放到光束上没有意义
-  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
   const targets = fxTargets(doc, layer.id);
   const fields = FX_FIELDS[layer.kind].filter((k) => k !== 'reach' || !layer.target);
   const lit = layer.lit ?? (layer.kind !== 'beam' && FX_PARTS[layer.kind].at(-1)!.lit);
@@ -47,13 +49,18 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
       <Row label={label('kind')}>
         <EnumField value={layer.kind} label={label('kind')} testId="anim-fx-kind" options={FX_KINDS.map((k) => ({ value: k, label: label(`kinds.${k}`) }))} onChange={(v) => pick(FX_KINDS.find((k) => k === v) ?? 'explosion')} />
       </Row>
+      {layer.kind === 'debris' && (
+        <Row label={label('block')}>
+          <BlockPicker value={layer.block ?? 'minecraft:stone'} onChange={(v) => set({ block: v, state: undefined })} label={label('block')} testId="anim-fx-block" />
+        </Row>
+      )}
       {targets.length > 0 && (
         <Row label={label(beam ? 'aim' : 'target')}>
           <EnumField value={layer.target ?? NONE} label={label(beam ? 'aim' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
         </Row>
       )}
       {fields.map((k) => (
-        <Row key={k} label={label(beam && k === 'speed' ? 'scroll' : beam && k === 'size' ? 'width' : k === 'count' && layer.kind !== 'explosion' ? 'alive' : k)}>
+        <Row key={k} label={label(beam && k === 'speed' ? 'scroll' : beam && k === 'size' ? 'width' : k === 'count' && !burst ? 'alive' : k)}>
           <ScrubNumberField value={values[k]} {...RANGE[k]} label={label(k)} testId={`anim-fx-${k}`} onChange={(v) => set({ [k]: k === 'count' ? Math.round(v) : v })} />
         </Row>
       ))}
@@ -71,7 +78,7 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
       <Row label={label('texture')}>
         <TextureField value={layer.texture ?? ''} onChange={(v) => set({ texture: v || undefined })} allowFile={false} label={label('texture')} testId="anim-fx-texture" />
       </Row>
-      {!beam && layer.kind !== 'explosion' && (
+      {!beam && !burst && (
         <Row label={label('prewarm')}>
           <BooleanField value={layer.prewarm === true} onChange={(v) => set({ prewarm: v || undefined })} label={label('prewarm')} testId="anim-fx-prewarm" />
         </Row>

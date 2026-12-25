@@ -1,6 +1,6 @@
 // 特效图层（docs/animation-editor.md 第 13 节）的种类和缺省值。解释器（runtime.template.js）用的就是这里的表（compile.ts 嵌进去），
 // 检查器显示、格式说明也从这里取，免得几处各写一份。
-export const FX_KINDS = ['explosion', 'smoke', 'sparks', 'trail', 'beam'] as const;
+export const FX_KINDS = ['explosion', 'smoke', 'sparks', 'trail', 'beam', 'debris'] as const;
 export type FxKind = (typeof FX_KINDS)[number];
 /** 同时在空中的粒子最多几颗 */
 export const MAX_FX_PARTICLES = 2000;
@@ -9,7 +9,7 @@ export const BEAM_TEXTURE = 'minecraft:entity/beacon/beacon_beam';
 
 /** 可以不写的数值字段。长度是设计单位，时间是秒，角度是度 */
 export interface FxNumbers {
-  /** 爆炸：一次放出几颗；其余：同时在空中的有几颗 */
+  /** 爆炸、一下子碎开的碎屑：一次放出几颗；其余：同时在空中的有几颗 */
   count: number;
   /** 一颗的边长；光束的粗细 */
   size: number;
@@ -29,14 +29,18 @@ export interface FxNumbers {
   drag: number;
   /** 光束的长度；有 target 时不用 */
   reach: number;
+  /** 碎屑：掉到图层下面多远就落地停住；0 是一直往下掉 */
+  rest: number;
 }
 
 export const FX_DEFAULTS: Readonly<Record<FxKind, FxNumbers>> = {
-  explosion: { count: 70, size: 70, speed: 900, life: 1.2, emit: 0.12, spread: 360, radius: 70, gravity: -60, drag: 3.5, reach: 0 },
-  smoke: { count: 40, size: 110, speed: 160, life: 3, emit: 0, spread: 24, radius: 24, gravity: -20, drag: 0.4, reach: 0 },
-  sparks: { count: 60, size: 22, speed: 800, life: 0.9, emit: 0, spread: 80, radius: 6, gravity: 1500, drag: 0.6, reach: 0 },
-  trail: { count: 70, size: 34, speed: 30, life: 0.7, emit: 0, spread: 360, radius: 10, gravity: 0, drag: 1, reach: 0 },
-  beam: { count: 0, size: 60, speed: 240, life: 0, emit: 0, spread: 0, radius: 0, gravity: 0, drag: 0, reach: 1200 },
+  explosion: { count: 70, size: 70, speed: 900, life: 1.2, emit: 0.12, spread: 360, radius: 70, gravity: -60, drag: 3.5, reach: 0, rest: 0 },
+  smoke: { count: 40, size: 110, speed: 160, life: 3, emit: 0, spread: 24, radius: 24, gravity: -20, drag: 0.4, reach: 0, rest: 0 },
+  sparks: { count: 60, size: 22, speed: 800, life: 0.9, emit: 0, spread: 80, radius: 6, gravity: 1500, drag: 0.6, reach: 0, rest: 0 },
+  trail: { count: 70, size: 34, speed: 30, life: 0.7, emit: 0, spread: 360, radius: 10, gravity: 0, drag: 1, reach: 0, rest: 0 },
+  beam: { count: 0, size: 60, speed: 240, life: 0, emit: 0, spread: 0, radius: 0, gravity: 0, drag: 0, reach: 1200, rest: 0 },
+  // 按边长 160 的一个方块配的
+  debris: { count: 60, size: 20, speed: 330, life: 0.9, emit: 0, spread: 360, radius: 72, gravity: 2200, drag: 0.6, reach: 0, rest: 80 },
 };
 /** 每种特效用得到的数值，按检查器里的顺序 */
 export const FX_FIELDS: Readonly<Record<FxKind, readonly (keyof FxNumbers)[]>> = {
@@ -45,6 +49,7 @@ export const FX_FIELDS: Readonly<Record<FxKind, readonly (keyof FxNumbers)[]>> =
   sparks: ['count', 'size', 'speed', 'life', 'emit', 'spread', 'radius', 'gravity', 'drag'],
   trail: ['count', 'size', 'speed', 'life', 'emit', 'spread', 'radius', 'gravity', 'drag'],
   beam: ['size', 'reach', 'speed'],
+  debris: ['count', 'size', 'speed', 'life', 'emit', 'radius', 'gravity', 'drag', 'rest'],
 };
 /** 界面里新建、换种类时写进图层的颜色（贴图多是灰度的，颜色乘上去） */
 export const FX_COLORS: Readonly<Record<FxKind, { color: string; colorTo?: string }>> = {
@@ -53,6 +58,7 @@ export const FX_COLORS: Readonly<Record<FxKind, { color: string; colorTo?: strin
   sparks: { color: '#FFD9A0', colorTo: '#FF5A1F' },
   trail: { color: '#9FE8FF' },
   beam: { color: '#7FE0FF' },
+  debris: { color: '#FFFFFF' },
 };
 
 /**
@@ -83,7 +89,17 @@ export const FX_PARTS: Readonly<Record<Exclude<FxKind, 'beam'>, readonly FxPart[
   smoke: [{ share: 1, frames: names('big_smoke_', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), by: 'pick', size: 1, speed: 1, life: 1, grow: [0.6, 1.5], fade: 0.6, shade: 0.8, lit: true }],
   sparks: [{ share: 1, frames: names('spark_', [7, 6, 5, 4, 3, 2, 1, 0]), by: 'age', size: 1, speed: 1, life: 1, grow: [1, 0.5], fade: 0.25, shade: 1, lit: false }],
   trail: [{ share: 1, frames: PUFF, by: 'age', size: 1, speed: 1, life: 1, grow: [1, 0.3], fade: 0.5, shade: 1, lit: false }],
+  // 贴图是方块自己的粒子贴图，解释器装好以后放进来
+  debris: [{ share: 1, frames: [], by: 'pick', size: 1, speed: 1, life: 1, grow: [1, 0.85], fade: 0.12, shade: 0.75, lit: true }],
 };
+
+/** 边长 size 的方块挖碎时的碎屑：数值按边长折算。chips 是还没挖碎、边敲边掉的那几颗 */
+export function debrisNumbers(size: number, chips = false): Pick<FxNumbers, 'size' | 'speed' | 'radius' | 'gravity' | 'count' | 'life'> {
+  const k = size / 160;
+  const d = FX_DEFAULTS.debris;
+  const of = (v: number) => Math.round(v * k * 100) / 100;
+  return { size: Math.max(1, of(d.size * (chips ? 0.8 : 1))), speed: of(d.speed * (chips ? 0.45 : 1)), radius: of(chips ? 81 : d.radius), gravity: Math.min(20_000, of(d.gravity)), count: chips ? 6 : d.count, life: chips ? 0.6 : d.life };
+}
 
 /** 检查器显示的值：没写的是这种特效的缺省值 */
 export function fxNumbers(layer: { kind: FxKind } & { [K in keyof FxNumbers]?: number | undefined }): FxNumbers {

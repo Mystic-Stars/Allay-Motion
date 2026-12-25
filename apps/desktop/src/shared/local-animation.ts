@@ -64,7 +64,7 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('split'), ids, t: time }),
   z.strictObject({ op: z.literal('align'), ids, to: z.enum(ALIGNMENTS), t: time.optional() }),
   z.strictObject({ op: z.literal('ground'), id, t: time.optional(), path: z.boolean().optional() }),
-  z.strictObject({ op: z.literal('blockMotion'), id, motion: z.enum(CELL_MOTIONS), t: time, at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]).optional() }),
+  z.strictObject({ op: z.literal('blockMotion'), id, motion: z.enum(CELL_MOTIONS), t: time, at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]).optional(), duration: z.number().min(0.1).max(20).optional() }),
   z.strictObject({ op: z.literal('scenePreset'), id, preset: z.enum(SCENE_PRESETS), look: z.boolean().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;

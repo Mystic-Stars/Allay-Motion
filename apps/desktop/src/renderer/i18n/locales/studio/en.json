@@ -779,6 +779,7 @@
       "colorMix": "Color mix",
       "ik": "Goal strength",
       "open": "Open",
+      "crack": "Cracks",
       "goalX": "Goal X",
       "goalY": "Goal Y",
       "goalZ": "Goal Z",
@@ -1254,7 +1255,8 @@
         "smoke": "Smoke",
         "sparks": "Sparks",
         "trail": "Trail",
-        "beam": "Beam"
+        "beam": "Beam",
+        "debris": "Debris"
       },
       "target": "Follow layer",
       "aim": "Aim at layer",
@@ -1272,6 +1274,8 @@
       "gravity": "Gravity",
       "drag": "Drag",
       "reach": "Length",
+      "rest": "Drop height",
+      "block": "Block",
       "colorTo": "Fade to color",
       "texture": "Texture",
       "prewarm": "Start filled",
@@ -1281,7 +1285,8 @@
         "smoke": "Rises from the layer and stays behind when the layer moves. With “Emit for” at 0 it keeps going until the layer ends. Negative gravity makes it rise.",
         "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
         "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
-        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
+        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow.",
+        "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever."
       }
     },
     "shatter": {
@@ -1314,8 +1319,11 @@
         "open": "Open",
         "close": "Close",
         "hide": "Hide",
-        "show": "Show"
+        "show": "Show",
+        "dig": "Dig out",
+        "place": "Place"
       },
+      "debris": "Debris",
       "replace": "Replace block",
       "missed": "No block of this structure here",
       "hint": "X, Y and Z are in blocks and turn around the middle of the block. Outside the visible time the block goes back to how it was built.",

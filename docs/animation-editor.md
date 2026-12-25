@@ -908,7 +908,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `at` | 格坐标 `[x, y, z]`，从结构最小角数起。门、床、大箱子的两格算一个，写哪一格都行 |
 | `block`、`state` | 换成别的方块，空的格子也能放。只写 `state` 是只换那几个状态，别的照原来的 |
 
-能动的属性是 `CELL_PROPS`：`x`、`y`、`z`（单位是格）、旋转、缩放和拉伸（绕方块中心，成对的绕两格中间）、`opacity`、`open`。同一格可以有几个图层，位置和旋转相加，缩放和不透明度相乘，开合和换方块以后面的为准。
+能动的属性是 `CELL_PROPS`：`crack`（12.13）、`x`、`y`、`z`（单位是格）、旋转、缩放和拉伸（绕方块中心，成对的绕两格中间）、`opacity`、`open`。同一格可以有几个图层，位置和旋转相加，缩放和不透明度相乘，开合和换方块以后面的为准。
 
 - `open`：0 合着，1 全开，可以稍微过头。门、活板门、栅栏门绕合页转，箱子和潜影盒掀盖，拉杆扳动，按钮陷进去，木桶过半时换成打开的样子。没写轨道时照方块原来的状态。单独的方块图层也有这条属性。
 - 一键“打开、关上、隐藏、出现”在播放头处写好关键帧（`shared/animation/cells.ts`）：门 0.36 秒推开、过头不到一成再稳住，关上时越来越快、碰到框弹一下；箱盖起步慢；按钮按住 1 秒自己弹回。开到一半又关时，从当时的位置接着走。
@@ -916,13 +916,24 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 有复制器的结构不能单独动里面的方块；一个结构最多 256 个。不能当父级、目标、遮罩，不能走路径。
 - 结构碎裂时，碎开以前照样动，碎开以后按原来的样子飞。
 - 光路追踪预览照画。画在平面上（场景外）时，面的明暗是按原来的朝向定的，门转过去以后不变；场景里按灯光算。
-- 命令：`animPickCell`、`animAddCell { layer, at, state? }`、`animBlockMotion { layer, motion }`。MCP 是 `edit_layers` 的 `blockMotion { id, motion, t, at? }`。
+- 命令：`animPickCell`、`animAddCell { layer, at, state? }`、`animBlockMotion { layer, motion }`。MCP 是 `edit_layers` 的 `blockMotion { id, motion, t, at?, duration? }`。
 
 引擎一侧见 `docs/structures.md` 6.6。验收 T-ANIM-CELL：`tests/unit/T-ANIM-CELL.cells.test.ts`、`tests/engine/anim-cells.spec.ts`、`tests/e2e/anim-cells.spec.ts`。
 
+### 12.13 挖掘和放置
+
+- **裂纹**：属性 `crack`，方块图层和单个方块图层都有。0 是没有，每 0.1 深一级，1 是第十级。贴图是资源栈里原版的 `block/destroy_stage_0` 到 `9`，资源包能换，没有原版素材时是黑紫占位图。画法同游戏：按面的朝向平铺，方块颜色 × 裂纹 × 2，不改方块自己的贴图。写了 `crack` 的方块图层做复制器时最多 256 份（同 `open`）；和碎裂一起用时不画裂纹。
+- **碎屑**：特效图层的 `debris`（第 13 节）。取方块自己的粒子贴图，每颗随机裁四分之一宽的一小块，方块带颜色的（树叶）跟着带。`emit` 为 0 时在入点一下子崩开，大于 0 时边敲边从表面掉。`rest` 是掉到图层下面多远停住。
+- **一键“挖掉”**：在播放头处写好裂纹（默认 1.2 秒匀速加深）、碎开那一刻的隐藏，加两层碎屑（敲的时候、碎开的时候）。碎屑的大小、速度按方块的大小折算；结构里的格子下面空几格就掉几格，单独的方块掉到自己的底面。
+- **一键“放上”**：从播放头起出现，0.24 秒里从 0.72 倍涨到稍微过头再稳住，裂纹已经清掉。
+- 光路追踪预览里裂纹和碎屑叠在追踪的画面上。
+- MCP：`blockMotion` 的 `dig { duration? }` 和 `place`。
+
+验收 T-ANIM-DIG：`tests/unit/T-ANIM-DIG.dig.test.ts`、`tests/engine/anim-dig.spec.ts`。
+
 ## 13. 特效
 
-图层类型 `fx`，`kind` 有五种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+图层类型 `fx`，`kind` 有六种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
 
 ### 13.1 字段
 
@@ -939,6 +950,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `radius` | 从多大的一团里冒出来 |
 | `gravity`、`drag` | 每秒往下加速多少（负的往上飘）；空气阻力 |
 | `reach` | 光束的长度，有 `target` 时不用。伸长、收回用 `draw` 的关键帧 |
+| `block`、`state` | 碎屑是哪种方块的 |
+| `rest` | 碎屑掉到图层下面多远停住，0 是一直往下掉 |
 | `target` | 同一合成里的另一个图层。粒子从它身上冒出来，图层自己的位置是相对它的偏移；光束指向它 |
 | `texture` | 换成别的贴图，爆炸就不再有中间那几团火光 |
 | `color`、`colorTo` | 乘在贴图上的颜色；消失时变成的颜色。`color` 可以绑定参数 |
