@@ -7,7 +7,7 @@ import { facingYaw } from './facing';
 import { pathAt, pathShift, pathTable } from './path';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import type { Creature } from './creatures';
-import { IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
+import { GAZE_PROPS, hasGaze, IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
 import { BONE_IK_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
 import { stretchOf } from './stage-geometry';
 
@@ -297,6 +297,46 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
 }
 
 /** 骨骼图层：开关、换目标。打开时目标点放在末端现在的位置，画面不跳；不知道末端在哪里时放在模型图层的位置 */
+export interface GazeSettings extends Omit<LimbSettings, 'point'> {
+  limit?: number | undefined;
+  body?: number | undefined;
+  delay?: number | undefined;
+}
+
+/** 开关“头看向目标”、换目标、改限制。打开时目标点在脸正前方，头不动；换到一个图层时看它的原点 */
+export function setGaze(source: AnimationDoc, id: string, set: GazeSettings, t: number, solve: EaseEval): LimbResult {
+  const resolved = resolveDoc(source).layers.find((l) => l.id === id);
+  if ((resolved?.type !== 'player' && resolved?.type !== 'entity') || !hasGaze(resolved)) return { error: 'layer' };
+  if (resolved.locked) return { error: 'locked' };
+  const doc = structuredClone(source);
+  const layer = doc.layers.find((l) => l.id === id) as EditableRole;
+  if (set.on === false) {
+    delete layer.gaze;
+    drop(layer, GAZE_PROPS);
+    return { doc, added: [] };
+  }
+  const [, height, , base = 0] = roleSize(resolved);
+  // 眼睛的高度，往前三格
+  const front = placer(resolved, t, solve)([0, base + height * 0.85, 3]);
+  const added: string[] = [];
+  let target = set.target === undefined ? layer.gaze?.target : (set.target ?? undefined);
+  if (set.create !== undefined) {
+    if (doc.layers.length >= MAX_LAYERS) return { error: 'tooMany' };
+    target = uniqueLayerId(doc, 'target');
+    const [x, y, z] = front.map((n) => round(n, 2));
+    doc.layers.push({ id: target, name: set.create, type: 'null', ...(layer.parent !== undefined && { parent: layer.parent }), props: { x: x!, y: y!, z: z! } } as Layer);
+    added.push(target);
+  }
+  if (target !== undefined && (target === id || !doc.layers.some((l) => l.id === target))) return { error: 'target' };
+  if (!layer.gaze || target !== layer.gaze.target) {
+    drop(layer, ['gazeX', 'gazeY', 'gazeZ']);
+    if (target === undefined) setGoal(layer, ['gazeX', 'gazeY', 'gazeZ'], front);
+  }
+  const { target: _old, ...rest } = layer.gaze ?? { limit: 75, body: 0.2, delay: 0.15 };
+  layer.gaze = { ...rest, ...(target !== undefined && { target }), ...Object.fromEntries((['limit', 'body', 'delay'] as const).flatMap((k) => (set[k] === undefined ? [] : [[k, set[k]]]))) };
+  return { doc, added };
+}
+
 export function setBoneAim(source: AnimationDoc, id: string, set: LimbSettings): LimbResult {
   const doc = structuredClone(source);
   const layer = doc.layers.find((l) => l.id === id);

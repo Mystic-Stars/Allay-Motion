@@ -9,7 +9,7 @@ import { groundPath, groundStructures, groundY, type GroundStructure } from './g
 import { fieldIssues, type FieldIssue } from './issues';
 import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
-import { hasLimbs, holdLimb, plantFeet, setBoneAim, setLimb, type LimbError } from './limbs';
+import { hasLimbs, holdLimb, plantFeet, setBoneAim, setGaze, setLimb, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
@@ -194,6 +194,14 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], LIMB_ERRORS[set.error][1]);
         ids.push(...set.added);
         if (op.op === 'setIk' && layer.type === 'bone' && op.on !== false && (op.create !== undefined || (!op.target && (!layer.ik || op.target === null)))) notes.push(`operations.${i}: the goal of "${op.id}" starts at the origin of its model layer, not at the end of the bone, because the shape of the model is not known here. ${op.create === undefined ? 'Set goalX, goalY and goalZ of this layer' : `Move layer "${set.added[0]!}"`} to where the end of the bone should be`);
+        next = set.doc;
+        break;
+      }
+      case 'setGaze': {
+        const { op: _op, id: _id, at: when, ...settings } = op;
+        const set = setGaze(doc, op.id, settings, when ?? 0, opts.ease);
+        if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], set.error === 'layer' ? 'only players and entities with a head can look at something' : LIMB_ERRORS[set.error][1]);
+        ids.push(...set.added);
         next = set.doc;
         break;
       }

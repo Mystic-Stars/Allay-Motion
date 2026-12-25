@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasGaze, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -561,6 +561,11 @@ const roleFields = {
   textures,
   /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
   ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
+  /**
+   * 头看向目标（docs/animation-editor.md 6.28）：强度和目标点是 gaze、gazeX… 属性。limit 头最多转多少度；body 身体分担多少（0–1）；
+   * delay 目标动了以后头大约晚多少秒跟上
+   */
+  gaze: LimbAimSchema.extend({ limit: finite.min(0).max(180).default(75), body: finite.min(0).max(1).default(0.2), delay: finite.min(0).max(2).default(0.15) }).optional(),
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -1145,9 +1150,10 @@ export const AnimationDocShape = z
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      if (l.type === 'entity' && l.gaze && !hasGaze(l)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'gaze'], message: `unsupported gaze for ${l.entity}: it has no head to turn` });
       for (const { path, aim } of limbAims(l)) {
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);
-        if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
+        if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a target must be another layer in the same composition, not a bone or adjustment layer' });
       }
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
       if (l.type === 'group' && l.length !== undefined && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'length'], message: 'length needs a composite group' });
@@ -1178,12 +1184,12 @@ export const AnimationDocShape = z
     });
   });
 
-/** 图层上写着的手脚目标，和它们在图层里的位置 */
-export function limbAims(l: { type: string; ik?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
+/** 图层上写着的手脚目标、头看着的目标，和它们在图层里的位置 */
+export function limbAims(l: { type: string; ik?: unknown; gaze?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
   const ik = l.ik as Record<string, unknown> | undefined;
-  if (!ik) return [];
-  if (l.type === 'bone') return [{ path: ['ik'], aim: ik }];
-  return LIMB_NAMES.flatMap((limb) => (ik[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+  if (l.type === 'bone') return ik ? [{ path: ['ik'], aim: ik }] : [];
+  const limbs = LIMB_NAMES.flatMap((limb) => (ik?.[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+  return l.gaze ? [...limbs, { path: ['gaze'], aim: l.gaze as { target?: string } }] : limbs;
 }
 
 /** 读入时先逐版迁移旧版本，再校验 */

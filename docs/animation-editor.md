@@ -618,6 +618,25 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 测试：T-ANIM-200。
 
+### 6.28 头看向目标
+
+玩家和有头的生物写上 `gaze`，头就一直看着一个图层，或一个固定的点。
+
+- **目标**：`gaze.target` 是图层，不写时是固定的点；`gazeX`、`gazeY`、`gazeZ` 从目标的原点（没有目标时从父级的坐标）算起，都能打关键帧，可以链接。角色的原点在身体正中，看别人的脸要往上挪约 0.7 × 那个角色的大小。
+- **强度** `gaze`（0–1）：打关键帧就能看过去、再转回来。
+- **叠加**：手打的头部转动、动作片段里的点头摇头都加在上面，看着人说话时照样能点头。左右歪头（Z）不受影响。
+- **自然**：
+  - `limit`（默认 75°）：头最多转多少；上下另外不超过 70°。快到头时慢慢停住，不是硬碰硬。
+  - 目标绕到身后时不再追，慢慢回正，不会从左边一下甩到右边。
+  - `body`（默认 0.2）：转动里身体分担多少，绕竖直方向整个人一起转；要脚不动就给脚加目标（6.23）。
+  - `delay`（默认 0.15 秒）：头大约晚这么久跟上。做法是把目标在 `[t − 2 × delay, t]` 里的位置加权平均，所以目标突然跳走时头是软着起步、软着停下。只看文档，不累积，乱序取帧一样。
+- **转动怎么算**：先让头不转，量出头的正中在哪里、脸朝哪（步态、下蹲、身体的倾斜都在内），再算朝目标的左右和上下；转过去以后眼睛的位置变了，再算一次。
+- 目标自己挂在这个角色身上时（看着手里的东西），身体不分担，只转头。
+
+打开时目标点放在脸前面三格，头不动。命令 `animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`，MCP 是 `edit_layers` 的 `setGaze`。
+
+测试：T-ANIM-201。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -627,7 +646,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath`、`animSetFacing { layer, face }`（6.21.1，null 关掉） |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`（6.28）、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -719,6 +738,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 整条轨道自动平滑，首尾停稳或不减速 | T-ANIM-166（单元、端到端） | 是 | 没有 |
 | 整幅合成的上限按画布算，满了时新图层有地方放 | T-ANIM-167（`tests/unit/T-ANIM-167.composition-limit.test.ts`、`tests/engine/anim-scene3d.spec.ts`） | 是（1080p 14 份） | 没有 |
 | 挂在部位上：跟着手掌、骨骼的最后位置，挂上和取下不跳，双手握，乱序一致 | T-ANIM-200（`tests/unit/T-ANIM-200.attach.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
+| 头看向目标：强度、限制、身体分担、晚一点跟上，绕到身后不甩头，乱序一致 | T-ANIM-201（`tests/unit/T-ANIM-201.gaze.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 描边绘制（线从左端、描边沿轮廓，乱序回读与保存重开） | T-ANIM-57（单元、端到端） | 是 | 没有 |
 | 模糊、发光与调整层（调整层收下面的图层，上面的不受影响；乱序回读、撤销、保存重开） | T-ANIM-58（单元、端到端），引擎 T-ENG-COMP-15 | 是 | 没有 |
 | 图片图层、本机图片的保存与转为模板 | T-ANIM-30 | 是（贴图 ID；本机图片只在单元测试里走过） | 没有 |

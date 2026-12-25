@@ -47,15 +47,20 @@ export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
 export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;
 export const IK_PROPS = LIMB_NAMES.flatMap((limb) => IK_PARTS.map((part) => `${limb}${part}` as const));
 export const isIk = (p: string): p is typeof IK_PROPS[number] => IK_PROPS.some((k) => k === p);
+/** 头看向目标（6.28）：强度（0–1）、目标点 */
+export const GAZE_PROPS = ['gaze', 'gazeX', 'gazeY', 'gazeZ'] as const;
+export const isGaze = (p: string): p is typeof GAZE_PROPS[number] => GAZE_PROPS.some((k) => k === p);
+export const hasGaze = (layer: RoleLayer): boolean => jointsOf(layer).includes('head');
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
+  gaze: 1, gazeX: 0, gazeY: 0, gazeZ: 0,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
@@ -79,6 +84,7 @@ export interface CreatureFields {
   items?: { mainHand?: unknown; offHand?: unknown };
   armor?: { head?: unknown };
   ik?: unknown;
+  gaze?: unknown;
 }
 
 /** 这个控制量能不能写、写这个值对不对。幼年的只有姿势和攻击姿势 */
@@ -130,6 +136,7 @@ export function retargetCreature<T extends CreatureFields>(layer: T, entity: Cre
     else drop('items');
   }
   if (!rig.reach) drop('ik');
+  if (!hasGaze({ type: 'entity', entity, baby: next.baby ?? false })) drop('gaze');
   if (next.armor && !allowsArmor(entity, next.armor)) {
     const { head, ...rest } = next.armor;
     const kept = { ...(rig.armor && rest), ...(head !== undefined && allowsArmor(entity, { head }) && { head }) };
@@ -160,7 +167,7 @@ export function fitCreaturePatch(before: CreatureFields, next: Record<string, un
   if (!CREATURES.some((c) => c === next.entity)) return;
   const from = { ...next, entity: before.entity } as unknown as CreatureFields;
   const fitted = retargetCreature(from, next.entity as Creature) as unknown as Record<string, unknown>;
-  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor', 'ik']) {
+  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor', 'ik', 'gaze']) {
     if (k in fields) continue;
     if (fitted[k] === undefined) delete next[k];
     else next[k] = fitted[k];

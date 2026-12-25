@@ -157,3 +157,40 @@ test('T-ANIM-200 挂在部位上：检查器里挂上、换部位、对准、拿
   await dispatch(page, 'undo');
   expect(await layers(page)).toHaveLength(2);
 });
+
+const steps = (from: number, to: number, n: number) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
+const near = async (page: Page, id: string) => (await layers(page)).find((l) => l.id === id)! as LayerJson & Record<string, unknown>;
+
+/** 一个正面朝镜头的玩家，选中它 */
+async function actor(page: Page, fields: Record<string, unknown> = {}, values: Record<string, number> = {}): Promise<string> {
+  const id = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  await dispatch(page, 'animUpdateLayer', { layer: id, fields: { name: '小明', action: 'idle', size: 300, ...fields } });
+  await dispatch(page, 'animSetPropValues', { layer: id, values });
+  await ready(page);
+  return id;
+}
+const keys = async (page: Page, layer: string, prop: string, list: readonly (readonly [number, number])[]) => {
+  for (const [t, v] of list) await dispatch(page, 'animSetKeyframe', { layer, prop, t, v });
+};
+
+test('T-ANIM-201 头看向目标：检查器里打开、换目标、改限制，能撤销', async () => {
+  const page = await start();
+  const ball = String(await dispatch(page, 'animAddLayer', { type: 'block' }));
+  await dispatch(page, 'animUpdateLayer', { layer: ball, fields: { name: '球', size: 60 } });
+  await dispatch(page, 'animSetPropValues', { layer: ball, values: { x: -420, y: 180, z: 260 } });
+  await keys(page, ball, 'x', [[0.2, -420], [0.9, 420]]);
+  const me = await actor(page);
+  await page.getByTestId('anim-gaze-on').click();
+  await expect.poll(async () => (await near(page, me)).gaze).toMatchObject({ limit: 75, body: 0.2, delay: 0.15 });
+  await ready(page);
+  await pick(page, 'anim-gaze-target', '球');
+  await expect.poll(async () => (await near(page, me)).gaze).toMatchObject({ target: ball });
+  expect((await near(page, me)).props).not.toHaveProperty('gazeX');
+  await page.getByTestId('anim-gaze-limit').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('gaze-panel.png') });
+  await film(page, 'gaze', steps(0.2, 1.4, 12));
+  await dispatch(page, 'undo');
+  expect((await near(page, me)).gaze).not.toHaveProperty('target');
+  await dispatch(page, 'undo');
+  expect(await near(page, me)).not.toHaveProperty('gaze');
+});

@@ -36,6 +36,11 @@ const operation = z.discriminatedUnion('op', [
     op: z.literal('setIk'), id: layer, limb: limb.optional().describe('Required for a character, left out for a bone layer'), on: z.boolean().optional().describe('false removes the goal and its keyframes'),
     target: layer.nullable().optional().describe('Layer to reach for. null is a fixed point'), create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to use as the target, placed where the hand or foot is'), at: t.optional(),
   }).describe('Make a hand, foot or bone reach a point or a layer; the elbow or knee bends by itself'),
+  z.strictObject({
+    op: z.literal('setGaze'), id: layer, on: z.boolean().optional().describe('false removes the gaze and its keyframes'), target: layer.nullable().optional().describe('Layer to look at. null is a fixed point'),
+    create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to look at, placed in front of the face'), at: t.optional(),
+    limit: z.number().min(0).max(180).optional().describe('How far the head may turn, degrees, default 75'), body: z.number().min(0).max(1).optional().describe('Share of the turn taken by the whole body, default 0.2'), delay: z.number().min(0).max(2).optional().describe('Seconds the head lags behind the target, default 0.15'),
+  }).describe('Make the head of a character keep looking at a layer or point'),
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
   z.strictObject({
     op: z.literal('attach'), id: layer, to: layer.nullable().describe('Player, entity or model layer. null takes it off'), part: z.string().min(1).max(256).optional().describe('Part of the character (head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing, jaw) or bone name of the model'),
