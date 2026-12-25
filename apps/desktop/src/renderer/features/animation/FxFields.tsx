@@ -3,7 +3,7 @@ import { BlockPicker, BooleanField, ColorField, EnumField, ScrubNumberField, See
 import { Switch } from '@allay/ui/components/switch';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, MAX_FX_PARTICLES, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
+import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, MAX_FX_PARTICLES, ROPE_STYLES, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { fxTargets, sceneOf } from '../../../shared/animation/scene3d';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
@@ -36,14 +36,15 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
 }) {
   const { t } = useTranslation();
   const label = (key: string) => t(`anim.fx.${key}`);
+  const rope = layer.kind === 'rope';
   const beam = layer.kind === 'beam';
   const burst = layer.kind === 'explosion' || (layer.kind === 'debris' && !layer.emit);
   const values = fxNumbers(layer);
   // 换种类时回到那种特效的缺省值：烟的重力、大小放到光束上没有意义
-  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
   const targets = fxTargets(doc, layer.id);
   const fields = FX_FIELDS[layer.kind].filter((k) => k !== 'reach' || !layer.target);
-  const lit = layer.lit ?? (layer.kind !== 'beam' && FX_PARTS[layer.kind].at(-1)!.lit);
+  const lit = layer.lit ?? (layer.kind === 'rope' || (layer.kind !== 'beam' && FX_PARTS[layer.kind].at(-1)!.lit));
   return (
     <>
       <Row label={label('kind')}>
@@ -54,20 +55,30 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
           <BlockPicker value={layer.block ?? 'minecraft:stone'} onChange={(v) => set({ block: v, state: undefined })} label={label('block')} testId="anim-fx-block" />
         </Row>
       )}
+      {rope && (
+        <Row label={label('style')}>
+          <EnumField value={layer.rope ?? 'lead'} label={label('style')} testId="anim-fx-rope" options={ROPE_STYLES.map((k) => ({ value: k, label: label(`ropes.${k}`) }))} onChange={(v) => set({ rope: v, block: undefined })} />
+        </Row>
+      )}
+      {rope && targets.length > 0 && (
+        <Row label={label('start')}>
+          <EnumField value={layer.start ?? NONE} label={label('start')} testId="anim-fx-start" options={[{ value: NONE, label: label('itself') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ start: v === NONE ? undefined : v })} />
+        </Row>
+      )}
       {targets.length > 0 && (
-        <Row label={label(beam ? 'aim' : 'target')}>
-          <EnumField value={layer.target ?? NONE} label={label(beam ? 'aim' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
+        <Row label={label(rope ? 'end' : beam ? 'aim' : 'target')}>
+          <EnumField value={layer.target ?? NONE} label={label(rope ? 'end' : beam ? 'aim' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
         </Row>
       )}
       {fields.map((k) => (
-        <Row key={k} label={label(beam && k === 'speed' ? 'scroll' : beam && k === 'size' ? 'width' : k === 'count' && !burst ? 'alive' : k)}>
+        <Row key={k} label={label(rope && k === 'size' ? 'block1' : beam && k === 'speed' ? 'scroll' : beam && k === 'size' ? 'width' : k === 'count' && !burst ? 'alive' : k)}>
           <ScrubNumberField value={values[k]} {...RANGE[k]} label={label(k)} testId={`anim-fx-${k}`} onChange={(v) => set({ [k]: k === 'count' ? Math.round(v) : v })} />
         </Row>
       ))}
       <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
         <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} testId="anim-fx-color" />
       </Row>
-      {!beam && (
+      {!beam && !rope && (
         <Row label={label('colorTo')}>
           <div className="flex h-7 items-center gap-2">
             <Switch checked={!!layer.colorTo} onCheckedChange={(on) => set({ colorTo: on ? '#FF5A1F' : undefined })} aria-label={label('colorTo')} data-testid="anim-fx-color-to" />
@@ -75,10 +86,10 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
           </div>
         </Row>
       )}
-      <Row label={label('texture')}>
+      {(!rope || layer.rope === 'chain') && <Row label={label('texture')}>
         <TextureField value={layer.texture ?? ''} onChange={(v) => set({ texture: v || undefined })} allowFile={false} label={label('texture')} testId="anim-fx-texture" />
-      </Row>
-      {!beam && !burst && (
+      </Row>}
+      {!beam && !rope && !burst && (
         <Row label={label('prewarm')}>
           <BooleanField value={layer.prewarm === true} onChange={(v) => set({ prewarm: v || undefined })} label={label('prewarm')} testId="anim-fx-prewarm" />
         </Row>
@@ -88,7 +99,7 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
           <BooleanField value={lit} onChange={(v) => set({ lit: v })} label={label('lit')} testId="anim-fx-lit" />
         </Row>
       )}
-      {!beam && (
+      {!beam && !rope && (
         <Row label={t('anim.repeat.seed')}>
           <SeedField value={layer.seed} onChange={(v) => set({ seed: v })} label={t('anim.repeat.seed')} />
         </Row>

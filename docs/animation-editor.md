@@ -946,7 +946,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 ## 13. 特效
 
-图层类型 `fx`，`kind` 有六种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+图层类型 `fx`，`kind` 有七种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
 
 ### 13.1 字段
 
@@ -993,6 +993,26 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-107 | 从菜单加、换种类、跟着图层、撤销 | `tests/e2e/anim-fx.spec.ts` |
 
 用本机的原版素材看过五种特效（截图不进仓库）。没有验证的：真实剪辑软件、几千颗大粒子在低端显卡上的帧率。
+
+### 13.4 绳子
+
+`kind` 是 `rope`。添加菜单里有“绳子”，选中了角色或方块时直接接在它身上。
+
+| 字段 | 含义 |
+|---|---|
+| `rope` | `lead` 拴绳（默认）、`line` 钓鱼线、`chain` 锁链。锁链的贴图取自方块 `block`（默认铁锁链，能换铜锁链），也能用 `texture` 换 |
+| `start` | 起点接在哪个图层上，图层自己的 `x`、`y`、`z` 是相对它的偏移。不写时从图层自己的位置开始（也就跟着父级） |
+| `target` | 另一头接在哪个图层上。不写时从起点垂下来，长 `reach` |
+| `size` | 一格多大，粗细和链环按它算；和角色的大小一致就对得上 |
+| `color` | `#FFFFFF` 是原来的颜色（拴绳的棕、钓鱼线的黑）；拴绳和锁链是乘上去 |
+
+- **松紧**是属性 `slack`：绳子比两头的直线长多少，0 是绷直，默认 0.1，能打关键帧。形状是悬链线，每段一样长，链环不会拉伸。`draw` 是放出来多少。
+- **摆动**：两头动时中间跟不上，停下后荡过头再停住。做法是把绳子当成一个摆，取它对过去几秒两头位置的响应，所以只由时刻决定，乱序取帧一样。下垂越浅荡得越快、幅度越小，绷直就不荡。
+- 要接在手、脖子这种地方：放一个空对象当角色的子图层，摆到那里，再把绳子接在空对象上。图层能挂在部位上以后，把空对象（或起点这一头的绳子）挂上去就跟着手摆。
+- 绳子不认地面和方块，太松时会穿过去；不投影子。光路追踪预览和光影包里叠在画面上。
+- 命令是 `animAddLayer` 的 `fx`；MCP 里就是 `fx` 图层。
+
+验收 T-ANIM-ROPE：`tests/unit/T-ANIM-ROPE.rope.test.ts`、`tests/engine/anim-rope.spec.ts`。
 
 ## 14. 碎裂
 

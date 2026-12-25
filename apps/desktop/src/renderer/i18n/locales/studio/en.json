@@ -792,7 +792,8 @@
       "rightElbow": "Right elbow",
       "leftElbow": "Left elbow",
       "rightKnee": "Right knee",
-      "leftKnee": "Left knee"
+      "leftKnee": "Left knee",
+      "slack": "Slack"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -1261,7 +1262,8 @@
         "sparks": "Sparks",
         "trail": "Trail",
         "beam": "Beam",
-        "debris": "Debris"
+        "debris": "Debris",
+        "rope": "Rope"
       },
       "target": "Follow layer",
       "aim": "Aim at layer",
@@ -1291,8 +1293,19 @@
         "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
         "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
         "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow.",
-        "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever."
-      }
+        "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever.",
+        "rope": "Tie each end to a layer. The rope hangs between them and swings when they move. Slack is how much longer it is than the straight line between the ends: 0 is taut, and you can keyframe it. With a start layer, the position of this layer is an offset from it."
+      },
+      "style": "Style",
+      "ropes": {
+        "lead": "Lead",
+        "line": "Fishing line",
+        "chain": "Chain"
+      },
+      "start": "Start",
+      "end": "End",
+      "itself": "Position of this layer",
+      "block1": "Size of a block"
     },
     "shatter": {
       "title": "Shatter",

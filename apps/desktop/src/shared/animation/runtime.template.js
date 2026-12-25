@@ -81,8 +81,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -1552,6 +1552,55 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     disposables.push(geometry, material);
     return mesh;
   }
+  const ROPE_VERTEX = `
+    attribute vec4 fxColor;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main() {
+      vUv = uv;
+      vColor = fxColor;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const ropeFragment = (textured) => `
+    ${textured ? 'uniform sampler2D uTex;' : ''}
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main() {
+      vec4 c = ${textured ? 'textureGrad(uTex, vec2(vUv.x, fract(vUv.y)), dFdx(vUv), dFdy(vUv))' : 'vec4(1.0)'};
+      if (c.a < 0.5) discard;
+      gl_FragColor = vec4(c.rgb * vColor.rgb, vColor.a);
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 绳子分几段画 */
+  const ROPE_SEGMENTS = 48;
+  /**
+   * 挂在两点之间、长 length 的绳子（悬链线）。返回 (从起点数的长度, 位置) => void。
+   * 绷直时是直线；两头上下对齐时按几乎对齐的解，水平方向压扁
+   */
+  function hang(from, to, length) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const straight = Math.hypot(dx, dy, dz);
+    const level = Math.hypot(dx, dz);
+    const line = (s, out) => out.set(from.x + (dx * s) / length, from.y + (dy * s) / length, from.z + (dz * s) / length);
+    if (length <= straight * 1.00001 || length < 1e-6) return line;
+    const h = Math.max(level, length * 0.01);
+    const ratio = Math.sqrt(Math.max(0, length * length - dy * dy)) / h;
+    if (ratio < 1.00001) return line;
+    // sinh(x) / x = ratio
+    let x = ratio < 3 ? Math.sqrt(6 * (ratio - 1)) : Math.log(2 * ratio) + Math.log(Math.log(2 * ratio));
+    for (let i = 0; i < 8; i++) x -= (Math.sinh(x) - ratio * x) / (Math.cosh(x) - ratio);
+    const a = h / (2 * x);
+    const first = h / 2 - a * Math.asinh(dy / (2 * a * Math.sinh(x)));
+    const lowest = Math.sinh(-first / a);
+    const top = Math.sqrt(1 + lowest * lowest);
+    return (s, out) => {
+      const v = lowest + s / a;
+      const across = (first + a * Math.asinh(v)) / h;
+      return out.set(from.x + dx * across, from.y + a * (Math.sqrt(1 + v * v) - top), from.z + dz * across);
+    };
+  }
   const fxColor = new THREE.Color();
   /** 有阻力时飞了 s 秒，等于没有阻力时飞了多少秒；往下掉了多少 */
   const fxReach = (k, s) => (k > 1e-4 ? (1 - Math.exp(-k * s)) / k : s);
@@ -1699,6 +1748,129 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         }
       };
       late.push(finish);
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
+    if (def.kind === 'rope') {
+      const style = def.rope || 'lead';
+      const chain = style === 'chain';
+      const particle = chain && !def.texture ? await ctx.resources.blockParticle(def.block || 'minecraft:iron_chain') : null;
+      const tex = particle ? particle.texture : chain ? await ctx.resources.texture(def.texture) : null;
+      // 白色是原来的颜色：拴绳的棕、钓鱼线的黑
+      const plain = def.color.toUpperCase() === '#FFFFFF';
+      if (style === 'lead') color.multiply(new THREE.Color('#80664D'));
+      else if (style === 'line' && plain) color.set('#141414');
+      const geometry = new THREE.InstancedBufferGeometry();
+      const corners = ROPE_SEGMENTS * 8;
+      const dynamic = (name, n) => {
+        const attribute = new THREE.BufferAttribute(new Float32Array(corners * n), n);
+        attribute.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(name, attribute);
+        return attribute;
+      };
+      const place = dynamic('position', 3);
+      const uv = dynamic('uv', 2);
+      const tone = dynamic('fxColor', 4);
+      const quads = [];
+      for (let i = 0; i < corners; i += 4) quads.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      geometry.setIndex(quads);
+      const m = material(ROPE_VERTEX, ropeFragment(chain), chain ? { uTex: { value: tex } } : {}, true);
+      m.side = THREE.DoubleSide;
+      holder.add(fxMesh(geometry, m, () => 1, stage, index));
+      const width = { lead: 0.06, line: 0.02, chain: 3 / 16 }[style];
+      const lit = !!stage && stage.lit && def.lit !== false;
+      const from = new THREE.Vector3();
+      const to = new THREE.Vector3();
+      const sway = new THREE.Vector3();
+      const side = new THREE.Vector3();
+      const along = new THREE.Vector3();
+      const wide = [new THREE.Vector3(), new THREE.Vector3()];
+      const light = new THREE.Color();
+      const world = new THREE.Vector3();
+      const points = Array.from({ length: ROPE_SEGMENTS + 1 }, () => new THREE.Vector3());
+      /** 一头在 t 时刻的位置（所在合成的坐标）。另一头没接东西时返回 false */
+      const endAt = (last, t, out) => {
+        const id = last ? def.target : def.start;
+        const held = byId.has(id) ? layers[byId.get(id)] : null;
+        if (last && !held) return false;
+        if (held) chainAt(held, t, emitter);
+        if (!last && held) emitter.multiply(localThen(self(), t, own));
+        else if (!last) chainAt(self(), t, emitter);
+        out.setFromMatrixPosition(emitter);
+        return true;
+      };
+      late.push(() => {
+        if (!now.visible) return;
+        const t = now.t;
+        fxBase(self(), holder.matrix);
+        holder.matrixWorldNeedsUpdate = true;
+        const drawn = Math.min(1, Math.max(0, now.draw));
+        endAt(false, t, from);
+        const block = v.size * Math.hypot(emitter.elements[0], emitter.elements[1], emitter.elements[2]);
+        const tied = endAt(true, t, to);
+        if (!tied) to.set(from.x, from.y - (v.reach * block) / v.size, from.z);
+        const straight = from.distanceTo(to);
+        const length = straight * (tied ? 1 + Math.max(0, sample(self().tracks.slack, t)) : 1);
+        holder.visible = drawn > 0 && straight > 1e-6;
+        if (!holder.visible) return;
+        const at = hang(from, to, length);
+        // 两头动的时候，中间跟不上，过头再荡回来：当成一个挂在绳子中间的摆，取它在过去这段时间里的响应
+        at(length / 2, p);
+        const sag = tied ? Math.max(0, (from.y + to.y) / 2 - p.y) : length / 2;
+        sway.set(0, 0, 0);
+        if (sag > block * 0.02) {
+          const w = Math.sqrt(28 / Math.max(0.3, sag / block));
+          const step = 3 / (0.24 * w) / 32;
+          let total = 0;
+          for (let i = 1; i <= 32; i++) {
+            const k = Math.exp(-0.24 * w * i * step) * Math.sin(0.97 * w * i * step);
+            total += k;
+            endAt(false, t - i * step, p);
+            if (tied) p.add((endAt(true, t - i * step, q), q)).multiplyScalar(0.5);
+            sway.addScaledVector(p, k);
+          }
+          sway.divideScalar(total).sub(tied ? p.copy(from).add(to).multiplyScalar(0.5) : from).setY(0);
+          // 荡得越远越费劲，最多荡到和下垂的深度一样
+          const off = sway.length();
+          if (off > 1e-6) sway.multiplyScalar((sag * Math.tanh(off / sag)) / off);
+        }
+        for (let i = 0; i <= ROPE_SEGMENTS; i++) {
+          const u = (i / ROPE_SEGMENTS) * drawn;
+          at(length * u, points[i]).addScaledVector(sway, tied ? 4 * u * (1 - u) : u * u);
+        }
+        // 两片十字交叉的带子；侧面取和两头连线垂直的水平方向，整根绳子不打转
+        side.set(from.z - to.z, 0, to.x - from.x);
+        if (side.lengthSq() < 1e-6 * straight * straight) side.set(0, 0, 1);
+        side.normalize();
+        const emission = glow();
+        const half = (width * block) / 2;
+        for (let i = 0; i < ROPE_SEGMENTS; i++) {
+          const [a, b] = [points[i], points[i + 1]];
+          along.subVectors(b, a).normalize().cross(side).normalize();
+          wide[0].addVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
+          wide[1].subVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
+          const shade = style === 'lead' && i % 2 === 1 ? 0.45 : 1;
+          // fxLight 自己要用 fxColor，先算灯光
+          if (lit) fxLight(stage.lighting, world.copy(a).applyMatrix4(holder.matrix), light);
+          else light.setRGB(1, 1, 1);
+          fxColor.setRGB(color.r * (light.r + emission), color.g * (light.g + emission), color.b * (light.b + emission));
+          for (let k = 0; k < 2; k++) {
+            const n = i * 8 + k * 4;
+            const w = wide[k];
+            place.setXYZ(n, a.x - w.x, a.y - w.y, a.z - w.z);
+            place.setXYZ(n + 1, a.x + w.x, a.y + w.y, a.z + w.z);
+            place.setXYZ(n + 2, b.x + w.x, b.y + w.y, b.z + w.z);
+            place.setXYZ(n + 3, b.x - w.x, b.y - w.y, b.z - w.z);
+            const [v0, v1] = [i, i + 1].map((j) => (length * drawn * j) / ROPE_SEGMENTS / block);
+            uv.setXY(n, (k * 3) / 16, v0);
+            uv.setXY(n + 1, (k * 3 + 3) / 16, v0);
+            uv.setXY(n + 2, (k * 3 + 3) / 16, v1);
+            uv.setXY(n + 3, (k * 3) / 16, v1);
+            for (let c = 0; c < 4; c++) tone.setXYZW(n + c, fxColor.r * shade, fxColor.g * shade, fxColor.b * shade, now.opacity);
+          }
+        }
+        place.needsUpdate = uv.needsUpdate = tone.needsUpdate = true;
+      });
       return { draws, commit: () => undefined, unit: 1 };
     }
 
