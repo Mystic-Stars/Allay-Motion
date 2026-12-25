@@ -175,8 +175,14 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if ((l.type === 'player' || l.type === 'entity') && l.gaze?.target === id) delete l.gaze;
     if (l.type === 'bone' && l.ik?.target === id) delete l.ik;
     if (l.matte?.source === id) delete l.matte;
-    if (l.type === 'fx' && l.target === id) delete l.target;
-    if (l.type === 'fx' && l.start === id) delete l.start;
+    if (l.type === 'fx' && l.target === id) {
+      delete l.target;
+      delete l.targetPart;
+    }
+    if (l.type === 'fx' && l.start === id) {
+      delete l.start;
+      delete l.startPart;
+    }
     if (l.links) {
       for (const prop of ANIM_PROPS) {
         const link = l.links[prop];

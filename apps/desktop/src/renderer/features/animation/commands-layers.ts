@@ -309,6 +309,10 @@ export const LAYER_COMMANDS: AnyCommand[] = [
         for (const l of next.layers) if (layers.includes(l.id) && l.type === 'model') l.model = model;
           else if (l.type === 'bone' && l.parent && layers.includes(l.parent) && Object.hasOwn(bones, l.bone)) l.bone = bones[l.bone]!;
           else if (l.attach !== undefined && l.parent && layers.includes(l.parent) && Object.hasOwn(bones, l.attach)) l.attach = bones[l.attach]!;
+          else if (l.type === 'fx') {
+            if (l.start && l.startPart !== undefined && layers.includes(l.start) && Object.hasOwn(bones, l.startPart)) l.startPart = bones[l.startPart]!;
+            if (l.target && l.targetPart !== undefined && layers.includes(l.target) && Object.hasOwn(bones, l.targetPart)) l.targetPart = bones[l.targetPart]!;
+          }
         return next;
       }),
   }),

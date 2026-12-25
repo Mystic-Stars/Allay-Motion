@@ -147,7 +147,7 @@ describe('T-ANIM-200 挂在部位上', () => {
   it('运行时抄的部位表和 roles.ts 一致', () => {
     const own = /const SOCKETS = (\{.*?\});/.exec(readFileSync(new URL('../../apps/desktop/src/shared/animation/runtime.template.js', import.meta.url), 'utf8'))![1]!;
     expect(new Function(`return ${own}`)()).toEqual(SOCKETS);
-    expect(socketsOf({ type: 'player' } as never)).toEqual(['head', 'body', 'rightHand', 'leftHand', 'rightFoot', 'leftFoot']);
+    expect(socketsOf({ type: 'player' } as never)).toEqual(['head', 'neck', 'body', 'rightHand', 'leftHand', 'rightFoot', 'leftFoot']);
   });
 
   it('挂在模型的骨骼上：跟着骨骼图层转，放大也跟着', async () => {

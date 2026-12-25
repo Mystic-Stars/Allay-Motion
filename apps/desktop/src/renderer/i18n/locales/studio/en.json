@@ -928,6 +928,7 @@
       "rightWing": "Right wing",
       "leftWing": "Left wing",
       "jaw": "Jaw",
+      "neck": "Neck",
       "slot": {
         "head": "Head",
         "chest": "Chest",
@@ -1579,6 +1580,9 @@
       "start": "Start",
       "end": "End",
       "itself": "Position of this layer",
+      "whole": "Whole layer",
+      "startPart": "Start part",
+      "targetPart": "End part",
       "block1": "Size of a block",
       "drops": "Density",
       "around": "Reach around camera",

@@ -472,8 +472,8 @@ export interface PlayerArmor {
   feet?: ArmorPiece;
 }
 
-/** 部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底） */
-export type AnchorAt = 'pivot' | 'center' | 'end';
+/** 部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底），under 是静止时朝下那一面的中心（头的下巴底下） */
+export type AnchorAt = 'pivot' | 'center' | 'end' | 'under';
 
 /** 玩家模型：object 加进场景（1 格 = 1 单位，脚底中心在原点，y 朝上）；setPose 随时改姿势（在 update 里按 t 算） */
 export interface PlayerHandle {

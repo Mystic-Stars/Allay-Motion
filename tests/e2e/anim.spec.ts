@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchApp, makeUserDataDir, removeUserDataDir, ROOT, type Launched } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, ROOT, type Launched } from './helpers';
 
 // 2026-11 反馈：开发模式、内嵌代码编辑器、动画工作区（docs/animation-editor.md；docs/decisions.md“2026-11 反馈”）。
 // 判定用状态轮询（预览是否就绪、热重载完成的次数、画面哈希），不依赖固定的等待时间。窗口不显示、不抢焦点。
@@ -101,6 +101,7 @@ test('T-ANIM-3 新建动画、加图层、打关键帧、预览更新、撤销�
   await expect(page.getByTestId('anim-timeline')).toBeVisible();
   await expect(page.getByTestId('anim-layer')).toHaveCount(1);
   await ready(page);
+  await layoutSettled(page);
   const h0 = await hash(page, 0.8);
 
   // 加一个色块、给它打关键帧：画面变了
@@ -142,6 +143,7 @@ test('T-ANIM-3 新建动画、加图层、打关键帧、预览更新、撤销�
 
   // 写错：列出原因，预览保持
   await ready(page);
+  await layoutSettled(page);
   const good = await hash(page, 0.5);
   await fill('{ "kind": "allay-animation", oops }');
   await expect(page.getByTestId('anim-code-issues')).toBeVisible({ timeout: 10_000 });

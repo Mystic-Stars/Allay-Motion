@@ -923,6 +923,7 @@
       "rightWing": "右翅",
       "leftWing": "左翅",
       "jaw": "下颌",
+      "neck": "脖子",
       "slot": {
         "head": "头部",
         "chest": "胸部",
@@ -1568,6 +1569,9 @@
       "start": "这一头",
       "end": "另一头",
       "itself": "图层自己的位置",
+      "whole": "整个图层",
+      "startPart": "这一头的部位",
+      "targetPart": "另一头的部位",
       "block1": "一格大小",
       "drops": "雨雪密度",
       "around": "镜头周围多远",

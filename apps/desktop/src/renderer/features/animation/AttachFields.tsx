@@ -17,9 +17,10 @@ import { readSockets } from './sockets';
 const NONE = '_';
 
 /** 部位叫什么：人形的手脚叫手脚，四条腿的叫前腿后腿 */
-function partName(t: (key: string) => string, host: Layer, part: string): string {
+export function partName(t: (key: string) => string, host: Layer, part: string): string {
   const socket = SOCKETS[part as keyof typeof SOCKETS] as (typeof SOCKETS)[keyof typeof SOCKETS] | undefined;
   if (host.type === 'model' || !socket) return part;
+  if (part === 'neck') return t('anim.role.neck');
   const joint = jointName(host, socket[0]);
   return joint === socket[0] && /Hand|Foot/.test(part) ? t(`anim.limbs.names.${part}`) : t(`anim.role.${joint}`);
 }
