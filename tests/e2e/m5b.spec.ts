@@ -362,6 +362,7 @@ test.describe('启动画面（7.5 第 1 项、7.6 C）', () => {
       ALLAY_E2E_GAME_APPDATA: join(dir, 'no-game'),
       ALLAY_E2E_MOJANG_ORIGIN: 'http://127.0.0.1:9',
       ALLAY_E2E_MASCOT_DIR: mascotDir,
+      ALLAY_E2E_OWNER_PID: String(process.pid),
     });
     seedSettings(dir);
     const app = await electron.launch({ executablePath: ELECTRON_PATH, args: [DESKTOP_DIR], env, cwd: DESKTOP_DIR });

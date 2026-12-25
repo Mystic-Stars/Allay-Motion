@@ -81,6 +81,8 @@ export function appEnv(userDataDir: string, extraEnv: Record<string, string> = {
   // 悦灵的烘焙产物：默认指向一个不存在的目录，界面用 CSS 占位。这台机器上烘焙过的真实产物（原版贴图的派生图像）
   // 不进任何测试和截图基线；需要图集的测试（m5b.spec.ts）自己生成假图集并覆盖这个变量
   env.ALLAY_E2E_MASCOT_DIR = join(userDataDir, 'no-mascot');
+  // 测试进程被强行结束时应用跟着退出，不留在后台占 CPU
+  env.ALLAY_E2E_OWNER_PID = String(process.pid);
   Object.assign(env, extraEnv);
   return env;
 }
@@ -89,7 +91,11 @@ export async function launchApp(userDataDir: string, extraEnv: Record<string, st
   const env = appEnv(userDataDir, extraEnv);
   if (!opts.firstRun) seedSettings(userDataDir);
   const app = await electron.launch({ executablePath: ELECTRON_PATH, args: [DESKTOP_DIR, ...(opts.args ?? [])], env, cwd: DESKTOP_DIR });
-  const page = await app.firstWindow();
+  // 窗口没出来也要关掉应用：调用者还没拿到它，关不了
+  const page = await app.firstWindow().catch(async (error: unknown) => {
+    await app.close().catch(() => undefined);
+    throw error;
+  });
   const waitFor = opts.waitFor ?? '[data-testid="topbar"]';
   try {
     await page.waitForSelector(waitFor);
