@@ -1,5 +1,5 @@
 // 给外部客户端看的脚本指南（docs/animation-editor.md 15.11）：名字和说明取自 script-api.ts，和编辑器的补全是同一份。
-import { AnimationDocSchema, MAX_COPIES, MAX_DRAWN_COPIES, newAnimationDoc } from './schema';
+import { ANIM_PROPS, AnimationDocSchema, MAX_COPIES, MAX_DRAWN_COPIES, newAnimationDoc } from './schema';
 import { SCRIPT_LAYER_MEMBERS, SCRIPT_NAMES, type ScriptName } from './script-api';
 import { SCRIPT_EXAMPLES, scriptExample } from './script-examples';
 import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS } from './script';
@@ -25,9 +25,9 @@ export function scriptGuide() {
   return {
     rules: [...RULES],
     globals: Object.fromEntries(SCRIPT_NAMES.map((n) => [n.name, entry(n)])),
-    // 图层的属性很多：名字在 get_animation_format 的 propDefaults 里，这里只列特有的
+    // 图层的属性很多：这里只列名字，写法都一样
     layerMembers: Object.fromEntries(SCRIPT_LAYER_MEMBERS.slice(0, SCRIPT_LAYER_MEMBERS.findIndex((m) => m.name === 'x')).map((n) => [n.name, entry(n)])),
-    layerProperties: 'Every animatable property is a number you can read and write: the keys of propDefaults in get_animation_format.',
+    layerProperties: { note: 'Numbers you can read, and write inside onFrame. Defaults are in propDefaults of get_animation_format, which also says which layer types and fields a property needs.', names: [...ANIM_PROPS] },
     examples: Object.fromEntries(SCRIPT_EXAMPLES.map((kind) => [kind, scriptExample(kind, doc, 'en')])),
     limits: { chars: MAX_SCRIPT_CHARS, params: MAX_SCRIPT_PARAMS },
   };
