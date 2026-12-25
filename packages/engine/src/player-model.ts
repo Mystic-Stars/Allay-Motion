@@ -17,6 +17,7 @@ import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
 import { attachArmor, poseElytra } from './player-armor';
+import { attachFace } from './player-face';
 import { makeDataTexture, textureInfo } from './resources';
 import { HEAD_DEFAULT } from './entity-models';
 import { addLimbBends, setHandGrip } from './limb-bend';
@@ -445,6 +446,7 @@ export async function createPlayerHandle(
       slots = await attachHeldItems(items, { right: { arm: model.parts.rightArm, shift: [s, 0, 0] }, left: { arm: model.parts.leftArm, shift: [-s, 0, 0] } }, held);
     }
   }
+  const face = opts?.face && loaded.texture ? attachFace(model.parts.head, loaded.texture, opts.face, LEVEL_LIGHTS) : null;
   const bend = opts?.bend === true ? addLimbBends(model.parts, model.object) : null;
   const raised = { right: items?.mainHand !== undefined, left: items?.offHand !== undefined };
   const setPose = (p: PlayerPose) => {
@@ -455,6 +457,7 @@ export async function createPlayerHandle(
     poseElytra(model.parts, p.elytraSpread ?? 0, p.crouch === true);
     syncHandSlots(slots);
     bend?.(p.bends, p.reach);
+    face?.setPose(p.face);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});

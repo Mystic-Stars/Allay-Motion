@@ -194,3 +194,51 @@ test('T-ANIM-201 头看向目标：检查器里打开、换目标、改限制，
   await dispatch(page, 'undo');
   expect(await near(page, me)).not.toHaveProperty('gaze');
 });
+
+test('T-ANIM-202 表情：打开、快速表情、框五官、改颜色，能撤销', async () => {
+  const page = await start();
+  const me = await actor(page, { size: 620 }, { y: -330 });
+  // 导入自己的皮肤：只替代系统的选文件窗口
+  await launched!.app.evaluate(({ dialog }, path) => {
+    (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, join(dir, 'actor.png'));
+  await page.getByTestId('anim-player-skin-select').click();
+  await page.getByTestId('anim-player-skin-import').click();
+  await expect.poll(async () => (await near(page, me)).skin).toMatchObject({ source: 'user' });
+  const face = async () => (await near(page, me)).expression as Record<string, unknown> | undefined;
+  await page.getByTestId('anim-face-on').click();
+  await expect.poll(face).toEqual({ blink: { every: 3.5 } });
+  await ready(page);
+  await page.getByTestId('anim-face-happy').click();
+  await expect.poll(async () => (await near(page, me)).props.smile).toBe(1);
+  // 在脸上拖出一只大眼睛
+  const map = page.getByTestId('anim-face-map');
+  await expect(map.locator('img')).toBeVisible();
+  await map.scrollIntoViewIfNeeded();
+  const box = (await map.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + ((x + 0.5) * box.width) / 8, box.y + ((y + 0.5) * box.height) / 8] as const;
+  await page.mouse.move(...at(0, 3));
+  await page.mouse.down();
+  await page.mouse.move(...at(1, 4));
+  await page.mouse.move(...at(2, 4));
+  await page.mouse.up();
+  await expect.poll(face).toMatchObject({ rightEye: [0, 3, 3, 2] });
+  await map.focus();
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(face).toMatchObject({ rightEye: [0, 3, 2, 2] });
+  await page.screenshot({ path: test.info().outputPath('face-panel.png') });
+  await page.getByTestId('anim-face-reset').click();
+  await expect.poll(face).toEqual({ blink: { every: 3.5 } });
+  await ready(page);
+  await page.getByTestId('anim-face-iris-add').click();
+  await expect.poll(face).toMatchObject({ colors: { iris: '#3B6FD4' } });
+  await dispatch(page, 'undo');
+  expect(await face()).not.toHaveProperty('colors');
+  await dispatch(page, 'animSetPropValues', { layer: me, values: { smile: 0, mouthWide: 0, browRight: 0, browLeft: 0, lidRight: 0, lidLeft: 0 } });
+  await keys(page, me, 'mouthOpen', [[0, 0], [0.12, 0.8], [0.26, 0.2], [0.4, 0.6], [0.55, 0]]);
+  await keys(page, me, 'mouthWide', [[0, 0], [0.12, 0], [0.26, 0.7], [0.4, -0.6], [0.55, 0]]);
+  await keys(page, me, 'eyeX', [[0.6, 0], [0.75, -1], [1, 1], [1.2, 0]]);
+  await keys(page, me, 'smile', [[1.2, 0], [1.45, 1]]);
+  await film(page, 'face', steps(0, 1.5, 16));
+  await film(page, 'blink', steps(0.5, 3.5, 91).slice(0, 48));
+});

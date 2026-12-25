@@ -637,6 +637,32 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 测试：T-ANIM-201。
 
+### 6.29 表情
+
+玩家写上 `expression`，脸上的眼睛、眉毛和嘴就能动，任何皮肤都行。
+
+- **怎么画**：在脸前面 0.1 个像素的地方贴小方块，盖住皮肤上画的五官（引擎的 `player-face.ts`）。颜色默认直接指到皮肤上的像素：眼珠就是皮肤的眼珠，挪开以后空出来的地方用眼白补，眼皮用眼睛下面的肤色，睫毛是压暗的肤色，眉毛用头发。嘴里、牙齿、舌头皮肤上没有，用固定的颜色。`colors` 能改。
+- **不做表情时**除了眉毛什么都不画，还是皮肤原来的脸。皮肤自己画了眉毛的写 `brows: false`。
+- **五官在哪里**：默认是史蒂夫的位置。别的皮肤在检查器里的脸上拖方框，或写 `rightEye`、`leftEye`、`mouth`：`[x, y, 宽, 高]`，8 × 8 的脸、左上角 (0, 0)、从正面看。眼珠是靠鼻子的一半。眼睛画在外套层上的皮肤用 `over: true`。
+- **属性**（平时都是 0，都能打关键帧、能链接）：
+
+| 属性 | 范围 | 意思 |
+|---|---|---|
+| `eyeX`、`eyeY` | −1–1 | 眼珠往角色的左边、往上 |
+| `lidRight`、`lidLeft` | 0–1 | 1 闭上；只动一只是眨单眼 |
+| `browRight`、`browLeft` | −1–1 | 抬起、压低 |
+| `browTilt` | −1–1 | 1 皱眉，−1 八字眉 |
+| `mouthOpen` | 0–1 | 张嘴，大了露出牙齿和舌头 |
+| `mouthWide` | −1–1 | 嘟嘴、咧开 |
+| `smile` | −1–1 | 嘴角 |
+
+- **口型**就是 `mouthOpen` 和 `mouthWide` 两条曲线，以后对口型往里写关键帧。
+- **自动眨眼** `blink: { every, seed? }`：每段 `every` 秒里眨一次，时刻由种子定，偶尔连眨两下，闭 0.08 秒、睁 0.15 秒。不写种子时按图层 ID，几个角色不会一起眨。只看时间和种子。手写的眼皮更低时以手写的为准。
+- **和“看向目标”一起用**：眼睛不等，先看过去，头晚一点跟上；头转到限制以后剩下的由眼珠补。
+- “快速表情”把一组数值设到播放头这一刻，有关键帧的打关键帧，没有的直接改。
+
+测试：T-ANIM-202。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -738,6 +764,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 整条轨道自动平滑，首尾停稳或不减速 | T-ANIM-166（单元、端到端） | 是 | 没有 |
 | 整幅合成的上限按画布算，满了时新图层有地方放 | T-ANIM-167（`tests/unit/T-ANIM-167.composition-limit.test.ts`、`tests/engine/anim-scene3d.spec.ts`） | 是（1080p 14 份） | 没有 |
 | 挂在部位上：跟着手掌、骨骼的最后位置，挂上和取下不跳，双手握，乱序一致 | T-ANIM-200（`tests/unit/T-ANIM-200.attach.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
+| 表情：不动时是原来的脸，眼珠不出眼眶，眨眼由种子和时间定，眼睛先于头 | T-ANIM-202（`tests/unit/T-ANIM-202.face.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 头看向目标：强度、限制、身体分担、晚一点跟上，绕到身后不甩头，乱序一致 | T-ANIM-201（`tests/unit/T-ANIM-201.gaze.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 描边绘制（线从左端、描边沿轮廓，乱序回读与保存重开） | T-ANIM-57（单元、端到端） | 是 | 没有 |
 | 模糊、发光与调整层（调整层收下面的图层，上面的不受影响；乱序回读、撤销、保存重开） | T-ANIM-58（单元、端到端），引擎 T-ENG-COMP-15 | 是 | 没有 |

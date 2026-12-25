@@ -6,7 +6,7 @@ import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval
 import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGaze, isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
+import { isFace, isGaze, isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -412,7 +412,7 @@ export interface SaveOptions {
 /** 图层（和它的骨骼）的关键帧从哪一刻到哪一刻；没有关键帧时为 null */
 export function clipRange(doc: AnimationDoc, layerId: string): { from: number; to: number } | null {
   const times = doc.layers.filter((l) => l.id === layerId || (l.type === 'bone' && l.parent === layerId))
-    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p) && !isGaze(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
+    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p) && !isGaze(p) && !isFace(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
   return times.length > 0 ? { from: Math.min(...times), to: Math.max(...times) } : null;
 }
 

@@ -141,6 +141,43 @@
         "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
       }
     },
+    "face": {
+      "title": "Face",
+      "on": "Animated face",
+      "quick": "Quick look",
+      "quickHint": "Applies at the playhead; animated values get keyframes",
+      "map": "Feature positions",
+      "mapHint": "Drag a box on the face, or move it with the arrow keys and resize with Shift",
+      "reset": "Reset positions",
+      "brows": "Draw brows",
+      "over": "In front of outer layer",
+      "overHint": "For skins with eyes painted on the outer layer",
+      "blink": "Auto blink",
+      "every": "Blink every",
+      "fromSkin": "From skin",
+      "clear": "Take from skin again",
+      "default": "Default color",
+      "parts": {
+        "rightEye": "Right eye",
+        "leftEye": "Left eye",
+        "mouth": "Mouth"
+      },
+      "colors": {
+        "iris": "Iris color",
+        "white": "Eye white color",
+        "lid": "Eyelid color",
+        "brow": "Brow color",
+        "mouth": "Mouth color"
+      },
+      "expressions": {
+        "neutral": "Neutral",
+        "happy": "Smile",
+        "laugh": "Laugh",
+        "surprised": "Surprised",
+        "angry": "Angry",
+        "sad": "Sad"
+      }
+    },
     "gaze": {
       "on": "Look at target",
       "limit": "Max turn",
@@ -759,6 +796,16 @@
       "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
     },
     "propNames": {
+      "eyeX": "Eyes sideways",
+      "eyeY": "Eyes up/down",
+      "lidRight": "Right eyelid",
+      "lidLeft": "Left eyelid",
+      "browRight": "Right brow",
+      "browLeft": "Left brow",
+      "browTilt": "Frown",
+      "mouthOpen": "Mouth open",
+      "mouthWide": "Mouth width",
+      "smile": "Smile",
       "gaze": "Look strength",
       "gazeX": "Look at X",
       "gazeY": "Look at Y",

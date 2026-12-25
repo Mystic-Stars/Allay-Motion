@@ -762,6 +762,193 @@
           "optional": true,
           "signature": "reach?: LimbGoals;",
           "doc": "手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用"
+        },
+        {
+          "name": "face",
+          "kind": "property",
+          "optional": true,
+          "signature": "face?: FacePose;",
+          "doc": "表情；创建时要写 face，否则不起作用"
+        }
+      ]
+    },
+    "PlayerFace": {
+      "doc": "会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸",
+      "members": [
+        {
+          "name": "rightEye",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightEye?: FaceRect;",
+          "doc": "皮肤上右眼（画面左边）、左眼、嘴在哪里；默认是史蒂夫的位置"
+        },
+        {
+          "name": "leftEye",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftEye?: FaceRect;",
+          "doc": ""
+        },
+        {
+          "name": "mouth",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouth?: FaceRect;",
+          "doc": ""
+        },
+        {
+          "name": "brows",
+          "kind": "property",
+          "optional": true,
+          "signature": "brows?: boolean;",
+          "doc": "false：不画眉毛（皮肤自己画了的时候）。默认画，颜色是头发"
+        },
+        {
+          "name": "over",
+          "kind": "property",
+          "optional": true,
+          "signature": "over?: boolean;",
+          "doc": "五官画在头的外套层（帽子）前面：眼睛画在外套上的皮肤用"
+        },
+        {
+          "name": "colors",
+          "kind": "property",
+          "optional": true,
+          "signature": "colors: { … };",
+          "doc": "颜色（#RRGGBB）；不写的从皮肤上取，嘴、牙齿、舌头有固定的默认色",
+          "members": [
+            {
+              "name": "white",
+              "kind": "property",
+              "optional": true,
+              "signature": "white?: string;",
+              "doc": ""
+            },
+            {
+              "name": "iris",
+              "kind": "property",
+              "optional": true,
+              "signature": "iris?: string;",
+              "doc": ""
+            },
+            {
+              "name": "lid",
+              "kind": "property",
+              "optional": true,
+              "signature": "lid?: string;",
+              "doc": ""
+            },
+            {
+              "name": "lash",
+              "kind": "property",
+              "optional": true,
+              "signature": "lash?: string;",
+              "doc": ""
+            },
+            {
+              "name": "brow",
+              "kind": "property",
+              "optional": true,
+              "signature": "brow?: string;",
+              "doc": ""
+            },
+            {
+              "name": "mouth",
+              "kind": "property",
+              "optional": true,
+              "signature": "mouth?: string;",
+              "doc": ""
+            },
+            {
+              "name": "teeth",
+              "kind": "property",
+              "optional": true,
+              "signature": "teeth?: string;",
+              "doc": ""
+            },
+            {
+              "name": "tongue",
+              "kind": "property",
+              "optional": true,
+              "signature": "tongue?: string",
+              "doc": ""
+            }
+          ]
+        }
+      ]
+    },
+    "FacePose": {
+      "doc": "这一刻的表情；都不写就是皮肤原来的脸。左右是角色自己的左右",
+      "members": [
+        {
+          "name": "eyeX",
+          "kind": "property",
+          "optional": true,
+          "signature": "eyeX?: number;",
+          "doc": "眼珠：x −1 往角色的右边（画面左边）、1 往左边；y 1 往上"
+        },
+        {
+          "name": "eyeY",
+          "kind": "property",
+          "optional": true,
+          "signature": "eyeY?: number;",
+          "doc": ""
+        },
+        {
+          "name": "lidRight",
+          "kind": "property",
+          "optional": true,
+          "signature": "lidRight?: number;",
+          "doc": "眼皮：0 睁着，1 闭上"
+        },
+        {
+          "name": "lidLeft",
+          "kind": "property",
+          "optional": true,
+          "signature": "lidLeft?: number;",
+          "doc": ""
+        },
+        {
+          "name": "browRight",
+          "kind": "property",
+          "optional": true,
+          "signature": "browRight?: number;",
+          "doc": "眉毛：1 抬起，−1 压低"
+        },
+        {
+          "name": "browLeft",
+          "kind": "property",
+          "optional": true,
+          "signature": "browLeft?: number;",
+          "doc": ""
+        },
+        {
+          "name": "browTilt",
+          "kind": "property",
+          "optional": true,
+          "signature": "browTilt?: number;",
+          "doc": "1 皱眉（生气），−1 八字眉（难过）"
+        },
+        {
+          "name": "mouthOpen",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouthOpen?: number;",
+          "doc": "嘴：张开 0–1；宽 −1（嘟嘴）到 1（咧开）；嘴角 −1（往下）到 1（笑）"
+        },
+        {
+          "name": "mouthWide",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouthWide?: number;",
+          "doc": ""
+        },
+        {
+          "name": "smile",
+          "kind": "property",
+          "optional": true,
+          "signature": "smile?: number;",
+          "doc": ""
         }
       ]
     },
@@ -981,6 +1168,13 @@
           "optional": true,
           "signature": "bend?: boolean;",
           "doc": "给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样"
+        },
+        {
+          "name": "face",
+          "kind": "property",
+          "optional": true,
+          "signature": "face?: PlayerFace;",
+          "doc": "会动的五官（pose.face）；没有身体网格时不起作用"
         },
         {
           "name": "textures",
@@ -3045,6 +3239,10 @@
     "PlayerPartName": {
       "doc": "",
       "text": "'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg'"
+    },
+    "FaceRect": {
+      "doc": "脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看",
+      "text": "readonly [number, number, number, number]"
     },
     "PlayerSkin": {
       "doc": "ctx.resources.player() 的选项\nplayer() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤）",
