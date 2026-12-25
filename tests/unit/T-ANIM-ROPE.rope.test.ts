@@ -76,7 +76,7 @@ describe('T-ANIM-ROPE 绳子', () => {
 
   it('接着的图层被删掉就松开，一起复制时接到副本上；用错地方写不进去', () => {
     const d = doc(nul('a', {}), nul('b', {}), rope());
-    const left = removeLayer(d, 'a').layers.find((l) => l.id === 'r')!;
+    const left = removeLayer(d, 'a')!.layers.find((l) => l.id === 'r')!;
     expect('start' in left).toBe(false);
     expect(left).toMatchObject({ target: 'b' });
     const copy = duplicateLayers(d, ['a', 'b', 'r'], '副本')!;
