@@ -25,6 +25,7 @@ import { APP_ENTRY_URL, APP_ORIGIN, assertLocalDevOrigin } from './security-poli
 import { hardenSession, installGlobalHardening } from './security';
 import { FolderService } from './folders';
 import { SettingsStore } from './settings-store';
+import { watchOwner } from './test-owner';
 import { readTestSwitches } from './test-switches';
 import { ThumbCache } from './thumb-cache';
 import { PresetStore } from './templates/preset-store';
@@ -104,6 +105,13 @@ const log = createLogger(join(app.getPath('userData'), 'logs'));
 installGlobalHardening(devOrigin, log);
 const glHost = new GlHost(log);
 startup.attach(log);
+// 拉起应用的测试进程没了就退出。先正常退出（收掉导出等子进程），10 秒还没退完就强行退
+if (testSwitches.ownerPid !== null)
+  watchOwner(testSwitches.ownerPid, () => {
+    log.warn('app', 'test process is gone, quitting');
+    setTimeout(() => app.exit(0), 10_000);
+    app.quit();
+  });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
