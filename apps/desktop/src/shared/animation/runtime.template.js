@@ -1029,7 +1029,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
-    if (stage && !def.repeat && doc.layers.some((d) => d.type === 'fx' && (d.kind === 'rain' || d.kind === 'snow') && containerOf(d) === containerOf(def))) {
+    const near = (...kinds) => doc.layers.some((d) => d.type === 'fx' && kinds.includes(d.kind) && containerOf(d) === containerOf(def));
+    if (stage && !def.repeat && near('rope')) lands.push({ stage, handle, layer: () => layers[index], offset: new THREE.Matrix4().makeTranslation(-handle.size[0] / 2, 0, -handle.size[2] / 2), into: new THREE.Matrix4(), out: new THREE.Matrix4() });
+    if (stage && !def.repeat && near('rain', 'snow')) {
       const [width, , depth] = handle.size;
       const texture = new THREE.DataTexture(handle.tops(), width, depth, THREE.RedFormat, THREE.FloatType);
       texture.needsUpdate = true;
@@ -1684,6 +1686,44 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const MAX_ROOFS = 4;
   /** 结构图层 → 每一柱多高。结构装好以后才有 */
   const roofs = new Map();
+  /** 绳子能搭在上面的结构。结构装好以后才有 */
+  const lands = [];
+  const landP = new THREE.Vector3();
+  const landQ = new THREE.Vector3();
+  /** 这一帧摆正着放、看得见的结构，算好换算用的矩阵。matrix 是绳子所在的坐标 */
+  function landsUnder(stage, matrix) {
+    return lands.filter((land) => {
+      const l = land.layer();
+      if (land.stage !== stage || !l || !l.visible) return false;
+      land.out.copy(matrix).invert().multiply(l.world).scale(scaleV.setScalar(l.unit)).multiply(land.offset);
+      const e = land.out.elements;
+      if (!(e[5] > 0.999 * Math.hypot(e[4], e[5], e[6]))) return false;
+      land.into.copy(land.out).invert();
+      return true;
+    });
+  }
+  /**
+   * 绳子在 (x, z) 这里最低能到多高；没有东西托着时是 −Infinity。y 是两头连线在这里的高度，从它往下找，头顶的屋顶不算。
+   * 连线穿过地上鼓起来的方块时搭到它上面（最多两格）；held 是有一头就固定在方块里面（吊链挂在天花板里），这时改从方块底下找
+   */
+  function landAt(found, x, y, z, held) {
+    let best = -Infinity;
+    for (const { handle, into, out } of found) {
+      landP.set(x, y, z).applyMatrix4(into);
+      let from = landP.y;
+      if (handle.solid(landP.x, from, landP.z)) {
+        const dir = held ? -1 : 1;
+        const cell = Math.floor(from);
+        let n = 1;
+        while (handle.solid(landP.x, cell + dir * n + 0.5, landP.z)) n++;
+        if (!held && n > 2) continue;
+        from = held ? cell - n + 0.999 : cell + n;
+      }
+      const top = handle.surface(landP.x, from, landP.z);
+      if (top >= 0) best = Math.max(best, landQ.set(landP.x, top, landP.z).applyMatrix4(out).y);
+    }
+    return best;
+  }
   /** 每个场景这一帧有多阴、闪得多亮；特效图层算完自己的时刻以后、画之前更新 */
   const moods = [];
   const WEATHER_HEAD = `
@@ -1988,10 +2028,38 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           const off = sway.length();
           if (off > 1e-6) sway.multiplyScalar((sag * Math.tanh(off / sag)) / off);
         }
+        const found = stage && lands.length > 0 ? landsUnder(stage, holder.matrix) : [];
+        const inside = (o) => found.some(({ handle, into }) => (landP.copy(o).applyMatrix4(into), handle.solid(landP.x, landP.y, landP.z)));
+        const held = found.length > 0 && (inside(from) || (tied && inside(to)));
+        const thick = (width * block) / 2;
+        // 碰到地面的地方贴着地面走；两头接在哪里就在哪里，不动。k 是这一点两头连线的高度
+        const floorAt = (o, u) => (u <= 0 || (tied && u >= 1) ? -Infinity : landAt(found, o.x, tied ? from.y + (to.y - from.y) * Math.min(1, Math.max(0, Math.hypot(o.x - from.x, o.z - from.z) / Math.max(1e-6, Math.hypot(to.x - from.x, to.z - from.z)))) : from.y, o.z, held) + thick);
+        let resting = false;
+        if (found.length > 0 && sag > block * 0.02) {
+          // 搭在地上的那一截荡不起来：按悬空的深度还剩几成减小摆幅
+          let free = 0;
+          let left = 0;
+          for (let i = 1; i < ROPE_SEGMENTS; i++) {
+            const u = i / ROPE_SEGMENTS;
+            at(length * u, p);
+            const line = tied ? from.y + (to.y - from.y) * u : from.y;
+            free += Math.max(0, line - p.y);
+            left += Math.max(0, line - Math.max(p.y, floorAt(p, u)));
+          }
+          if (free > 0) sway.multiplyScalar(left / free);
+        }
         for (let i = 0; i <= ROPE_SEGMENTS; i++) {
           const u = (i / ROPE_SEGMENTS) * drawn;
-          at(length * u, points[i]).addScaledVector(sway, tied ? 4 * u * (1 - u) : u * u);
+          const o = at(length * u, points[i]).addScaledVector(sway, tied ? 4 * u * (1 - u) : u * u);
+          if (found.length === 0) continue;
+          const floor = floorAt(o, u);
+          if (o.y < floor) {
+            o.y = floor;
+            resting = true;
+          }
         }
+        // 贴地以后每段不再一样长，链环按实际的长度铺
+        let run = 0;
         // 两片十字交叉的带子；侧面取和两头连线垂直的水平方向，整根绳子不打转
         side.set(from.z - to.z, 0, to.x - from.x);
         if (side.lengthSq() < 1e-6 * straight * straight) side.set(0, 0, 1);
@@ -2000,6 +2068,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const half = (width * block) / 2;
         for (let i = 0; i < ROPE_SEGMENTS; i++) {
           const [a, b] = [points[i], points[i + 1]];
+          const ran = run;
+          run += a.distanceTo(b);
           along.subVectors(b, a).normalize().cross(side).normalize();
           wide[0].addVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
           wide[1].subVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
@@ -2015,7 +2085,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             place.setXYZ(n + 1, a.x + w.x, a.y + w.y, a.z + w.z);
             place.setXYZ(n + 2, b.x + w.x, b.y + w.y, b.z + w.z);
             place.setXYZ(n + 3, b.x - w.x, b.y - w.y, b.z - w.z);
-            const [v0, v1] = [i, i + 1].map((j) => (length * drawn * j) / ROPE_SEGMENTS / block);
+            const [v0, v1] = resting ? [ran / block, run / block] : [i, i + 1].map((j) => (length * drawn * j) / ROPE_SEGMENTS / block);
             uv.setXY(n, (k * 3) / 16, v0);
             uv.setXY(n + 1, (k * 3 + 3) / 16, v0);
             uv.setXY(n + 2, (k * 3 + 3) / 16, v1);
