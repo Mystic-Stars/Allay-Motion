@@ -242,6 +242,11 @@ function SelectOverlay() {
     const toPath = (cx: number, cy: number) => {
       const s = toStageIn(rect0, cx, cy);
       if (kind === 'shape') return localPoint(f, s.x, s.y);
+      if (layer0.path?.flat) {
+        // 铺在地上的路径在地面上拖；正交镜头里看不出前后，拖不了
+        const on = f.floor?.local(s.x, s.y);
+        return on ? { x: on.x - f.offset.x, y: on.y } : null;
+      }
       const l = parentPoint(f, s.x, s.y);
       if (!l) return null;
       return { x: l.x - f.offset.x, y: l.y - f.offset.y };
@@ -458,6 +463,9 @@ function SelectOverlay() {
     });
   };
   const pathToScreen = (x: number, y: number) => {
+    const { floor, offset } = primaryFrame!;
+    if (floor) return toScreen(floor.project(x + offset.x, y));
+    if (path?.flat) return toScreen(projectParent(primaryFrame!, x + offset.x, offset.y));
     return toScreen(projectParent(primaryFrame!, x + primaryFrame!.offset.x, y + primaryFrame!.offset.y));
   };
 
