@@ -16,6 +16,8 @@ import { usePreviewStore, type PreviewStatus } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewActivity } from './activity';
+import { PreviewScript, type ScriptPick } from './previewScript';
+import { scriptCodeOf, scriptForRender } from '../../engine-host/anim-script';
 import { loadIssuesOf } from './loadIssues';
 
 interface Viewport {
@@ -30,6 +32,9 @@ function message(error: unknown): string {
 }
 
 export class PreviewEngine {
+  private readonly script = new PreviewScript();
+  /** 现在的 Worker 里装的（正在装的）脚本 */
+  private scriptPick: ScriptPick | null = null;
   private container: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private host: EngineHost | null = null;
@@ -255,6 +260,10 @@ export class PreviewEngine {
           if (shaderIssue?.code === 'draw') this.hasShaderData = false;
           this.countFrame();
         } catch (error) {
+          if (this.script.frameFailed(this.scriptPick, error, scriptCodeOf(useProjectStore.getState().template))) {
+            useTransportStore.getState().setPlaying(false);
+            break;
+          }
           const { status } = usePreviewStore.getState();
           this.beforeFailure = status.kind === 'ready' ? status : this.beforeFailure;
           this.handleError(error);
@@ -275,6 +284,7 @@ export class PreviewEngine {
       this.loadingRevision = -1;
       this.loadedStructure = -1;
       this.hasLoaded = false;
+      this.scriptPick = null;
       this.appliedSize = '';
       const generation = ++this.generation;
       usePreviewStore.getState().setGeneration(generation);
@@ -353,7 +363,7 @@ export class PreviewEngine {
     try {
       standby = await this.createHost(canvas, resolver);
       if (vp) await standby.resize(vp.pixelWidth, vp.pixelHeight);
-      result = await standby.load({ cachePreview: !!source.animation, manifest: source.manifest, code: source.code, params, output, resourceStamp: stamp, shader: await loadShader(shader) });
+      result = await standby.load({ cachePreview: !!source.animation, manifest: source.manifest, code: source.code, params, ...scriptForRender(source), output, resourceStamp: stamp, shader: await loadShader(shader) });
       result.shaderIssue = (await standby.render(time, this.quality)).shaderIssue;
     } catch (error) {
       standby?.dispose();
@@ -403,7 +413,10 @@ export class PreviewEngine {
   private onDead(error: EngineUnresponsiveError | EngineCrashedError): void {
     console.error(`[preview] ${renderFailureOf(error).reason}: ${renderFailureOf(error).detail}`);
     this.host = null;
-    if (error instanceof EngineUnresponsiveError) {
+    if (error instanceof EngineUnresponsiveError && this.script.hung(this.scriptPick, 'the script did not finish in time')) {
+      // 是脚本卡住的：新的 Worker 用上一份能跑的接着画
+      usePreviewStore.getState().setStatus({ kind: 'loading' });
+    } else if (error instanceof EngineUnresponsiveError) {
       this.holdLoad = true;
       usePreviewStore.getState().setStatus({ kind: 'unresponsive', operation: error.operation });
     } else {
@@ -471,6 +484,9 @@ export class PreviewEngine {
     const paramsOnly = this.hasLoaded && structureRevision === this.loadedStructure && stamp === this.loadedStamp && usePreviewStore.getState().status.kind === 'ready';
     if (!paramsOnly) usePreviewStore.getState().setStatus({ kind: 'loading' });
     this.assets = template.assets;
+    const pick = template.animation ? this.script.pick(template, this.view(params)) : { params: this.view(params), module: null, code: null };
+    const swapped = pick.module !== this.scriptPick?.module;
+    this.scriptPick = pick;
     let result: LoadResult | undefined;
     let shaderIssue = usePreviewStore.getState().shaderIssue;
     let hasShaderData = this.hasShaderData;
@@ -483,16 +499,23 @@ export class PreviewEngine {
           shaderIssue = await host.setShader(next, data);
           if (data !== undefined) hasShaderData = !!data;
         }
-        if (params !== this.loadedParams || view !== this.loadedView) result = await host.setParams(this.view(params));
+        if (params !== this.loadedParams || view !== this.loadedView) result = await host.setParams(pick.params, swapped ? pick.module : undefined);
       } else {
         const input = await loadShader(shader);
         hasShaderData = !!input?.data;
-        result = await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params: this.view(params), output, resourceStamp: stamp, shader: input });
+        result = await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params: pick.params, ...(pick.module !== null && { script: pick.module }), output, resourceStamp: stamp, shader: input });
       }
     } catch (error) {
       // 装载期间这个 Worker 已经被换掉（热重载）：它的失败与当前状态无关
       if (host !== this.host) return;
       this.loadedRevision = -1;
+      if (this.script.loadFailed(pick, error)) {
+        // 脚本写错了：换上一份能跑的再装，画面不闪、不出错误卡片
+        this.loadedParams = undefined;
+        this.scriptPick = null;
+        this.again = true;
+        return;
+      }
       this.loadedStructure = -1;
       this.hasLoaded = false;
       this.handleError(error);
@@ -502,6 +525,8 @@ export class PreviewEngine {
     }
     if (host !== this.host) return;
     if (result) this.loads++;
+    if (result && template.animation) this.script.worked(pick, pick.module === null ? null : await host.scriptReport().catch(() => null));
+    if (host !== this.host) return;
     this.loadedParams = params;
     this.loadedShader = shader;
     this.hasShaderData = hasShaderData;

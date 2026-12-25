@@ -22,6 +22,8 @@ import {
   type ShaderSettings,
   type ShaderPackData,
   LoadResultSchema,
+  ScriptReportSchema,
+  type ScriptReport,
   TemplateDiagnosticSchema,
   diagnosticOf,
   type TemplateDiagnostic,
@@ -207,6 +209,7 @@ export class EngineHost {
    */
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
+    if (req.script) await analyzeTemplateCode(req.script);
     this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
     this.program = this.shaded === 'off' ? undefined : req.shader!.settings;
     this.shaderRevision++;
@@ -221,8 +224,15 @@ export class EngineHost {
     return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }
 
-  async setParams(params: ParamValues): Promise<LoadResult> {
-    return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params)));
+  /** script：换成这段动画脚本（和模板代码过同一套检查）；null 是去掉，不写是沿用 */
+  async setParams(params: ParamValues, script?: string | null): Promise<LoadResult> {
+    if (script) await analyzeTemplateCode(script);
+    return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params, script)));
+  }
+
+  /** 动画脚本现在控制着哪些属性、输出了什么 */
+  async scriptReport(): Promise<ScriptReport | null> {
+    return ScriptReportSchema.nullable().parse(await this.call('scriptReport', this.limit('previewFrame'), () => this.api.scriptReport()));
   }
 
   /** 图层现在用的贴图（在画面上画贴图用，docs/model-editor.md 1） */

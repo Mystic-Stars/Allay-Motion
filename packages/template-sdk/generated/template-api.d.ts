@@ -93,6 +93,8 @@ export interface SetupContext {
   setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;
   /** three.js（r187）。只声明了常用的类和成员，见本文件末尾的 THREE 命名空间；没列出的成员运行时照样可用 */
   THREE: typeof THREE;
+  /** 动画编辑器里写的脚本（动画自己的代码，另成一个模块）。普通模板恒为 null */
+  readonly script: ((api: unknown) => unknown) | null;
   /** 参数值（manifest 的 params 声明）。已经清洗过：类型不对的回到默认值，越界的钳制，缺的补默认值 */
   params: Readonly<ParamValues>;
   /** 舞台：设计单位下的宽高（短边恒为 1080，原点在中心，+y 向上）、宽高比、帧率、像素比例 */
@@ -1021,6 +1023,8 @@ export interface TemplateInstance {
    * 量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算
    */
   content?(): Iterable<ContentPart>;
+  /** 动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用） */
+  script?(): { controlled: Record<string, string[]>; logs: string[] };
   /** 释放 setup 里自己创建的几何体、材质、贴图 */
   dispose?(): void;
 }

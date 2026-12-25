@@ -31,6 +31,13 @@
       "doc": "three.js（r187）。只声明了常用的类和成员，见本文件末尾的 THREE 命名空间；没列出的成员运行时照样可用"
     },
     {
+      "name": "script",
+      "kind": "property",
+      "optional": false,
+      "signature": "readonly script: ((api: unknown) => unknown) | null;",
+      "doc": "动画编辑器里写的脚本（动画自己的代码，另成一个模块）。普通模板恒为 null"
+    },
+    {
       "name": "params",
       "kind": "property",
       "optional": false,
@@ -2935,6 +2942,13 @@
           "optional": true,
           "signature": "content?(): Iterable<ContentPart>;",
           "doc": "编辑器要在画面上标出的内容（可选，不影响画面）。引擎只在宿主问起时调用，量出每个 id 的包围盒。\n量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算"
+        },
+        {
+          "name": "script",
+          "kind": "method",
+          "optional": true,
+          "signature": "script?(): { controlled: Record<string, string[]>; logs: string[] };",
+          "doc": "动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用）"
         },
         {
           "name": "dispose",

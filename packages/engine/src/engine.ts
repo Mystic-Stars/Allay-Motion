@@ -25,6 +25,9 @@ import {
   type ShaderIssue,
   clipDiagnosticMessage,
   LoadRequestSchema,
+  ScriptModuleSchema,
+  ScriptReportSchema,
+  type ScriptReport,
   OpaqueSchema,
   ParamValuesSchema,
   ResizeSchema,
@@ -65,7 +68,7 @@ import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
 import { createModelHandle } from './model-object';
 import { createStructureBuilder, createStructureHandle } from './structures';
-import { describeThrown, diagnosticFromError } from './diagnostics';
+import { describeThrown, diagnosticFromError, locateInStack } from './diagnostics';
 import { ease, math, segment } from './ease';
 import { frameTime, subframeTimes } from './frames';
 import { DeterminismGuard, DeterminismViolation } from './harden';
@@ -122,7 +125,9 @@ export type TracedFrame = { ok: true; pixels: ArrayBuffer } | { ok: false; reaso
 export interface EngineApi {
   init(opts: InitOptions, host: HostCallbacks): Promise<void>;
   load(req: LoadRequest): Promise<LoadResult>;
-  setParams(params: ParamValues): Promise<LoadResult>;
+  setParams(params: ParamValues, script?: string | null): Promise<LoadResult>;
+  /** 动画脚本现在控制着什么（TemplateInstance.script）；没有脚本时是 null */
+  scriptReport(): Promise<ScriptReport | null>;
   resize(width: number, height: number): Promise<void>;
   render(t: number, quality?: FrameQuality): Promise<FrameStats>;
   renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer>;
@@ -192,7 +197,15 @@ const DEFAULT_QUALITY: FrameQuality = { subframes: 1, shutterAngle: 180 };
 const BLUR_PREVIEW: FrameQuality = { subframes: 4, shutterAngle: 180 };
 const MAX_WARNINGS = 50;
 
+interface LoadedScript {
+  code: string;
+  /** 同 Loaded.moduleUrl：认出脚本自己的栈帧 */
+  url: string;
+  main: (api: unknown) => unknown;
+}
+
 interface Loaded {
+  script: LoadedScript | null;
   module: TemplateModule;
   /** 装载时用的 Blob URL（已撤销），用来在调用栈里认出模板自己的栈帧 */
   moduleUrl: string;
@@ -251,6 +264,26 @@ function hexToLinear(hex: string): [number, number, number] {
  * 把模板源码当作 ESM 装载（2.4）：Blob URL + 动态 import。
  * 语法错误在宿主交来之前已经用解析器预检过（带位置）；动态 import 报的 SyntaxError 拿不到可用位置，不带。
  */
+async function importScript(code: string): Promise<LoadedScript> {
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  try {
+    const { default: main } = (await import(/* @vite-ignore */ url)) as { default?: unknown };
+    if (typeof main !== 'function') throw new Error('the script module must default-export a function');
+    return { code, url, main: main as LoadedScript['main'] };
+  } catch (error) {
+    throw templateError('the script failed to load', diagnosticFromError('load', 'script-failed', error, url), error);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** 出错的地方在脚本里：诊断的行列是脚本模块里的，错误码以 script- 开头，宿主据此换算回用户的原文 */
+function scriptDiagnostic(kind: 'setup' | 'update', error: unknown, loaded: Loaded, t?: number): TemplateDiagnostic | null {
+  const url = loaded.script?.url ?? null;
+  if (!(error instanceof Error) || locateInStack(error.stack, url) === null) return null;
+  return diagnosticFromError(kind, 'script-failed', error, url, t === undefined ? {} : { t });
+}
+
 async function importTemplate(code: string): Promise<{ module: TemplateModule; moduleUrl: string }> {
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   let mod: unknown;
@@ -285,6 +318,7 @@ function validateInstance(value: unknown): Active['instance'] {
     throw bad(`instance.cutTime must be within [0, duration], got ${String(cut)}`);
   }
   if (inst.content !== undefined && typeof inst.content !== 'function') throw bad('instance.content must be a function');
+  if (inst.script !== undefined && typeof inst.script !== 'function') throw bad('instance.script must be a function');
   if (inst.pending !== undefined && typeof inst.pending !== 'function') throw bad('instance.pending must be a function');
   if (inst.dispose !== undefined && typeof inst.dispose !== 'function') throw bad('instance.dispose must be a function');
   return inst as TemplateInstance;
@@ -400,11 +434,12 @@ export class Engine implements EngineApi {
     this.resources!.setStamp(parsed.resourceStamp);
     const { module, moduleUrl } =
       this.loaded && this.loaded.code === parsed.code ? { module: this.loaded.module, moduleUrl: this.loaded.moduleUrl } : await importTemplate(parsed.code);
+    const script = !parsed.script ? null : this.loaded?.script?.code === parsed.script ? this.loaded.script : await importScript(parsed.script);
     const stage = computeStage(parsed.output);
     const locale = parsed.locale ?? 'en';
     // 参数经 template-sdk 的校验函数清洗（4.4）：缺的补默认值，多的丢弃，类型不对的回到默认值，越界的钳制
     const params = cleanParams(parsed.manifest, parsed.params, locale);
-    this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
+    this.loaded = { module, moduleUrl, script, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
     const result = await this.setup().catch((error: unknown) => { throw this.lost(undefined, error) ?? error; });
     this.shaderApplied(revision);
@@ -445,11 +480,21 @@ export class Engine implements EngineApi {
     this.host?.onShaderDrawn?.(this.shaderRevision);
   }
 
-  async setParams(params: ParamValues): Promise<LoadResult> {
+  /** 动画脚本现在控制着什么；没有脚本时是 null */
+  scriptReport(): Promise<ScriptReport | null> {
+    const report = this.active?.instance.script?.();
+    return Promise.resolve(report ? ScriptReportSchema.parse(report) : null);
+  }
+
+  /** script 不写是沿用现在的脚本，null 是去掉 */
+  async setParams(params: ParamValues, script?: string | null): Promise<LoadResult> {
     const parsed = ParamValuesSchema.parse(params);
+    const code = ScriptModuleSchema.nullish().parse(script);
     await this.idle();
     if (!this.loaded) throw new Error('no template loaded');
-    this.loaded = { ...this.loaded, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
+    // 先装好新的脚本再动旧的：装不上时现在的画面还在
+    const next = code === undefined ? this.loaded.script : code === null ? null : code === this.loaded.script?.code ? this.loaded.script : await importScript(code);
+    this.loaded = { ...this.loaded, script: next, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
     return this.setup(this.active !== null);
   }
 
@@ -845,7 +890,7 @@ export class Engine implements EngineApi {
     const diagnostic =
       error instanceof DeterminismViolation
         ? diagnosticFromError('determinism', 'forbidden-api', error, url, { t })
-        : diagnosticFromError('update', 'update-threw', error, url, { t });
+        : (scriptDiagnostic('update', error, this.loaded!, t) ?? diagnosticFromError('update', 'update-threw', error, url, { t }));
     return templateError(`template update(${t}) failed`, diagnostic, error);
   }
 
@@ -936,6 +981,7 @@ export class Engine implements EngineApi {
     const ctx: SetupContext = {
       ...controls.api,
       THREE,
+      script: loaded.script?.main ?? null,
       params: Object.freeze({ ...loaded.params }),
       stage: Object.freeze({ ...loaded.stage }),
       scene,
@@ -1029,7 +1075,7 @@ export class Engine implements EngineApi {
       for (const t of owned) t.dispose();
       if (error instanceof TemplateError) throw error;
       if (error instanceof AssetError) throw renderFailure('asset-failed', `an asset could not be loaded: ${error.message}`, undefined, error);
-      throw templateError('template setup() failed', diagnosticFromError('setup', 'setup-threw', error, loaded.moduleUrl), error);
+      throw templateError('template setup() failed', scriptDiagnostic('setup', error, loaded) ?? diagnosticFromError('setup', 'setup-threw', error, loaded.moduleUrl), error);
     } finally {
       setupDone = true;
     }

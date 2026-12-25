@@ -24,10 +24,15 @@ export type OutputSettings = z.infer<typeof OutputSettingsSchema>;
 /** 模板源码上限（04-templates.md 4.8 第 3 步） */
 export const MAX_TEMPLATE_CODE_BYTES = 1024 * 1024;
 
+/** 与模板源码同一个上限，过同一套检查 */
+export const ScriptModuleSchema = z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES);
+
 export const LoadRequestSchema = z.strictObject({
   manifest: TemplateManifestSchema,
   shader: z.strictObject({ settings: shaderSettingsSchema, data: shaderPackDataSchema.nullable() }).optional(),
   code: z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES),
+  /** 动画文档自带的脚本，编译好的单独一个模块（docs/animation-editor.md 第 15 节）。没有就不给 */
+  script: ScriptModuleSchema.optional(),
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
   resourceStamp: z.string().max(256),
@@ -158,6 +163,13 @@ const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
 /** 各部分内容的包围盒（TemplateInstance.content），按 id */
 export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
 export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
+
+/** 脚本控制了哪些图层的哪些属性、输出了什么（TemplateInstance.script） */
+export const ScriptReportSchema = z.strictObject({
+  controlled: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)),
+  logs: z.array(z.string().max(500)).max(50),
+});
+export type ScriptReport = z.infer<typeof ScriptReportSchema>;
 
 // ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
 const PaintLayerId = z.string().min(1).max(100);

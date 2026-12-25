@@ -1908,6 +1908,15 @@
       "undoCommand": "Undo the last AI change",
       "show": "Select the layers the AI just changed",
       "dismiss": "Dismiss"
+    },
+    "script": {
+      "waiting": "This animation contains a script, which is not running yet. A script can only move things in this animation; it cannot read your files or go online.",
+      "allow": "Run script",
+      "show": "View code",
+      "issue": "The script has an error, so the preview uses the last version that worked: {{message}}",
+      "issueAt": "The script has an error on line {{line}}, so the preview uses the last version that worked: {{message}}",
+      "renderWaiting": "The script in this animation is not running yet. Choose “Run script” above the preview first.",
+      "renderBroken": "The script in this animation has an error. Fix it first: {{message}}"
     }
   },
   "cover": {

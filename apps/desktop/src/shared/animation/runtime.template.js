@@ -78,7 +78,7 @@ function resolveAnimation(doc, values) {
  * @param {any} doc 已按 AnimationDocSchema 校验过的动画文档
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
+async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, scriptFactory, createScriptHost) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
   const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
@@ -135,6 +135,83 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const p = (t - tr.times[i]) / (tr.times[i + 1] - tr.times[i]);
     const e = tr.eases[i];
     return a + (tr.values[i + 1] - tr.values[i]) * (e ? e(p) : p);
+  }
+
+  // ---- 脚本（docs/animation-editor.md 第 15 节）：顶层代码在建图层之前跑，声明的副本先写进文档 ----
+  /** 副本能单独写的属性 */
+  const COPY_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw'];
+  const scripted = doc.script && typeof scriptFactory === 'function' ? scriptOf() : null;
+  function scriptOf() {
+    const originals = doc.layers.slice();
+    const propsOf = (def) => (def.type === 'player' || def.type === 'entity' ? [...PROPS, ...Object.keys(roleDefaults)] : PROPS);
+    const fallback = (prop) => (DEFAULTS[prop] !== undefined ? DEFAULTS[prop] : roleDefaults[prop]);
+    const still = (fov) => ({ curve: 'linear', shake: 0, keys: [{ t: 0, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov }] });
+    // 脚本要移动的镜头本来没有轨道时，给它一条不动的
+    if (/\bcamera\b/.test(doc.script.code)) for (const c of [doc.camera, ...originals.map((l) => l.camera)]) if (c && c.type === 'perspective' && !c.motion) c.motion = still(c.fov);
+    const s = {
+      host: null,
+      /** 图层建好以后才有 */
+      live: null,
+      /** 图层 id → 每一份晚多少秒、按次序排的方块 */
+      plans: new Map(),
+      /** 复制器的每一份各自的值：图层 id → 属性 → { values, set } */
+      columns: new Map(),
+      /** 这一帧写过的轨道 */
+      touched: [],
+      /** 写过哪些属性：编辑器据此标出来 */
+      controlled: new Map(),
+      cameras: new Map(),
+      originals,
+    };
+    /** 脚本会不会写这个属性：装载时试跑过的几刻里写过，或者代码里提到了 */
+    s.uses = (def, prop) => (s.controlled.get(def.id) || new Set()).has(prop) || new RegExp(`\\b${prop}\\b`).test(doc.script.code);
+    s.host = createScriptHost(scriptFactory, {
+      layers: originals.map((l) => ({ id: l.id, name: l.name, props: propsOf(l) })),
+      duration: doc.duration,
+      cutTime: doc.cutTime === undefined ? null : doc.cutTime,
+      stage: ctx.stage,
+      seed: Math.floor(ctx.random('script').next() * 4294967296),
+      params: Object.freeze(Object.fromEntries((source.params || []).map((p) => [p.key, ctx.params && ctx.params[p.key] !== undefined && ctx.params[p.key] !== null ? ctx.params[p.key] : p.default]))),
+      values: doc.script.values || {},
+      ease: ctx.ease,
+      noise: ctx.noise2D,
+      read: (i, prop, copy) => s.live.read(originals[i], prop, copy),
+      readAt: (i, prop, t) => (s.live ? s.live.readAt(originals[i], prop, t) : sampleOwn(compileTrack(originals[i].props && originals[i].props[prop], fallback(prop)), t)),
+      write: (i, prop, copy, value) => s.live.write(originals[i], prop, copy, value),
+      camera: (i) => {
+        const camera = i < 0 ? doc.camera : originals[i].camera;
+        return camera && camera.type === 'perspective' ? s.live ? s.live.camera(i < 0 ? null : originals[i]) : { read: () => 0, write: () => undefined, lookAt: () => undefined, lookAtLayer: () => undefined } : null;
+      },
+      copies(i, count, { delays, blocks }) {
+        const def = originals[i];
+        if (['group', 'adjust', 'null', 'light', 'fx', 'bone'].includes(def.type)) throw new Error(`a ${def.type} layer cannot be copied`);
+        if (def.shatter || (def.type === 'text' && def.chars)) throw new Error(`layer "${def.id}" shatters or animates each character, so it cannot be copied`);
+        if (blocks && def.type !== 'block') throw new Error('only block layers take blocks');
+        const role = def.type === 'player' || def.type === 'entity';
+        const most = role ? 64 : def.type === 'block' ? 4096 : 256;
+        if (count > most) throw new Error(`a ${def.type} layer can have at most ${most} copies, not ${count}`);
+        if (count === undefined) {
+          if (!def.repeat) throw new Error(`layer "${def.id}" has no replicator; say how many copies you want, for example copies("${def.id}", 100)`);
+          const r = def.repeat;
+          count = r.mode === 'grid' ? r.cols * r.rows * (r.layers || 1) : r.count;
+        } else if (def.repeat) throw new Error(`layer "${def.id}" already has a replicator; leave out the number to use its copies`);
+        else if (role) {
+          // 玩家和生物没有实例画法：接在原来那个后面另建图层
+          const clones = Array.from({ length: count - 1 }, (_, k) => ({ ...def, id: `${def.id}~${k + 1}` }));
+          doc.layers.splice(doc.layers.indexOf(def) + 1, 0, ...clones);
+          const all = [def, ...clones];
+          return all.map((d, k) => {
+            if (delays) s.plans.set(d.id, { delays: [delays[k]] });
+            originals.push(d);
+            return { layer: originals.length - 1, copy: -1, props: propsOf(d) };
+          });
+        } else def.repeat = { mode: 'linear', count, spacing: { x: 0, y: 0, z: 0 }, order: 'index', stagger: 0, seed: 1, ...(blocks && { blocks: blocks.map((id) => ({ id, weight: 1 })) }) };
+        s.plans.set(def.id, { delays, cycle: !!blocks });
+        s.columns.set(def.id, new Map());
+        return Array.from({ length: count }, (_, copy) => ({ layer: i, copy, props: COPY_PROPS }));
+      },
+    });
+    return s;
   }
 
   const position = new THREE.Vector3();
@@ -1053,7 +1130,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
-    const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
+    const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined) || (scripted !== null && scripted.uses(def, name));
     const human = player || rig.hands;
     const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
     const bends = {};
@@ -1258,9 +1335,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** localAt 用的链接值是这一帧的；这里按 t 重新取 */
   function localThen(l, t, out) {
-    const props = l.def.links ? Object.keys(l.def.links) : [];
+    const links = l.def.links ? Object.keys(l.def.links) : [];
+    const written = scripted && scripted.controlled.has(l.def.id) ? scriptThen(outerOf(l, t)).get(l) : undefined;
+    const props = written ? [...new Set([...links, ...written.keys()])] : links;
     const kept = props.map((k) => l.tracks[k].linked);
-    const then = props.map((k) => linkAt(l, k, t));
+    const then = props.map((k) => (written && written.has(k) ? written.get(k) : linkAt(l, k, t)));
     props.forEach((k, i) => (l.tracks[k].linked = then[i]));
     localAt(l, t, out);
     props.forEach((k, i) => (l.tracks[k].linked = kept[i]));
@@ -2600,6 +2679,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     for (const p of PROPS) tracks[p] = compileTrack(def.props ? def.props[p] : undefined, DEFAULTS[p]);
     if (isRole(def)) for (const key of Object.keys(roleDefaults)) tracks[key] = compileTrack(def.props[key], roleDefaults[key]);
     const copies = copiesOf(def);
+    const plan = scripted && scripted.plans.get(def.id);
+    if (plan) copies.forEach((c, i) => {
+      if (plan.delays) c.delay = plan.delays[i];
+      if (plan.cycle) c.block = i % def.repeat.blocks.length;
+    });
     const surface = surfaces.get(def.id);
     const destination = sceneFor(def);
     if (surface) {
@@ -2652,6 +2736,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       opacity: 1,
       solo: def.solo === true,
       path: def.path ? pathTable(def.path) : null,
+      /** 脚本给每一份写的值 */
+      columns: scripted ? scripted.columns.get(def.id) : undefined,
     };
     layers.push(layer);
     if (built.lazy) built.lazy(layer);
@@ -2690,9 +2776,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     l.surface.setCamera(own);
     owned.push({ l, lens: own, target: byId.has(l.def.camera.motion.target) ? layers[byId.get(l.def.camera.motion.target)] : null });
   }
-  function aimLens(lens, camera, t, target) {
+  function aimLens(lens, camera, t, target, over) {
     const p = target && target.world.elements;
     cameraViewAt(camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
+    if (over) scriptView(camera, over, view);
     lens.position.set(view.x, view.y, view.z);
     lens.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
     lens.fov = view.fov;
@@ -2700,7 +2787,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     lens.updateProjectionMatrix();
   }
   function updateCamera(t) {
-    aimLens(lens, doc.camera, t, target);
+    aimLens(lens, doc.camera, t, target, scripted ? scripted.cameras.get(null) : null);
     // 每个离屏面已经投影过一次。令显示平面和相机同步，恰好铺满视口。
     for (const surface of screens) {
       const plane = surface.object;
@@ -2823,6 +2910,216 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }
 
+  /** 每个图层自己的时刻，和它给子层的时刻 */
+  function clocks(outer) {
+    for (let k = 0; k < order.length; k++) {
+      const l = layers[order[k]];
+      const parent = l.parent >= 0 ? layers[l.parent] : null;
+      const t = parent ? parent.childT : outer;
+      const clipOk = parent ? parent.childOk : true;
+      l.time = t;
+      if (l.def.composite) {
+        const ct = l.remap ? sample(l.remap, t) : t - (typeof l.def.offset === 'number' ? l.def.offset : 0);
+        l.childT = ct;
+        l.childOk = clipOk && (typeof l.def.length !== 'number' || (ct >= -1e-9 && ct < l.def.length - 1e-9));
+      } else {
+        l.childT = t;
+        l.childOk = clipOk;
+      }
+    }
+  }
+  function solveLinks(outer) {
+    const past = (l, back) => clockOf(l, outer - back);
+    const now = (l, prop, back) => (back === 0 ? sample(l.tracks[prop], l.time) : readAt(l, prop, past, back));
+    for (const { track, l, prop, link } of linked) if (!track.scripted) track.linked = solveLink(l, prop, link, l.time, now);
+  }
+
+  // ---- 脚本的每一帧：关键帧 → 链接 → 脚本 → 再算一遍链接（docs/animation-editor.md 15.1）----
+  const CAMERA_AXES = ['x', 'y', 'z', 'pitch', 'yaw', 'roll', 'fov'];
+  const distanceOf = (camera) => ctx.stage.height / 2 / Math.tan((camera.fov * DEG) / 2);
+  /** 脚本写过的镜头值盖到算好的镜头上 */
+  function scriptView(camera, over, view) {
+    const v = over.values;
+    if (v.x !== undefined) view.x = v.x;
+    if (v.y !== undefined) view.y = v.y;
+    if (v.z !== undefined) view.z = v.z + distanceOf(camera);
+    if (over.look) {
+      const [x, y, z] = over.look;
+      view.yaw = Math.atan2(view.x - x, view.z - z);
+      view.pitch = Math.atan2(y - view.y, Math.hypot(view.x - x, view.z - z));
+    }
+    if (v.pitch !== undefined) view.pitch = v.pitch * DEG;
+    if (v.yaw !== undefined) view.yaw = v.yaw * DEG;
+    if (v.roll !== undefined) view.roll = v.roll * DEG;
+    if (v.fov !== undefined) {
+      view.fov = Math.min(170, Math.max(1, v.fov));
+      view.focal = ctx.stage.height / 2 / Math.tan((view.fov * DEG) / 2);
+    }
+  }
+  function resetScript() {
+    for (const { track } of scripted.touched) {
+      track.linked = undefined;
+      track.scripted = false;
+    }
+    scripted.touched.length = 0;
+    for (const columns of scripted.columns.values()) for (const c of columns.values()) c.set.fill(0);
+    scripted.cameras.clear();
+  }
+  function scriptAt(outer) {
+    resetScript();
+    solveLinks(outer);
+    scripted.now = outer;
+    scripted.host.frame(outer);
+    if (scripted.touched.length > 0 && linked.length > 0) solveLinks(outer);
+  }
+  /** 整段动画另一时刻脚本写了什么（特效的拖尾要知道图层以前在哪）。算完回到这一帧 */
+  const scriptPast = new Map();
+  function scriptThen(outer) {
+    const hit = scriptPast.get(outer);
+    if (hit) return hit;
+    const { now, touched } = scripted;
+    const kept = [...new Set([...touched.map((x) => x.track), ...linked.map((x) => x.track)])].map((track) => [track, track.linked, track.scripted]);
+    const before = touched.slice();
+    const cameras = new Map(scripted.cameras);
+    const columns = [...scripted.columns.values()].flatMap((m) => [...m.values()].map((c) => [c, c.values.slice(), c.set.slice()]));
+    clocks(outer);
+    scriptAt(outer);
+    const out = new Map();
+    for (const { l, prop, track } of touched) {
+      if (!out.has(l)) out.set(l, new Map());
+      out.get(l).set(prop, track.linked);
+    }
+    resetScript();
+    clocks(now);
+    for (const [track, value, written] of kept) {
+      track.linked = value;
+      track.scripted = written;
+    }
+    touched.push(...before);
+    for (const [k, v] of cameras) scripted.cameras.set(k, v);
+    for (const [c, values, set] of columns) {
+      c.values.set(values);
+      c.set.set(set);
+    }
+    scripted.now = now;
+    if (scriptPast.size >= 256) scriptPast.delete(scriptPast.keys().next().value);
+    scriptPast.set(outer, out);
+    return out;
+  }
+  if (scripted) {
+    const byDef = new Map(layers.map((l) => [l.def, l]));
+    const pointM = new THREE.Matrix4();
+    const stepM = new THREE.Matrix4();
+    /** 图层原点此刻在它所在合成里的位置 */
+    const pointOf = (l, copy) => {
+      pointM.identity();
+      const box = containerOf(l.def);
+      for (let p = l; p && p.def.id !== box; p = p.parent >= 0 ? layers[p.parent] : null) {
+        const restore = p === l && copy >= 0 ? wearCopy(l, copy) : null;
+        localAt(p, p.time - (p === l ? l.copies[Math.max(0, copy)].delay : 0), stepM);
+        if (restore) restore();
+        if (p === l && copy >= 0) stepM.premultiply(l.copies[copy].offset);
+        pointM.premultiply(stepM);
+      }
+      const e = pointM.elements;
+      return [e[12], e[13], e[14]];
+    };
+    const mark = (id, prop) => {
+      const key = id.split('~')[0];
+      if (!scripted.controlled.has(key)) scripted.controlled.set(key, new Set());
+      scripted.controlled.get(key).add(prop);
+    };
+    scripted.live = {
+      read(def, prop, copy) {
+        const l = byDef.get(def);
+        const c = copy >= 0 ? scripted.columns.get(def.id).get(prop) : undefined;
+        if (c && c.set[copy]) return c.values[copy];
+        return sample(l.tracks[prop], l.time - l.copies[Math.max(0, copy)].delay);
+      },
+      readAt(def, prop, t) {
+        return readAt(byDef.get(def), prop, (l, back) => clockOf(l, t - back), 0);
+      },
+      write(def, prop, copy, value) {
+        const l = byDef.get(def);
+        if (copy >= 0) {
+          const columns = scripted.columns.get(def.id);
+          let c = columns.get(prop);
+          if (!c) {
+            columns.set(prop, (c = { track: l.tracks[prop], values: new Float64Array(l.copies.length), set: new Uint8Array(l.copies.length) }));
+            mark(def.id, prop);
+          }
+          c.values[copy] = value;
+          c.set[copy] = 1;
+          return;
+        }
+        const track = l.tracks[prop];
+        if (!track.scripted) {
+          track.scripted = true;
+          scripted.touched.push({ track, l, prop });
+          if (!track.known) {
+            track.known = true;
+            mark(def.id, prop);
+          }
+        }
+        track.linked = value;
+      },
+      camera(def) {
+        const cam = def ? def.camera : doc.camera;
+        const aim = def ? byDef.get(byId.has(cam.motion.target) ? layers[byId.get(cam.motion.target)].def : null) : target;
+        const base = {};
+        const over = () => {
+          let o = scripted.cameras.get(def);
+          if (!o) scripted.cameras.set(def, (o = { values: {}, look: null }));
+          return o;
+        };
+        return {
+          read(prop) {
+            const o = scripted.cameras.get(def);
+            const p = aim ? pointOf(aim, -1) : [0, 0, 0];
+            cameraViewAt(cam, def ? byDef.get(def).time : scripted.now || 0, ctx.stage.height, p[0], p[1], p[2], base);
+            if (o) scriptView(cam, o, base);
+            const v = base[prop];
+            return prop === 'z' ? v - distanceOf(cam) : prop === 'pitch' || prop === 'yaw' || prop === 'roll' ? v / DEG : v;
+          },
+          write: (prop, value) => void (over().values[prop] = value),
+          lookAt: (x, y, z) => void (over().look = [x, y, z]),
+          lookAtLayer: (i, copy) => void (over().look = pointOf(byDef.get(scripted.originals[i]), copy)),
+        };
+      },
+    };
+    // 乱序试跑几刻：明显的错误现在就报；同一刻两次不一样就是记着别的帧
+    const snapshot = (t) => {
+      clocks(t);
+      scriptAt(t);
+      const out = scripted.touched.map(({ l, prop, track }) => `${l.def.id}.${prop}=${track.linked}`);
+      for (const [id, columns] of scripted.columns) for (const [prop, c] of columns) out.push(`${id}.${prop}=${c.set.some(Boolean) ? c.values.map((v, i) => (c.set[i] ? v : 0)).join() : ''}`);
+      for (const o of scripted.cameras.values()) out.push(JSON.stringify([CAMERA_AXES.map((k) => o.values[k]), o.look]));
+      return out;
+    };
+    const times = [0, duration * 0.37, duration * 0.71];
+    const first = times.map(snapshot);
+    for (let i = times.length - 1; i >= 0; i--) {
+      const again = snapshot(times[i]);
+      const where = again.findIndex((v, k) => v !== first[i][k]);
+      if (where >= 0 || again.length !== first[i].length) {
+        throw new Error(`the script gives a different result at ${times[i].toFixed(2)} s when the frames are drawn in another order${where >= 0 ? ` (${again[where].split('=')[0]})` : ''}; every frame must depend only on t, not on earlier frames`);
+      }
+    }
+    resetScript();
+  }
+  /** 临时换上这一份自己的值；返回换回去的函数 */
+  function wearCopy(l, copy) {
+    const worn = [];
+    for (const c of scripted.columns.get(l.def.id).values()) {
+      if (!c.set[copy]) continue;
+      worn.push([c.track, c.track.linked]);
+      c.track.linked = c.values[copy];
+    }
+    return () => {
+      for (const [track, value] of worn) track.linked = value;
+    };
+  }
+
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
@@ -2838,24 +3135,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     },
     update(outer) {
       wanted.clear();
-      for (let k = 0; k < order.length; k++) {
-        const l = layers[order[k]];
-        const parent = l.parent >= 0 ? layers[l.parent] : null;
-        const t = parent ? parent.childT : outer;
-        const clipOk = parent ? parent.childOk : true;
-        l.time = t;
-        if (l.def.composite) {
-          const ct = l.remap ? sample(l.remap, t) : t - (typeof l.def.offset === 'number' ? l.def.offset : 0);
-          l.childT = ct;
-          l.childOk = clipOk && (typeof l.def.length !== 'number' || (ct >= -1e-9 && ct < l.def.length - 1e-9));
-        } else {
-          l.childT = t;
-          l.childOk = clipOk;
-        }
-      }
-      const past = (l, back) => clockOf(l, outer - back);
-      const now = (l, prop, back) => (back === 0 ? sample(l.tracks[prop], l.time) : readAt(l, prop, past, back));
-      for (const { track, l, prop, link } of linked) track.linked = solveLink(l, prop, link, l.time, now);
+      clocks(outer);
+      if (scripted) scriptAt(outer);
+      else solveLinks(outer);
       if (motion) {
         for (const l of chain) {
           localAt(l, l.time, l.world);
@@ -2909,13 +3191,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           const c = l.copies[i];
           // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚。和上一份同时开始的不重算
           const tt = t - c.delay;
-          if (tt !== last) {
+          const columns = l.columns;
+          if (columns) for (const col of columns.values()) {
+            // 脚本给这一份写了值：先换上，算完换回（见下）
+            col.kept = col.track.linked;
+            if (col.set[i]) col.track.linked = col.values[i];
+          }
+          if (tt !== last || columns) {
             last = tt;
             opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity;
             inside = tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
             draw = sample(l.tracks.draw, tt);
             localAt(l, tt, local);
           }
+          if (columns) for (const col of columns.values()) col.track.linked = col.kept;
           // 世界 = 父级 · 复制器偏移 · 图层自己 · 大小
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
@@ -2931,7 +3220,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (l.light) lightAt(l, t);
       }
       for (const l of layers) if (l.aim) l.aim(l, l.time);
-      for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
+      for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target, scripted ? scripted.cameras.get(o.l.def) : null);
       for (const finish of late) finish();
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
@@ -2945,6 +3234,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     *content() {
       for (const l of layers) for (const p of l.content) yield { id: l.def.id, object: p.object, offset: p.offset };
     },
+    ...(scripted && {
+      // 编辑器问：脚本控制了哪些属性、输出了什么
+      script: () => ({ controlled: Object.fromEntries([...scripted.controlled].map(([id, props]) => [id, [...props]])), logs: [...scripted.host.logs] }),
+    }),
     dispose() {
       for (const d of disposables) d.dispose();
     },

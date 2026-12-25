@@ -255,6 +255,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'editors.chooseProgram': [['C:\\Windows\\notepad.exe']],
   'animations.openExternal': [[], [{ key: '..\\..\\x', text: '{}' }], [{ key: 'user.abc123.animation' }], [{ key: 'user.abc123.animation', text: '{}', program: 'C:\\x.exe' }]],
   'animations.syncFile': [[], [{ key: 'C:\\x.json', text: '{}' }]],
+  'animations.scriptTrusted': [[], [1], ['x'.repeat(100_001)]],
+  'animations.trustScript': [[], ['x'], ['x', 'yes']],
   'presets.list': [[1]],
   'presets.save': [
     [],

@@ -35,6 +35,7 @@ import type { TemplateDevService } from './templates/dev-service';
 import { OversizedResultError, type HostCommandChannel } from './host-commands';
 import type { OpenFileQueue } from './open-files';
 import type { FolderService } from './folders';
+import type { TrustedScripts } from './trusted-scripts';
 import type { GlHost } from './gl-host';
 import type { UpdateService } from './updates/service';
 
@@ -74,6 +75,7 @@ export interface HandlerDeps {
   openFiles: OpenFileQueue;
   /** 默认文件夹（界面增强） */
   folders: FolderService;
+  trustedScripts: TrustedScripts;
   /** 自动更新（docs/decisions.md“自动更新”） */
   updates: UpdateService;
   glHost: GlHost;
@@ -113,7 +115,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, worlds, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, glHost, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, worlds, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, trustedScripts, updates, glHost, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -425,6 +427,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.editors.chooseProgram, () => externalEditor.chooseProgram());
   handle(IPC.animations.openExternal, (_event, req) => externalEditor.openExternal(req.key, req.text));
   handle(IPC.animations.syncFile, (_event, req) => externalEditor.syncFile(req.key, req.text));
+  handle(IPC.animations.scriptTrusted, (_event, code) => trustedScripts.has(code));
+  handle(IPC.animations.trustScript, (_event, code, keep) => trustedScripts.trust(code, keep));
 
   // ---- 主进程到界面的命令通道（H11）：界面交回结果 ----
   handle(IPC.host.commandResult, (_event, result) => {

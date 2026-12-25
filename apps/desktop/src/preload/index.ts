@@ -265,6 +265,8 @@ const api = {
   animations: {
     openExternal: invoke(IPC.animations.openExternal),
     syncFile: invoke(IPC.animations.syncFile),
+    scriptTrusted: invoke(IPC.animations.scriptTrusted),
+    trustScript: invoke(IPC.animations.trustScript),
     onFileChanged: subscribe<AnimationFileChange>(IPC.animations.fileChanged),
   },
   cache: {

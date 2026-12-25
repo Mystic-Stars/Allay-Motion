@@ -24,6 +24,7 @@ import { ResourceService } from './resources/service';
 import { APP_ENTRY_URL, APP_ORIGIN, assertLocalDevOrigin } from './security-policy';
 import { hardenSession, installGlobalHardening } from './security';
 import { FolderService } from './folders';
+import { TrustedScripts } from './trusted-scripts';
 import { SettingsStore } from './settings-store';
 import { readTestSwitches } from './test-switches';
 import { ThumbCache } from './thumb-cache';
@@ -210,11 +211,13 @@ if (!app.requestSingleInstanceLock()) {
   );
   // 模板开发模式（MD）：监视 userData/templates/，外部改动经 templates:changed 推给渲染进程。
   // shell.openPath 只会收到模板的文件夹（dev-service 里按 id 和版本解析、确认在用户模板目录之内）
+  const trustedScripts = new TrustedScripts(userData, log);
   const templateDev = new TemplateDevService({
     templates,
     watcher: new TemplateWatcher({ root: join(userData, 'templates'), log }),
     templateApiDts: TEMPLATE_API_DTS,
     openFolder: (dir) => shell.openPath(dir),
+    trustedScripts,
     log,
   });
   templateDev.onChange((change) => {
@@ -406,7 +409,7 @@ if (!app.requestSingleInstanceLock()) {
     // 监视在模板列表就绪之后开始，不阻塞窗口（只读一遍现有用户模板的文件算哈希）
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
-    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos, recovery });
+    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos, recovery, trustedScripts });
     registrar.handle(IPC.host.services, () => services.list());
     registrar.handle(IPC.host.serviceAction, (_event, id, action) => services.act(id, action));
     registerHandlers({
@@ -430,6 +433,7 @@ if (!app.requestSingleInstanceLock()) {
       hostCommands,
       openFiles,
       folders,
+      trustedScripts,
       updates,
       glHost,
       onRendererReady: () => {

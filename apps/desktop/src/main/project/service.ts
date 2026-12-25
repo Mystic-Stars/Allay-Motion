@@ -30,6 +30,7 @@ import { z } from 'zod';
 import { UserVideoStore } from '../resources/videos';
 import { SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { UserSkinStore } from '../resources/skins';
+import type { TrustedScripts } from '../trusted-scripts';
 
 type Json = ProjectData['params'][string];
 
@@ -48,6 +49,8 @@ export interface ProjectServiceOptions {
   videos?: UserVideoStore;
   /** 崩溃恢复的副本（不给就没有恢复） */
   recovery?: RecoveryStore;
+  /** 存盘时记下工程里认过的脚本 */
+  trustedScripts?: TrustedScripts;
   log: Logger;
 }
 
@@ -257,6 +260,7 @@ export class ProjectService {
       if (Buffer.byteLength(jsonText(file)) > MAX_PROJECT_BYTES) return { ok: false, error: 'save-too-large' } as const;
       try {
         await writeJsonAtomic(path, file, { durable: true });
+        void this.opts.trustedScripts?.keep(data.animation?.script?.code);
       } catch (error) {
         this.opts.log.warn('project', 'save failed', { error });
         return { ok: false, error: 'not-writable' } as const;
@@ -320,6 +324,7 @@ export class ProjectService {
   async writeRecovery(handle: string | null, data: ProjectData | null): Promise<void> {
     if (!data) return this.opts.recovery?.clear();
     await this.opts.recovery?.write(handle ? this.pathOf(handle) : null, this.toFile(data));
+    await this.opts.trustedScripts?.keep(data.animation?.script?.code);
   }
 
   async recoveryInfo(): Promise<RecoveryInfo | null> {

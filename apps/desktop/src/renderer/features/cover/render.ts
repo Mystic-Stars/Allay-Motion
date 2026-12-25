@@ -4,6 +4,7 @@
 import { frameCount } from '@allay/engine/frames';
 import type { ParamValues } from '@allay/template-sdk';
 import { COVER_MAX_EDGE, type CoverFormat } from '../../../shared/cover';
+import { scriptForRender } from '../../engine-host/anim-script';
 import { EngineHost } from '../../engine-host/EngineHost';
 import { denoiserWeights, TracedRenderError } from '../../engine-host/path-trace';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
@@ -47,7 +48,7 @@ export async function renderCover(req: CoverRenderRequest): Promise<CoverPixels>
   try {
     req.signal?.throwIfAborted();
     const output = { width: req.width, height: req.height, fps: req.fps };
-    const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale });
+    const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale, ...scriptForRender(req.source) });
     const last = frameCount(loaded.duration, req.fps) - 1;
     const index = Math.min(last, Math.max(0, Math.round(req.t * req.fps)));
     const opaque = req.background ? { key: req.background } : undefined;

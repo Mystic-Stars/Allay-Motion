@@ -117,6 +117,7 @@ export interface TemplateInstance {
   update(t: number): void;
   pending?(): Promise<void> | null; // 可选：这一刻要用的还没装好时让引擎等（02-engine.md 2.14）
   content?(): Iterable<ContentPart>; // 可选：编辑器要在画面上标出的内容，不影响画面
+  script?(): { controlled: Record<string, string[]>; logs: string[] }; // 可选：动画脚本控制了什么，只给动画编辑器用
   dispose?(): void;
 }
 
@@ -129,6 +130,7 @@ export interface ContentPart {
 
 export interface SetupContext {
   THREE: typeof import('three');
+  readonly script: ((api: unknown) => unknown) | null; // 动画编辑器的脚本（docs/animation-editor.md 15），普通模板恒为 null
   params: Readonly<Record<string, ParamValue>>;
   stage: Readonly<{ width: number; height: number; aspect: number; fps: number; pixelScale: number }>;
   scene: THREE.Scene;
