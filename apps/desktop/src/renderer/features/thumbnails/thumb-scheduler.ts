@@ -13,11 +13,15 @@ export interface ThumbWork<T> {
   draw(): Promise<T>;
 }
 
+/** 此刻要不要：now 正看着，soon 预先挂上的，never 不要了 */
+export type Demand = 'now' | 'soon' | 'never';
+
 export interface WaitOptions {
-  /** 不要了 */
-  signal?: AbortSignal;
-  /** 此刻看不看得见；不写算看得见。每次挑下一张时现问，滚动之后顺序跟着变 */
-  inView?: () => boolean;
+  /**
+   * 每次挑下一张时现问，滚动之后顺序跟着变；不写算 now。不用取消事件（AbortSignal）：滚一下要卸掉上百个格子，
+   * 挨个 abort 会在同一个任务里占二十几毫秒（T-PICK-E2E-3），这样卸载时只要翻一个标记
+   */
+  demand?: () => Demand;
   /** 后台重建：排在所有人后面 */
   background?: boolean;
 }
@@ -34,7 +38,8 @@ interface Entry<T> {
   active: boolean;
 }
 
-const rankOf = (o: WaitOptions): number => (o.background ? 2 : (o.inView?.() ?? true) ? 0 : 1);
+const RANK: Record<Demand, number> = { now: 0, soon: 1, never: Infinity };
+const rankOf = (o: WaitOptions): number => (o.background ? 2 : RANK[o.demand?.() ?? 'now']);
 
 export class ThumbScheduler<T> {
   /** 在排队和正在做的，按请求的先后 */
@@ -52,13 +57,10 @@ export class ThumbScheduler<T> {
 
   /** 要一张；放弃了或取不到时是 null。同一个键合并成一次 */
   request(key: string, work: ThumbWork<T>, options: WaitOptions = {}): Promise<T | null> {
-    if (options.signal?.aborted) return Promise.resolve(null);
     return new Promise((resolve) => {
       let entry = this.entries.get(key);
       if (!entry) this.entries.set(key, (entry = { work, waiters: new Set(), stage: 'read', active: false }));
-      const waiter: Waiter<T> = { resolve, options };
-      entry.waiters.add(waiter);
-      options.signal?.addEventListener('abort', () => this.leave(key, waiter), { once: true });
+      entry.waiters.add({ resolve, options });
       this.post();
     });
   }
@@ -81,13 +83,6 @@ export class ThumbScheduler<T> {
     this.post();
   }
 
-  private leave(key: string, waiter: Waiter<T>): void {
-    waiter.resolve(null);
-    const entry = this.entries.get(key);
-    if (!entry?.waiters.delete(waiter)) return;
-    if (entry.waiters.size === 0 && !entry.active) this.entries.delete(key);
-  }
-
   /** 同一批挂上的格子都登记完再挑 */
   private post(): void {
     if (this.posted) return;
@@ -107,6 +102,7 @@ export class ThumbScheduler<T> {
     }
   }
 
+  /** 挑一张；路过的不要了的顺手撤掉（得到 null） */
   private pick(stage: 'read' | 'draw'): [string, Entry<T>] | null {
     let best: [string, Entry<T>] | null = null;
     let bestRank = Infinity;
@@ -114,7 +110,18 @@ export class ThumbScheduler<T> {
       const e = item[1];
       if (e.active || e.stage !== stage) continue;
       let rank = Infinity;
-      for (const w of e.waiters) rank = Math.min(rank, rankOf(w.options));
+      for (const w of e.waiters) {
+        const r = rankOf(w.options);
+        if (r === Infinity) {
+          e.waiters.delete(w);
+          w.resolve(null);
+        }
+        rank = Math.min(rank, r);
+      }
+      if (e.waiters.size === 0) {
+        this.entries.delete(item[0]);
+        continue;
+      }
       if (rank < bestRank) [best, bestRank] = [item, rank];
       if (bestRank === 0) break;
     }

@@ -3,6 +3,12 @@ import { ThumbScheduler, type WaitOptions } from '../../apps/desktop/src/rendere
 
 // T-PICK-ORDER：缩略图先取正看着的；滚走且没开始的撤掉，还有别处在等的不撤；撤掉的能再要；资源栈变了从头来。
 
+/** 能随时放弃的等待 */
+const leaver = () => {
+  let gone = false;
+  return { demand: () => (gone ? ('never' as const) : ('now' as const)), leave: () => void (gone = true) };
+};
+
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
@@ -40,9 +46,9 @@ describe('T-PICK-ORDER 缩略图的取图顺序', () => {
   it('每次挑下一张时现看可见范围：滚动之后先画新看到的，预挂的其次，后台重建最后', async () => {
     const t = setup();
     let view = ['a'];
-    const inView = (k: string) => ({ inView: () => view.includes(k) });
+    const demand = (k: string) => ({ demand: () => (view.includes(k) ? ('now' as const) : ('soon' as const)) });
     void t.ask('bg', { background: true });
-    for (const k of ['a', 'b', 'c', 'd']) void t.ask(k, inView(k));
+    for (const k of ['a', 'b', 'c', 'd']) void t.ask(k, demand(k));
     await flush();
     expect(t.drawn).toEqual(['a']);
     view = ['d'];
@@ -50,29 +56,29 @@ describe('T-PICK-ORDER 缩略图的取图顺序', () => {
     expect(t.drawn).toEqual(['a', 'd', 'b', 'c', 'bg']);
   });
 
-  it('放弃的还没开始就不画，马上得到 null；已经开始的画完', async () => {
+  it('放弃的还没开始就不画，得到 null；已经开始的画完', async () => {
     const t = setup();
-    const ctl = ['a', 'b', 'c'].map(() => new AbortController());
-    const got = ['a', 'b', 'c'].map((k, i) => t.ask(k, { signal: ctl[i]!.signal }));
+    const ctl = ['a', 'b', 'c'].map(leaver);
+    const got = ['a', 'b', 'c'].map((k, i) => t.ask(k, ctl[i]!));
     await flush();
-    ctl[0]!.abort();
-    ctl[1]!.abort();
-    expect(await got[0]).toBeNull();
-    expect(await got[1]).toBeNull();
+    ctl[0]!.leave();
+    ctl[1]!.leave();
     await t.finish();
+    expect(await got[0]).toBe('drawn:a');
+    expect(await got[1]).toBeNull();
     expect(t.drawn).toEqual(['a', 'c']);
   });
 
   it('同一张还有别处在等时不撤，只画一次', async () => {
     const t = setup();
-    const leave = new AbortController();
+    const l = leaver();
     void t.ask('first');
-    const gone = t.ask('x', { signal: leave.signal });
+    const gone = t.ask('x', l);
     const stays = t.ask('x');
     await flush();
-    leave.abort();
-    expect(await gone).toBeNull();
+    l.leave();
     await t.finish();
+    expect(await gone).toBeNull();
     await t.finish();
     expect(await stays).toBe('drawn:x');
     expect(t.drawn).toEqual(['first', 'x']);
@@ -80,11 +86,11 @@ describe('T-PICK-ORDER 缩略图的取图顺序', () => {
 
   it('撤掉的滚回来再要，照常取到', async () => {
     const t = setup();
-    const leave = new AbortController();
+    const l = leaver();
     void t.ask('first');
-    void t.ask('x', { signal: leave.signal });
+    void t.ask('x', l);
     await flush();
-    leave.abort();
+    l.leave();
     const again = t.ask('x');
     await flush();
     await t.finish();

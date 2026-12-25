@@ -238,7 +238,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
       itemGroups,
       hasAssets,
       resourceStamp: stamp,
-      thumbnail: (kind, id, options) => thumbnails.url(kind, id, 64, options),
+      thumbnail: (kind, id, demand) => thumbnails.url(kind, id, 64, { demand }),
       thumbnailNow: (kind, id) => thumbnails.peek(kind, id, 64),
       texturePreview,
       textureIds: TEXTURE_IDS,

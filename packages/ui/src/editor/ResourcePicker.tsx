@@ -80,14 +80,12 @@ export function ResourceThumb({ kind, id, size = 32, className, local = false, f
       if (pending) report?.(-1);
       pending = false;
     };
-    const leave = new AbortController();
-    void editor.thumbnail(kind, id, { signal: leave.signal, inView }).then((u) => {
+    void editor.thumbnail(kind, id, () => (!alive ? 'never' : (inView?.() ?? true) ? 'now' : 'soon')).then((u) => {
       settle();
       if (alive) setUrl(u);
     });
     return () => {
       alive = false;
-      leave.abort();
       settle();
     };
     // resourceStamp 变了要重新取

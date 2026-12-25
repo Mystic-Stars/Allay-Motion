@@ -85,7 +85,7 @@ class ThumbnailService {
     return t?.image ? t.url : undefined;
   }
 
-  /** 给界面用的地址：先看内存，再看磁盘缓存，都没有就交给杂务 Worker 画。不要了（options.signal）或取不到时是 null */
+  /** 给界面用的地址：先看内存，再看磁盘缓存，都没有就交给杂务 Worker 画。不要了（options.demand）或取不到时是 null */
   async url(kind: ThumbKind, id: string, size: ThumbSize, options?: WaitOptions): Promise<string | null> {
     return (await this.fetch({ kind, id, size }, options))?.url ?? null;
   }
