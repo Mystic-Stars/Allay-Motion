@@ -104,6 +104,9 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
           id,
           size: [4, 3, 2],
           blockCount: 24,
+          // 底层一整层方块；x ≥ 2 那半边头顶还有一层屋顶（y 从 2 到 3）
+          surface: (x: number, y: number, z: number) => (x < 0 || z < 0 || x >= 4 || z >= 2 ? -1 : x >= 2 && y >= 3 ? 3 : y >= 1 ? 1 : -1),
+          solid: (x: number, y: number, z: number) => x >= 0 && z >= 0 && y >= 0 && x < 4 && z < 2 && (y < 1 || (x >= 2 && y >= 2 && y < 3)),
           mesh: () => {
             const object = new THREE.Object3D();
             tracked('structure', id, object, () => 1);
