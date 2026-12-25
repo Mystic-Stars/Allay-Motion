@@ -50,6 +50,7 @@ const COLORS: Record<AnimProp, string> = {
   open: 'var(--stage-enter)',
   crack: 'var(--stage-exit)',
   slack: 'var(--primary)',
+  amount: 'var(--primary)',
   progress: 'var(--stage-hold)',
   facing: 'var(--stage-hold)',
   draw: 'var(--primary-text)',

@@ -219,6 +219,19 @@ export function createStructureBuilder(resources: EngineResources, warn: Warn, o
   }
 }
 
+/** 每一柱从上往下第一个有朝上的面的方块，取它最高的那个面 */
+function columnTops({ data, baked }: LoadedStructure): Float32Array {
+  const [X, Y, Z] = data.size;
+  const height = baked.map((b) => Math.max(-1, ...(b?.parts ?? []).flatMap((p) => p.choices[0]?.quads ?? []).filter((q) => q.dir === 'up').map((q) => Math.max(q.pos[1]!, q.pos[4]!, q.pos[7]!, q.pos[10]!))));
+  return Float32Array.from({ length: X * Z }, (_, column) => {
+    for (let y = Y - 1; y >= 0; y--) {
+      const h = height[data.blocks[y * X * Z + column]!] ?? -1;
+      if (h >= 0) return y + h;
+    }
+    return -1;
+  });
+}
+
 async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
   const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
@@ -282,6 +295,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
   let first: THREE.Group | null = build();
   const { size, palette, blocks, order } = loaded.data;
   const [X, , Z] = size;
+  let tops: Float32Array | null = null;
 
   return {
     id,
@@ -298,6 +312,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       const bracket = state.indexOf('[');
       return { x, y, z, name: bracket < 0 ? state : state.slice(0, bracket), step: order ? (order[cell] ?? 0) : 0 };
     },
+    tops: () => (tops ??= columnTops(loaded)),
     mesh(): StructureMesh {
       // 第一次用先建好的那份，之后每次重建（几何体、材质各一份，引擎缓存里的贴图共享）
       const object = first ?? build();

@@ -458,7 +458,8 @@
       "insertKeys": "Insert keyframes here",
       "toggleHidden": "Hide or show selected layers",
       "throw": "Throw at target",
-      "ride": "Sit in a boat or minecart"
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "history": {
       "limb": "Limb goal",
@@ -493,7 +494,8 @@
       "scenePreset": "Set up lighting",
       "ground": "Put on ground",
       "throw": "Throw at target",
-      "ride": "Sit in a boat or minecart"
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -680,7 +682,8 @@
       "lines": "Line art",
       "exposure": "Exposure",
       "warmth": "Warmth",
-      "vignette": "Vignette"
+      "vignette": "Vignette",
+      "amount": "Rainfall"
     },
     "role": {
       "pose": "Pose",
@@ -1263,7 +1266,10 @@
         "trail": "Trail",
         "beam": "Beam",
         "debris": "Debris",
-        "rope": "Rope"
+        "rope": "Rope",
+        "rain": "Rain",
+        "snow": "Snow",
+        "lightning": "Lightning"
       },
       "target": "Follow layer",
       "aim": "Aim at layer",
@@ -1294,7 +1300,10 @@
         "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
         "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow.",
         "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever.",
-        "rope": "Tie each end to a layer. The rope hangs between them and swings when they move. Slack is how much longer it is than the straight line between the ends: 0 is taut, and you can keyframe it. With a start layer, the position of this layer is an offset from it."
+        "rope": "Tie each end to a layer. The rope hangs between them and swings when they move. Slack is how much longer it is than the straight line between the ends: 0 is taut, and you can keyframe it. With a start layer, the position of this layer is an offset from it.",
+        "rain": "Falls around the camera, stays out from under the roofs of structures and splashes where it lands on them. Turn the layer to slant the rain. Keyframe Rainfall to start and stop it; the sky follows. Without a structure, turn on Land at layer height to use the layer as the ground.",
+        "snow": "Falls around the camera and stays out from under the roofs of structures. Turn the layer to slant the snow. Keyframe Rainfall to start and stop it; the sky follows.",
+        "lightning": "Strikes the position of the layer and lights up the whole scene. With 0 seconds between it strikes once at the in point, above 0 it keeps striking, and Scatter radius is how far apart the strikes land."
       },
       "style": "Style",
       "ropes": {
@@ -1305,7 +1314,16 @@
       "start": "Start",
       "end": "End",
       "itself": "Position of this layer",
-      "block1": "Size of a block"
+      "block1": "Size of a block",
+      "drops": "Density",
+      "around": "Reach around camera",
+      "high": "Height",
+      "splash": "Splashes",
+      "overcast": "Overcast",
+      "flash": "Flash",
+      "every": "Seconds between",
+      "strike": "Strike layer",
+      "ground": "Land at layer height"
     },
     "shatter": {
       "title": "Shatter",
@@ -2072,6 +2090,11 @@
         "full": "Every seat is taken",
         "loop": "It is attached to this character"
       }
+    },
+    "weather": {
+      "rain": "Rain",
+      "snow": "Snow",
+      "thunder": "Thunderstorm"
     }
   },
   "cover": {

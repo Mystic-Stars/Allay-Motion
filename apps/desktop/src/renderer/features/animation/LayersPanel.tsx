@@ -5,11 +5,12 @@
 // - 拖动排序：拖到两行之间是挪位置，拖到组那一行的中间是放进组里（成为它的子图层）。锁定的图层不能拖。
 // - 标题行右侧的 + 加图层；底部一行是成组、解组、复制、删除（与快捷键 Ctrl+G、Ctrl+Shift+G、Ctrl+D、Delete 同一组命令）。
 import { Button } from '@allay/ui/components/button';
+import { WEATHERS } from '../../../shared/animation/weather';
 import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { Input, ScrollArea } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Boat, Bone, LinkSimple, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, SelectionAll, type Icon } from '@phosphor-icons/react';
+import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Boat, Bone, CloudLightning, CloudRain, CloudSnow, Lightning, LinkSimple, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, SelectionAll, type Icon } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
@@ -34,7 +35,9 @@ import { useRowWindow } from './rowWindow';
 
 export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
-export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : layer.type === 'fx' && layer.kind === 'rope' ? LinkSimple : LAYER_ICONS[layer.type]);
+const WEATHER_ICONS = { rain: CloudRain, snow: CloudSnow, thunder: CloudLightning } as const;
+const FX_ICONS = { rain: CloudRain, snow: CloudSnow, lightning: Lightning } as const;
+export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : layer.type === 'fx' && layer.kind === 'rope' ? LinkSimple : layer.type === 'fx' && layer.kind in FX_ICONS ? FX_ICONS[layer.kind as keyof typeof FX_ICONS] : LAYER_ICONS[layer.type]);
 
 const ROW_H = 24;
 /** 一行连同行间的缝 */
@@ -76,6 +79,12 @@ export function AddLayerItems() {
             <DropdownMenuItemIcon icon={LinkSimple} />
             {t('anim.fx.kinds.rope')}
           </DropdownMenuItem>
+          {WEATHERS.map((weather) => (
+            <DropdownMenuItem key={weather} onClick={() => trigger('animAddWeather', { weather })} data-testid={`anim-add-${weather}`}>
+              <DropdownMenuItemIcon icon={WEATHER_ICONS[weather]} />
+              {t(`anim.weather.${weather}`)}
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuItem onClick={() => trigger('animNewModel')} data-testid="anim-new-model">
             <DropdownMenuItemIcon icon={PencilSimple} />
             {t('anim.commands.newModel')}…
