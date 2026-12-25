@@ -3,7 +3,7 @@
 // 只用公开的模板接口，与内置模板、用户模板走同一条装载路径（硬性规则 5），在引擎 Worker 里运行（规则 3）。
 import { MANIFEST_FORMAT_VERSION, parseManifest, type TemplateManifest } from '@allay/template-sdk';
 import { CREATURES, defaultVariant, ROLES, ROLE_DEFAULTS } from './roles';
-import { BEAM_TEXTURE, FX_DEFAULTS, FX_PARTS } from './fx';
+import { BEAM_TEXTURE, FX_BURSTS, FX_DEFAULTS, FX_PARTS } from './fx';
 import interpreter from './runtime.template.js?raw';
 import cameraMath from './camera-math.js?raw';
 import formula from './formula.js?raw';
@@ -16,7 +16,7 @@ const rigs = (ids: readonly (typeof CREATURES)[number][]) => Object.fromEntries(
   const { variants: _variants, axes: _axes, flags: _flags, picks: _picks, babyLacks: _babyLacks, ...rig } = ROLES[id];
   return [id, { ...rig, ...(id !== 'player' && rig.poses?.some((p) => p.suffix) && { variant: defaultVariant(id) }) }];
 }));
-const runtimeSource = (ids: Parameters<typeof rigs>[0]) => `const ROLES = ${JSON.stringify(rigs(ids))}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, beam: BEAM_TEXTURE })};\n${`${cameraMath}\n${formula}\n${facingMath}`.replace(/^export (?=function |const )/gm, '')}\n${interpreter}`;
+const runtimeSource = (ids: Parameters<typeof rigs>[0]) => `const ROLES = ${JSON.stringify(rigs(ids))}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, bursts: FX_BURSTS, beam: BEAM_TEXTURE })};\n${`${cameraMath}\n${formula}\n${facingMath}`.replace(/^export (?=function |const )/gm, '')}\n${interpreter}`;
 
 /** 生成的 template.js 第一行的标记：认出“这是从动画生成的” */
 export const GENERATED_MARKER = '// @allay-animation';

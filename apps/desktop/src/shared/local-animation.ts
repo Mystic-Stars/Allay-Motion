@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
+import { CELL_MOTIONS } from './animation/cells';
 import { PlaceOptionsShape } from './animation/clips';
 import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
@@ -71,6 +72,9 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('split'), ids, t: time }),
   z.strictObject({ op: z.literal('align'), ids, to: z.enum(ALIGNMENTS), t: time.optional() }),
   z.strictObject({ op: z.literal('ground'), id, t: time.optional(), path: z.boolean().optional() }),
+  z.strictObject({ op: z.literal('blockMotion'), id, motion: z.enum(CELL_MOTIONS), t: time, at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]).optional(), duration: z.number().min(0.1).max(20).optional() }),
+  z.strictObject({ op: z.literal('throw'), id, t: time, to: z.union([id, z.tuple([z.number().min(-100000).max(100000), z.number().min(-100000).max(100000), z.number().min(-100000).max(100000)])]), duration: z.number().min(0.05).max(60).optional(), height: z.number().min(0).max(100000).optional() }),
+  z.strictObject({ op: z.literal('ride'), id, on: id }),
   z.strictObject({ op: z.literal('scenePreset'), id, preset: z.enum(SCENE_PRESETS), look: z.boolean().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;

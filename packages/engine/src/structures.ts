@@ -5,9 +5,9 @@
 // 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
 // 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
 import { litKindOf, originalCompile, registerLit, registerPartOpacities, STRUCTURE_FADE_LINE } from './lighting';
-import { markLayer } from './shaders/scene';
+import { layerOf, markLayer } from './shaders/scene';
 import { blockLuminance, missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
-import { BuildStructureOptionsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
+import { BuildStructureOptionsSchema, MovableCellsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
 import { prepareStructure, type LoadedStructure, type PlannedStructure } from './structure-payload';
 import * as THREE from 'three';
 import type { EngineResources, Warn } from './resources';
@@ -16,6 +16,7 @@ import { createObjectCopies } from './object-copies';
 import { markBlocks } from './paint';
 import { blockEntityItemCells } from './block-entity-items';
 import { withSignText } from './sign-text';
+import { buildCells, planMovable, resolveMovable, texturesOf } from './structure-cells';
 
 /** 文字贴图 ID 用的短键（结构 ID 和选项的 FNV-1a） */
 function keyHash(key: string): string {
@@ -82,12 +83,88 @@ const float BAYER4[16] = float[16](${BAYER4.map((v) => `${v}.0`).join(', ')});`,
   return registerLit(m, litKindOf(base));
 }
 
+interface BlockTransforms extends Pick<StructureMesh, 'setBlock' | 'setOpacity' | 'commit' | 'dispose'> {
+  used(): boolean;
+}
+
+/** 给一份建好的网格接上逐方块的变换和不透明度；没改过时不建数据贴图 */
+function transformBlocks(object: THREE.Group, count: number, cellAt: (index: number) => [number, number, number], stateAt: (index: number) => string): BlockTransforms {
+  let xform: THREE.DataTexture | null = null;
+  let data: Float32Array | null = null;
+  let dirty = false;
+  markBlocks(object, stateAt, cellAt);
+  const structOpacity = { value: 1 };
+  const centerAt = (index: number): [number, number, number] => {
+    const [x, y, z] = cellAt(index);
+    return [x + 0.5, y + 0.5, z + 0.5];
+  };
+  markLayer(object, 'terrain', undefined, { blockAt: stateAt, transform: () => data, opacity: () => structOpacity.value, centerAt });
+  const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));
+  const ensure = (): Float32Array => {
+    if (data) return data;
+    const height = Math.max(1, Math.ceil((count * 2) / width));
+    data = new Float32Array(width * height * 4);
+    for (let i = 0; i < count; i++) {
+      data[i * 8 + 3] = 1; // scale
+      data.set(centerAt(i), i * 8 + 4);
+      data[i * 8 + 7] = 1; // opacity
+    }
+    xform = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
+    xform.magFilter = THREE.NearestFilter;
+    xform.minFilter = THREE.NearestFilter;
+    xform.needsUpdate = true;
+    object.traverse((o) => {
+      const m = o as THREE.Mesh;
+      // 能单独动的格子挂在下面，各有各的
+      if (!m.isMesh || layerOf(m)?.transform?.() !== data) return;
+      const old = m.material as THREE.Material;
+      m.material = patchStructureMaterial(old, xform!, width, structOpacity);
+      registerPartOpacities(m.material, (visit) => {
+        const k = structOpacity.value;
+        for (let i = 0; i < count; i++) if (!visit(data![i * 8 + 7]! * k)) return;
+      });
+      old.dispose();
+      // 方块可能被移出几何体的包围球
+      m.frustumCulled = false;
+    });
+    return data;
+  };
+  return {
+    used: () => xform !== null,
+    setBlock(i, offset, scale, opacity = 1) {
+      if (!Number.isInteger(i) || i < 0 || i >= count) throw new RangeError(`block index out of range: ${i}`);
+      if (!Array.isArray(offset) || offset.length !== 3) throw new TypeError('offset must be [dx, dy, dz]');
+      const d = ensure();
+      const fin = (v: unknown, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? v : dflt);
+      d[i * 8] = fin(offset[0], 0);
+      d[i * 8 + 1] = fin(offset[1], 0);
+      d[i * 8 + 2] = fin(offset[2], 0);
+      d[i * 8 + 3] = Math.max(0, fin(scale, 1));
+      d[i * 8 + 7] = Math.min(1, Math.max(0, fin(opacity, 1)));
+      dirty = true;
+    },
+    setOpacity(a) {
+      ensure();
+      structOpacity.value = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 1));
+    },
+    commit() {
+      if (dirty && xform) xform.needsUpdate = true;
+      dirty = false;
+    },
+    dispose() {
+      xform?.dispose();
+      xform = null;
+    },
+  };
+}
+
 /** ctx.resources.structure(id, opts)（04-templates.md 4.5、docs/structures.md 6.2） */
 export async function createStructureHandle(resources: EngineResources, id: string, opts: (StructureOptions & { optional?: boolean }) | undefined, warn: Warn, own: (t: THREE.Texture) => void): Promise<StructureHandle | null> {
   if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid structure id');
   if (opts !== undefined && (typeof opts !== 'object' || opts === null)) throw new TypeError('structure options must be an object');
   const hide = opts?.hide ?? [];
   if (!Array.isArray(hide) || hide.length > 1024 || !hide.every((h) => typeof h === 'string')) throw new TypeError('structure hide must be an array of block names');
+  const movable = opts?.movable === undefined ? undefined : MovableCellsSchema.parse(opts.movable);
   const optional = opts?.optional === true;
   const loaded = await resources.structure(id);
   resources = resources.withTextures(opts?.textures);
@@ -96,7 +173,7 @@ export async function createStructureHandle(resources: EngineResources, id: stri
     throw new Error(`structure ${id} is not available`);
   }
   try {
-    return await makeHandle(resources, id, loaded, opts, warn, own, true, optional);
+    return await makeHandle(resources, id, loaded, { ...opts, movable }, warn, own, true, optional);
   } catch (error) {
     if (error instanceof StructureBudgetError) {
       if (optional) return null;
@@ -142,12 +219,26 @@ export function createStructureBuilder(resources: EngineResources, warn: Warn, o
   }
 }
 
+/** 每一柱从上往下第一个有朝上的面的方块，取它最高的那个面 */
+function columnTops({ data, baked }: LoadedStructure): Float32Array {
+  const [X, Y, Z] = data.size;
+  const height = baked.map((b) => Math.max(-1, ...(b?.parts ?? []).flatMap((p) => p.choices[0]?.quads ?? []).filter((q) => q.dir === 'up').map((q) => Math.max(q.pos[1]!, q.pos[4]!, q.pos[7]!, q.pos[10]!))));
+  return Float32Array.from({ length: X * Z }, (_, column) => {
+    for (let y = Y - 1; y >= 0; y--) {
+      const h = height[data.blocks[y * X * Z + column]!] ?? -1;
+      if (h >= 0) return y + h;
+    }
+    return -1;
+  });
+}
+
 async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
   const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
   const cutaway = opts?.cutaway === true;
   const luminance = opts?.luminance === true;
-  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}`;
+  const movable = opts?.movable ?? [];
+  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${movable.length > 0 ? `|${JSON.stringify(movable)}` : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}`;
   const compute = async (): Promise<PlannedStructure> => {
     // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
     const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
@@ -156,6 +247,8 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
     // 贴图：烘焙结果里出现的每一张；缺的汇总成一条警告（不逐张刷屏）
     const ids = new Set<string>();
     for (const b of [...loaded.baked, ...new Set(signs.cells.values())]) if (b) for (const p of b.parts) for (const c of p.choices) for (const q of c.quads) ids.add(q.texture);
+    const resolved = movable.length > 0 ? await resolveMovable(movable, { loaded, cells: signs.cells, bake: (state) => resources.blockModel(state) }) : null;
+    if (resolved) for (const t of texturesOf(resolved)) ids.add(t);
     const textures = new Map<string, THREE.Texture>();
     const missing: string[] = [];
     await Promise.all(
@@ -178,8 +271,11 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       if (cache) warn(`structure ${id}: ${message}`);
       else loaded.warnings.push(message.slice(0, 500));
     }
-    const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells, ...(luminance ? { luminanceOf: blockLuminance } : {}) });
-    return { plan, textures };
+    const look = { shading, renderOf: (t: string) => textureRenderClass(textures.get(t)!), ...(luminance ? { luminanceOf: blockLuminance } : {}) };
+    // 剖开看时面本来就都画着：能单独动的格子也留在网格里，由模板决定画哪一份
+    const cells = resolved && !cutaway ? new Map([...signs.cells, ...resolved.holes]) : signs.cells;
+    const plan = planStructureMesh(loaded.data, loaded.baked, { ...look, hide, keepInterior: cutaway, cells });
+    return { plan, textures, ...(resolved ? { movable: planMovable(loaded.data.size, resolved, look) } : {}) };
   };
   // 即时结构的序号只在本次 setup 内有效，不能当作资源分代的缓存键。
   const planned = await (cache ? resources.structurePlan(key, compute) : compute());
@@ -199,6 +295,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
   let first: THREE.Group | null = build();
   const { size, palette, blocks, order } = loaded.data;
   const [X, , Z] = size;
+  let tops: Float32Array | null = null;
 
   return {
     id,
@@ -215,86 +312,36 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       const bracket = state.indexOf('[');
       return { x, y, z, name: bracket < 0 ? state : state.slice(0, bracket), step: order ? (order[cell] ?? 0) : 0 };
     },
+    tops: () => (tops ??= columnTops(loaded)),
     mesh(): StructureMesh {
       // 第一次用先建好的那份，之后每次重建（几何体、材质各一份，引擎缓存里的贴图共享）
       const object = first ?? build();
       first = null;
+      object.userData.grid = true;
       const count = plan.blockCount;
-      let xform: THREE.DataTexture | null = null;
-      let data: Float32Array | null = null;
-      markBlocks(object, (index) => palette[blocks[plan.blockCells[index]!]!]!);
-      const structOpacity = { value: 1 };
-      markLayer(object, 'terrain', undefined, {
-        blockAt: (index) => palette[blocks[plan.blockCells[index]!]!]!,
-        transform: () => data,
-        opacity: () => structOpacity.value,
-        centerAt: (index) => {
-          const cell = plan.blockCells[index]!;
-          return [(cell % X) + 0.5, Math.floor(cell / (X * Z)) + 0.5, (Math.floor(cell / X) % Z) + 0.5];
-        },
-      });
-      const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));
-      const ensure = (): Float32Array => {
-        if (data) return data;
-        const height = Math.max(1, Math.ceil((count * 2) / width));
-        data = new Float32Array(width * height * 4);
-        for (let i = 0; i < count; i++) {
-          const cell = plan.blockCells[i]!;
-          data[i * 8 + 3] = 1; // scale
-          data[i * 8 + 4] = (cell % X) + 0.5;
-          data[i * 8 + 5] = Math.floor(cell / (X * Z)) + 0.5;
-          data[i * 8 + 6] = (Math.floor(cell / X) % Z) + 0.5;
-          data[i * 8 + 7] = 1; // opacity
-        }
-        xform = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
-        xform.magFilter = THREE.NearestFilter;
-        xform.minFilter = THREE.NearestFilter;
-        xform.needsUpdate = true;
-        object.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          const old = m.material as THREE.Material;
-          m.material = patchStructureMaterial(old, xform!, width, structOpacity);
-          registerPartOpacities(m.material, (visit) => {
-            const k = structOpacity.value;
-            for (let i = 0; i < count; i++) if (!visit(data![i * 8 + 7]! * k)) return;
-          });
-          old.dispose();
-          // 方块可能被移出几何体的包围球
-          m.frustumCulled = false;
-        });
-        return data;
-      };
-      let dirty = false;
+      const blocksAt = transformBlocks(object, count, (index) => {
+        const cell = plan.blockCells[index]!;
+        return [cell % X, Math.floor(cell / (X * Z)), Math.floor(cell / X) % Z];
+      }, (index) => palette[blocks[plan.blockCells[index]!]!]!);
+      const cells = planned.movable ? buildCells(planned.movable, textures, object, (part, p, state) => {
+        const cell = p.blockCells[0]!;
+        const t = transformBlocks(part, 1, () => [cell % X, Math.floor(cell / (X * Z)), Math.floor(cell / X) % Z], () => state);
+        return { setOpacity: t.setOpacity, dispose: t.dispose };
+      }) : null;
       return {
         object,
-        setBlock(i, offset, scale, opacity = 1) {
-          if (!Number.isInteger(i) || i < 0 || i >= count) throw new RangeError(`block index out of range: ${i}`);
-          if (!Array.isArray(offset) || offset.length !== 3) throw new TypeError('offset must be [dx, dy, dz]');
-          const d = ensure();
-          const fin = (v: unknown, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? v : dflt);
-          d[i * 8] = fin(offset[0], 0);
-          d[i * 8 + 1] = fin(offset[1], 0);
-          d[i * 8 + 2] = fin(offset[2], 0);
-          d[i * 8 + 3] = Math.max(0, fin(scale, 1));
-          d[i * 8 + 7] = Math.min(1, Math.max(0, fin(opacity, 1)));
-          dirty = true;
-        },
-        setOpacity(a) {
-          ensure();
-          structOpacity.value = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 1));
-        },
-        commit() {
-          if (dirty && xform) xform.needsUpdate = true;
-          dirty = false;
-        },
+        cells: cells?.cells ?? [],
+        setBlock: blocksAt.setBlock,
+        setOpacity: blocksAt.setOpacity,
+        commit: blocksAt.commit,
         copies: (n) => {
-          if (xform) throw new Error('copies() must be called before setBlock() and setOpacity()');
+          if (blocksAt.used()) throw new Error('copies() must be called before setBlock() and setOpacity()');
+          if (cells) throw new Error('copies() cannot be used together with movable cells');
           return createObjectCopies(object, n, `structure ${id}`);
         },
         dispose() {
-          xform?.dispose();
-          xform = null;
+          blocksAt.dispose();
+          cells?.dispose();
         },
       };
     },

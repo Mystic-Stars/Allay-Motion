@@ -18,6 +18,7 @@ describe('人形怪的盔甲（HumanoidArmorLayer、LayerDefinitions 的 *_ARMOR
   it('能穿的怪：僵尸、骷髅、猪灵、僵尸村民几家，用各自那一套', () => {
     const kinds = Object.fromEntries(Object.entries(ALL_ENTITY_MODELS).flatMap(([id, d]) => (d.armor ? [[id.replace('minecraft:', ''), d.armor]] : [])));
     expect(kinds).toEqual({
+      armor_stand: 'humanoid',
       zombie: 'humanoid',
       husk: 'humanoid',
       drowned: 'humanoid',
