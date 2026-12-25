@@ -23,7 +23,7 @@ const RANGE: Record<NumberKey, { min: number; max: number; step: number }> = {
 };
 
 export function canShatter(layer: Layer): layer is Shatterable {
-  return layer.type === 'block' || layer.type === 'item' || layer.type === 'text' || layer.type === 'structure' || layer.type === 'model';
+  return layer.type === 'block' || (layer.type === 'item' && !layer.mode) || layer.type === 'text' || layer.type === 'structure' || layer.type === 'model';
 }
 
 /** 打开“落地”时地面先放在图层碎开那一刻的底边 */

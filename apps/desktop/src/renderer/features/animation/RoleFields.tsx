@@ -4,11 +4,12 @@ import { cn } from '@allay/ui/lib/utils';
 import { CaretDown, Plus, X } from '@phosphor-icons/react';
 import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FLAGS, joinVariant, PICKS, splitVariant, type Joint } from '../../../shared/animation/creatures';
+import { FLAGS, isObject, joinVariant, PICKS, splitVariant, type Joint } from '../../../shared/animation/creatures';
 import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
 import { hasLimbs } from '../../../shared/animation/limbs';
 import { trigger } from '../../app/registry';
 import { CreaturePicker } from './CreaturePicker';
+import { RideField } from './FlightFields';
 import { optionLabel } from './creatureLabels';
 import { LimbFields } from './LimbFields';
 import { TextureRow } from './TextureRow';
@@ -34,7 +35,7 @@ export function CreatureFields({ layer }: { layer: Creature }) {
   const axes = tail < 0 ? rig.variants : rig.variants.slice(0, tail + 1);
   return (
     <>
-      <Row label={t('anim.layerTypes.entity')}>
+      <Row label={t(isObject(layer.entity) ? 'anim.creatures.object' : 'anim.layerTypes.entity')}>
         {/* 不兼容的装备、变种和控制量由命令层统一清理（retargetCreature），这里只传种类 */}
         <CreaturePicker value={layer.entity} onChange={(entity) => set({ entity })} />
       </Row>
@@ -91,26 +92,29 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
   const action = actions.includes(layer.action) ? layer.action : 'idle';
   const moves = (value: string) => (value === 'walk' ? rig.gait?.kind ?? 'walk' : rig.gait && rig.gait.kind !== 'walk' ? `${rig.gait.kind}Run` : 'run');
   const resting = layer.type === 'entity' && isResting(layer);
+  // 箭、矿车这些自己不动的，没有动作可选
+  const lifeless = layer.type === 'entity' && isObject(layer.entity) && !rig.poses && !rig.always;
   const hint = useId();
   const bend = joint && (layer.type === 'player' || rig.limbs) ? BEND_OF[joint] : undefined;
   const set = (fields: Record<string, unknown>) => patchLayer(layer.id, fields);
   return (
     <Group id="pose" title={t('anim.role.motion')}>
       {/* 坐下、睡觉时动作和速度不起作用：仍显示当前值，但禁用并说明原因 */}
-      <div inert={resting} aria-disabled={resting || undefined} aria-describedby={resting ? hint : undefined} data-testid="anim-role-gait" className={cn('flex flex-col', resting && 'opacity-50')}>
+      {!lifeless && <div inert={resting} aria-disabled={resting || undefined} aria-describedby={resting ? hint : undefined} data-testid="anim-role-gait" className={cn('flex flex-col', resting && 'opacity-50')}>
         <Row label={t('anim.role.action')} lead={<KeySpacer />}>
           <EnumField value={action} label={t('anim.role.action')} testId="anim-role-action" options={actions.map((value) => ({ value, label: t(value === 'still' || value === 'idle' ? `anim.role.${value}` : `anim.creatures.moves.${moves(value)}`) }))} onChange={(action) => set({ action })} />
         </Row>
         {action !== 'still' && <Row label={t('anim.role.speed')} lead={<KeySpacer />}>
           <ScrubNumberField value={layer.speed} min={0} max={4} step={0.05} unit="×" label={t('anim.role.speed')} testId="anim-role-speed" onChange={(speed) => set({ speed })} />
         </Row>}
-      </div>
+      </div>}
       {resting
         ? <div className="grid grid-cols-[minmax(72px,30%)_1fr] gap-2.5 py-1.5"><p id={hint} className="col-start-2 text-xs leading-relaxed text-fg-muted" data-testid="anim-role-resting">{t('anim.role.resting')}</p></div>
         : (action === 'walk' || action === 'run') && track('stride')}
       {layer.type === 'player' && <Row label={t('anim.role.crouch')} lead={<KeySpacer />}>
         <BooleanField value={layer.crouch} label={t('anim.role.crouch')} testId="anim-role-crouch" onChange={(crouch) => set({ crouch })} />
       </Row>}
+      <RideField layer={layer} lead={<KeySpacer />} />
       {inScene && <Row label={t('anim.role.ground')} lead={<KeySpacer />}>
         <div className="flex gap-1">
           <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundHint')} data-testid="anim-role-ground" onClick={() => trigger('animGroundLayer', { layer: layer.id })}>{t('anim.role.groundNow')}</Button>
@@ -143,7 +147,7 @@ export function GearFields({ layer, track }: { layer: Role; track(prop: typeof R
     <Group id="gear" title={t('anim.role.gear')}>
       {hands.map((hand) => {
         const item = layer.items?.[hand];
-        const label = t(`anim.role.${mouth ? 'mouth' : hand}`);
+        const label = t(`anim.role.${mouth ? (layer.type === 'entity' && layer.entity === 'minecraft:item_frame' ? 'framed' : 'mouth') : hand}`);
         const id = `anim-role-${hand}`;
         const change = (value?: string) => {
           const items = { ...layer.items };

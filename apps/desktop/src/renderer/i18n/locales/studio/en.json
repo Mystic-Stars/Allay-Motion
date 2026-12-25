@@ -456,7 +456,9 @@
       "viewSelected": "Look at the selected layer",
       "searchCommands": "Search commands",
       "insertKeys": "Insert keyframes here",
-      "toggleHidden": "Hide or show selected layers"
+      "toggleHidden": "Hide or show selected layers",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart"
     },
     "history": {
       "limb": "Limb goal",
@@ -489,7 +491,9 @@
       "start": "Start",
       "byAgent": "Assistant",
       "scenePreset": "Set up lighting",
-      "ground": "Put on ground"
+      "ground": "Put on ground",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -735,7 +739,8 @@
       "groundNow": "This frame",
       "groundPath": "Whole path",
       "groundHint": "Put the feet on the structure below",
-      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
+      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes.",
+      "framed": "In the frame"
     },
     "propNames": {
       "headX": "Head X",
@@ -1568,7 +1573,15 @@
         "zombie_horse": "Zombie Horse",
         "zombie_nautilus": "Zombie Nautilus",
         "zombie_villager": "Zombie Villager",
-        "zombified_piglin": "Zombified Piglin"
+        "zombified_piglin": "Zombified Piglin",
+        "arrow": "Arrow",
+        "trident": "Trident",
+        "boat": "Boat",
+        "minecart": "Minecart",
+        "armor_stand": "Armor Stand",
+        "item_frame": "Item Frame",
+        "tnt": "Primed TNT",
+        "experience_orb": "Experience Orb"
       },
       "variants": {
         "common": {
@@ -1725,13 +1738,60 @@
         },
         "salmon": {
           "medium": "Medium"
+        },
+        "arrow": {
+          "normal": "Normal",
+          "spectral": "Spectral",
+          "tipped": "Tipped"
+        },
+        "boat": {
+          "oak": "Oak",
+          "spruce": "Spruce",
+          "birch": "Birch",
+          "jungle": "Jungle",
+          "acacia": "Acacia",
+          "dark_oak": "Dark oak",
+          "mangrove": "Mangrove",
+          "cherry": "Cherry",
+          "pale_oak": "Pale oak",
+          "poplar": "Poplar",
+          "bamboo": "Bamboo raft",
+          "none": "None",
+          "chest": "Chest"
+        },
+        "minecart": {
+          "empty": "Empty",
+          "chest": "Chest",
+          "furnace": "Furnace",
+          "hopper": "Hopper",
+          "tnt": "TNT"
+        },
+        "armor_stand": {
+          "normal": "Normal",
+          "small": "Small"
+        },
+        "item_frame": {
+          "normal": "Normal",
+          "glow": "Glow",
+          "0": "0°",
+          "45": "45°",
+          "90": "90°",
+          "135": "135°",
+          "180": "180°",
+          "225": "225°",
+          "270": "270°",
+          "315": "315°"
+        },
+        "experience_orb": {
+          "huge": "Huge"
         }
       },
       "axes": {
         "profession": "Profession",
         "level": "Level",
         "carpet": "Carpet",
-        "mood": "Mood"
+        "mood": "Mood",
+        "cargo": "Cargo"
       },
       "poses": {
         "stand": "Stand",
@@ -1794,7 +1854,10 @@
         "happy": "Happy",
         "layEgg": "Lay eggs",
         "charge": "Charge",
-        "listen": "Tendrils twitch"
+        "listen": "Tendrils twitch",
+        "row": "Row",
+        "lit": "Lit",
+        "unlit": "Unlit"
       },
       "moves": {
         "walk": "Walk",
@@ -1817,15 +1880,21 @@
         "rightHorn": "Right horn",
         "stinger": "Stinger",
         "eyesGlowing": "Glowing eyes",
-        "shaking": "Shivering"
+        "shaking": "Shivering",
+        "arms": "Arms",
+        "basePlate": "Base plate"
       },
       "picks": {
         "armor": "Armor",
         "markings": "Markings",
         "collar": "Collar",
         "baseColor": "Body color",
-        "patternColor": "Pattern color"
-      }
+        "patternColor": "Pattern color",
+        "turn": "Rotation"
+      },
+      "object": "Object",
+      "objects": "Objects",
+      "living": "Creatures"
     },
     "workspaces": {
       "title": "Workspaces",
@@ -1963,6 +2032,33 @@
       "undoCommand": "Undo the last AI change",
       "show": "Select the layers the AI just changed",
       "dismiss": "Dismiss"
+    },
+    "flight": {
+      "mode": "Behavior",
+      "modes": {
+        "plain": "Plain",
+        "dropped": "Dropped",
+        "thrown": "Thrown"
+      },
+      "amount": "Amount",
+      "target": "Target",
+      "throw": "Throw",
+      "throwHint": "Fly to the target along an arc, from the playhead",
+      "noTarget": "Add another layer to throw this at.",
+      "ride": "Riding",
+      "standing": "Not riding",
+      "errors": {
+        "layer": "This layer cannot do that",
+        "locked": "This layer is locked",
+        "linked": "Its position or rotation is linked, bound or follows a path",
+        "target": "The target has to be in the same composite",
+        "here": "It is already at the target",
+        "time": "It would land after the animation ends. Move the playhead earlier",
+        "limit": "Too many keyframes",
+        "seat": "Only boats and minecarts in the same composite have seats",
+        "full": "Every seat is taken",
+        "loop": "It is attached to this character"
+      }
     }
   },
   "cover": {

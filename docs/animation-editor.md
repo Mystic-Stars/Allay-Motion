@@ -931,6 +931,19 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 验收 T-ANIM-DIG：`tests/unit/T-ANIM-DIG.dig.test.ts`、`tests/engine/anim-dig.spec.ts`。
 
+### 12.14 物体、抛出和乘坐
+
+- **物体**：箭、三叉戟、船、矿车、盔甲架、展示框、点燃的 TNT、经验球都是生物图层里的一种，选择器里另成一组（`OBJECTS`），添加菜单有“物体”一项。变种、姿势、装备、父级、特效目标都和生物一样用。模型见 `docs/entity-models.md`。
+- 船的姿势有“划桨”。TNT 默认是点燃的，从图层入点起 4 秒，每 0.25 秒闪一次，最后半秒鼓起来；爆炸自己加特效图层。盔甲架的手臂默认显示，姿势用手臂、腿、身体、头的旋转摆。经验球总是正对镜头。
+- **物品的放法**（物品图层的 `mode`）：`dropped` 掉在地上，慢慢转、上下浮，`amount`（1–64）多了叠成 2–5 份；`thrown` 扔出去，总是正对镜头，雪球、末影珍珠、鸡蛋、药水都用它。不能和碎裂同时用。
+- **扔出去**（`shared/animation/flight.ts`）：箭、三叉戟和 `thrown` 的物品，检查器里选一个目标点“扔出”，从播放头处飞过去。横着匀速，竖着是准确的抛物线（贝塞尔缓动能精确表示二次曲线，顶点在途中时分两段）。默认每秒 22 格，弧高按重力算；瞄准目标在落下那一刻的位置。箭和三叉戟跟着速度转，停在目标表面里面一点，扎住后抖几下；从来没转过的，扔之前就瞄着。写出来的都是普通关键帧。
+- 飞的时候不看中间有没有挡着的东西；目标后来再动，扎住的箭不跟着，要跟着就把它的父级设成目标。
+- **坐进船和矿车**：角色检查器“动作”页的“乘坐”。父级设成那辆车，位置归到座位上（原来的位置关键帧去掉），人形的摆成坐姿，动物站在里面。没有箱子的船坐两个，别的坐一个。整个图层都坐着；要先走过来再上车，在上车那一刻把图层切成两段。
+- 命令：`animThrowLayer { layer, target, duration?, height? }`、`animRideLayer { layer, on }`，`animAddLayer` 的 `entity`。MCP 是 `edit_layers` 的 `throw { id, t, to, duration?, height? }`（`to` 是图层或一个点）和 `ride { id, on }`。
+- 光路追踪预览照画；TNT 的闪白和经验球是自发光的，叠在追踪的画面上。
+
+验收 T-ANIM-OBJ：`tests/unit/T-ANIM-OBJ.objects.test.ts`、`tests/engine/anim-objects.spec.ts`；模型的大小、姿势、开关归 T-ANIM-121。
+
 ## 13. 特效
 
 图层类型 `fx`，`kind` 有六种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。

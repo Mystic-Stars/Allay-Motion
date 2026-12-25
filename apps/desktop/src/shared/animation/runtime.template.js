@@ -1214,6 +1214,47 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
   }
+  const lensTurn = new THREE.Quaternion();
+  const lensAt = new THREE.Vector3();
+  const lensScale = new THREE.Vector3();
+  /** 每一帧都转过来正对镜头（投掷物、经验球）：镜头摆好以后再转。场景外的图层本来就正对着 */
+  function faceLens(holder, stage) {
+    if (!stage) return;
+    late.push(() => {
+      if (!holder.visible) return;
+      const { camera } = stage.comp;
+      camera.updateMatrixWorld();
+      holder.matrix.decompose(lensAt, lensTurn, lensScale);
+      holder.matrix.compose(lensAt, lensTurn.setFromRotationMatrix(camera.matrixWorld), lensScale);
+      holder.matrixWorldNeedsUpdate = true;
+    });
+  }
+  /** 掉在地上的物品：慢慢转、上下浮，多了叠成几份（ItemEntityRenderer）。给出每帧怎么动；不是掉落物时不动 */
+  function dropped(def, id, object, more) {
+    if (def.mode !== 'dropped') return { object, move: () => undefined };
+    const spin = new THREE.Object3D();
+    const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+    const thick = size.z > 0.25;
+    const rng = ctx.random(`drop:${id}`);
+    const start = rng.next() * Math.PI * 2;
+    const amount = def.amount || 1;
+    const pile = amount > 48 ? 5 : amount > 32 ? 4 : amount > 16 ? 3 : amount > 1 ? 2 : 1;
+    for (let i = 0; i < pile; i++) {
+      const o = i === 0 ? object : more();
+      const jitter = () => (i === 0 ? 0 : (rng.next() * 2 - 1) * (thick ? 0.5 : 0.15));
+      const part = new THREE.Object3D();
+      part.position.set(jitter(), jitter(), thick ? jitter() : (i - (pile - 1) / 2) * size.z * 1.5);
+      part.add(o);
+      spin.add(part);
+    }
+    return {
+      object: spin,
+      move(t) {
+        spin.position.y = Math.sin(t * 2 + start) * 0.2;
+        spin.rotation.y = t + start;
+      },
+    };
+  }
   async function roleDraw(def, surface, stage, tracks, into) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
@@ -1247,6 +1288,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     pivot.add(handle.object);
     holder.add(pivot);
     into.add(holder);
+    if (rig.billboard) faceLens(holder, stage);
     const present = presenter(def, surface, stage, tracks, holder);
     const parts = {};
     const joints = Object.entries(rig.parts).map(([name, part]) => {
@@ -2520,13 +2562,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       holder.renderOrder = index;
       let setOpacity;
       let setDraw = () => undefined;
+      let move = () => undefined;
       let maskBox = null;
       if (def.type === 'text' && stage) {
         const char = copies[i].char;
         holder.add(solidText(def, char).object);
         if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
         else if (i === 0) content.push({ object: holder });
-      } else if (def.type === 'item' && stage) holder.add(paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }))));
+      } else if (def.type === 'item' && stage) {
+        const item = await ctx.resources.item(def.item, { textures: def.textures });
+        const one = () => paintable(def, dye(def, item.single({ shading: !stage.lit })));
+        const drop = dropped(def, `${def.id}:${i}`, one(), one);
+        holder.add(drop.object);
+        move = drop.move;
+        if (def.mode === 'thrown') faceLens(holder, stage);
+      }
       if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
@@ -2536,12 +2586,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             holder.visible = visible;
             holder.matrix.copy(m);
             holder.matrixWorldNeedsUpdate = true;
+            move(t);
             present(visible, opacity, t);
           },
         });
         continue;
       } else if (def.type === 'item') {
-        const obj = paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single()));
+        const item = await ctx.resources.item(def.item, { textures: def.textures });
+        const one = () => paintable(def, dye(def, item.single()));
+        const drop = dropped(def, `${def.id}:${i}`, one(), one);
+        const obj = drop.object;
+        move = drop.move;
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
         holder.add(obj);
@@ -2582,10 +2637,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       holder.matrixAutoUpdate = false;
       destination.add(holder);
       draws.push({
-        apply: (visible, opacity, m, draw) => {
+        apply: (visible, opacity, m, draw, t) => {
           holder.visible = visible;
           holder.matrix.copy(m);
           holder.matrixWorldNeedsUpdate = true;
+          move(t);
           setOpacity(opacity);
           setDraw(draw);
         },

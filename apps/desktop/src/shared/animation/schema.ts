@@ -662,8 +662,11 @@ export type Shatter = z.infer<typeof ShatterSchema>;
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。color 乘在贴图上（物品也一样），不写是原样。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
   z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
-  /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional() }),
+  /** 物品：高 size 设计单位。mode：dropped 是掉在地上的（慢慢转、上下浮，amount 多了叠成几份），thrown 是扔出去的（总是正对镜头） */
+  z.strictObject({
+    ...LayerBase, type: z.literal('item'), item: bindable(resourceId), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional(),
+    mode: z.enum(['dropped', 'thrown']).optional(), amount: z.int().min(1).max(64).optional(),
+  }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
@@ -1178,6 +1181,7 @@ export const AnimationDocShape = z
       }
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
+      if (l.type === 'item' && l.mode && l.shatter) ctx.addIssue({ code: 'custom', path: ['layers', i, 'mode'], message: 'a dropped or thrown item cannot shatter' });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
       for (const { path, aim } of limbAims(l)) {
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);

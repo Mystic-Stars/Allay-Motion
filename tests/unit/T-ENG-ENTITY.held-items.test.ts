@@ -144,7 +144,7 @@ describe('各渲染器的手（translateToHand）和手臂姿势', () => {
 
   it('能拿东西的：人形怪几家和灾厄村民一家', () => {
     const ids = Object.entries(ALL_ENTITY_MODELS).flatMap(([id, d]) => (d.hands ? [id.replace('minecraft:', '')] : [])).sort();
-    expect(ids).toEqual(['bogged', 'drowned', 'evoker', 'giant', 'husk', 'illusioner', 'parched', 'piglin', 'piglin_brute', 'pillager', 'skeleton', 'stray', 'vindicator', 'wither_skeleton', 'zombie', 'zombie_villager', 'zombified_piglin']);
+    expect(ids).toEqual(['armor_stand', 'bogged', 'drowned', 'evoker', 'giant', 'husk', 'illusioner', 'parched', 'piglin', 'piglin_brute', 'pillager', 'skeleton', 'stray', 'vindicator', 'wither_skeleton', 'zombie', 'zombie_villager', 'zombified_piglin']);
   });
 
   it('僵尸：挂在右臂下，手臂照旧平举（游戏的人形怪拿东西是 EMPTY 姿势）', async () => {
