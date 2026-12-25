@@ -46,11 +46,12 @@ const shot = async (layers: object[], frame = 6) => {
 };
 const changed = (a: number[][], b: number[][], by = 6) => a.filter((p, i) => p.some((v, k) => Math.abs(v - b[i]![k]!) > by)).length;
 
-const OBJECTS = [
+interface Thing { entity: string; props?: object; variant?: string; controls?: object; armor?: object; size?: number }
+const OBJECTS: Thing[] = [
   { entity: 'minecraft:arrow', props: { rotY: 60 } }, { entity: 'minecraft:trident', props: { rotY: 60 } }, { entity: 'minecraft:boat', variant: 'spruce/chest', controls: { pose: 1 } }, { entity: 'minecraft:boat', variant: 'bamboo' },
   { entity: 'minecraft:minecart', variant: 'chest' }, { entity: 'minecraft:minecart', variant: 'tnt' }, { entity: 'minecraft:armor_stand', armor: { chest: 'iron' } }, { entity: 'minecraft:item_frame' }, { entity: 'minecraft:tnt', controls: { pose: 1 } }, { entity: 'minecraft:experience_orb', size: 900 },
 ];
-const layerOf = (o: (typeof OBJECTS)[number], parent: object) => ({ id: 'o', name: 'o', type: 'entity', size: 250, props: { rotY: 30, rotX: 10 }, ...parent, ...o });
+const layerOf = (o: Thing, parent: object) => ({ id: 'o', name: 'o', type: 'entity', size: 250, props: { rotY: 30, rotX: 10 }, ...parent, ...o });
 
 for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里', [scene, ...lights], { parent: 's' }]] as const) {
   test(`T-ANIM-OBJ ${where}：每种物体都画得出来，乱序逐字节一致`, async () => {
