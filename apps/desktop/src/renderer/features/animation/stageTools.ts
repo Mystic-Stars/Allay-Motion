@@ -2,8 +2,9 @@
 import { create } from 'zustand';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { isScene } from '../../../shared/animation/scene3d';
-import { DOC_PARAM, type AnimationDoc, type CameraPose } from '../../../shared/animation/schema';
+import { compositionLimit, DOC_PARAM, type AnimationDoc, type CameraPose } from '../../../shared/animation/schema';
 import type { TransformKind } from '../../../shared/animation/stage-transform';
+import { canGhost, withOnion, type OnionOptions } from '../../../shared/animation/onion';
 import { applyView, viewPose, viewScene, type ViewSide } from '../../../shared/animation/view-from';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -39,6 +40,9 @@ interface StageState {
   view: SceneView | null;
   /** 选框、手柄、空对象的标记画不画 */
   overlays: boolean;
+  /** 洋葱皮：选中角色前后几个关键姿势的残影 */
+  onion: boolean;
+  onionRange: OnionOptions;
   /** 右边的数值栏 */
   numbers: boolean;
   /** 在这一点打开“添加”菜单（视口坐标） */
@@ -46,7 +50,7 @@ interface StageState {
   /** 缓动面板 */
   easeMenu: boolean;
 }
-export const useStage = create<StageState>(() => ({ tool: 'select', active: null, view: null, overlays: true, numbers: false, addAt: null, easeMenu: false }));
+export const useStage = create<StageState>(() => ({ tool: 'select', active: null, view: null, overlays: true, onion: false, onionRange: { before: 2, after: 2 }, numbers: false, addAt: null, easeMenu: false }));
 
 /** 指针最后在哪：按键开始的变换、添加菜单从这里起 */
 export const pointer = { x: 0, y: 0 };
@@ -88,6 +92,13 @@ export function setView(side: ViewSide | null, focus = false): boolean {
   return true;
 }
 
+/** 残影画的是谁：开着洋葱皮、选中的是角色时是它 */
+function onionLayer(): string | null {
+  if (!useStage.getState().onion) return null;
+  const { layer } = useAnimationUi.getState();
+  return canGhost(useProjectStore.getState().template?.animation?.doc.layers.find((l) => l.id === layer)) ? layer : null;
+}
+
 let started = false;
 /** 启动时调用一次：预览画的是换过角度的那份文档 */
 export function startStageView(): void {
@@ -95,11 +106,18 @@ export function startStageView(): void {
   started = true;
   previewEngine.setView((params) => {
     const doc = useProjectStore.getState().template?.animation?.doc;
-    const seen = doc && viewed(doc);
+    const seen = doc && withOnion(viewed(doc), onionLayer(), useStage.getState().onionRange, { limit: compositionLimit(useProjectStore.getState().output) });
     return seen && seen !== doc ? { ...params, [DOC_PARAM]: JSON.stringify(seen) } : params;
   });
   useStage.subscribe((s, prev) => {
-    if (s.view !== prev.view) previewEngine.viewChanged();
+    if (s.view !== prev.view || s.onion !== prev.onion || (s.onion && s.onionRange !== prev.onionRange)) previewEngine.viewChanged();
+  });
+  // 换了选中的角色，残影跟着换
+  let ghosts: string | null = null;
+  useAnimationUi.subscribe(() => {
+    const next = onionLayer();
+    if (next !== ghosts) previewEngine.viewChanged();
+    ghosts = next;
   });
   // 换了工程、场景没了：回到镜头
   useProjectStore.subscribe((s) => {
