@@ -926,6 +926,9 @@ export const LayerSchema = z.discriminatedUnion('type', [
     /** 绳子：什么样子；起点接在哪个图层上（图层自己的位置就是相对它的偏移），不写时从图层自己的位置开始 */
     rope: z.enum(ROPE_STYLES).optional(),
     start: z.string().regex(LAYER_ID_RE).optional(),
+    /** 绳子的两头接在那个图层的哪个部位上（同 attach）；不写时是图层的原点 */
+    startPart: z.string().min(1).max(256).optional(),
+    targetPart: z.string().min(1).max(256).optional(),
     /** 天气：意思见 fx.ts 的 FxNumbers；ground 是图层自己的高度也当作地面，雨在那里溅起来 */
     splash: z.int().min(0).max(MAX_SPLASHES).optional(),
     overcast: finite.min(0).max(1).optional(),
@@ -1267,6 +1270,13 @@ export const AnimationDocShape = z
         const other: string | undefined = l[end];
         const target: Layer | null | undefined = other === undefined ? null : byId.get(other);
         if (target === undefined || (target && (target === l || NOT_TARGETS.has(target.type) || container(target.id) !== box))) ctx.addIssue({ code: 'custom', path: ['layers', i, end], message: `${end} must be another layer in the same composition` });
+      }
+      if (l.type === 'fx') for (const end of ['target', 'start'] as const) {
+        const part = l[`${end}Part`];
+        if (part === undefined) continue;
+        const on = l.kind === 'rope' && l[end] !== undefined ? byId.get(l[end]) : undefined;
+        const has: readonly string[] | null = on?.type === 'player' || on?.type === 'entity' ? socketsOf(on) : null;
+        if (on?.type !== 'model' && !has?.includes(part)) ctx.addIssue({ code: 'custom', path: ['layers', i, `${end}Part`], message: has ? `unknown part "${part}"; this character has ${has.join(', ')}` : `${end}Part belongs on kind rope and needs a player, entity or model as ${end}` });
       }
       if (l.type === 'fx' && l.kind !== 'rope' && (l.rope || l.start)) ctx.addIssue({ code: 'custom', path: ['layers', i, l.rope ? 'rope' : 'start'], message: 'rope and start belong on kind rope' });
       const falls = l.type === 'fx' && isRainfall(l.kind);

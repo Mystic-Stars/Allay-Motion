@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { removeLayer, duplicateLayers } from '../../apps/desktop/src/shared/animation/layers';
 import { AnimationDocSchema, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { ropePart } from '../../apps/desktop/src/shared/animation/roles';
+import { updateLayer } from '../../apps/desktop/src/renderer/features/animation/commands-edit';
 import { runAnimation, THREE } from './helpers/anim-runtime';
+import { playerRig } from './helpers/player-rig';
 
 const raw = (...layers: object[]) => ({ kind: 'allay-animation', formatVersion: 3, name: 'a', duration: 10, layers });
 const doc = (...layers: object[]): AnimationDoc => AnimationDocSchema.parse(raw(...layers));
@@ -10,8 +13,8 @@ const nul = (id: string, props: object, more: object = {}) => ({ id, name: id, t
 const rope = (props: object = {}, more: object = {}) => ({ id: 'r', name: 'r', type: 'fx', kind: 'rope', start: 'a', target: 'b', props, ...more });
 
 /** 每一刻绳子中心线上的点（从起点到终点） */
-async function line(d: AnimationDoc, scene = false) {
-  const run = await runAnimation(d);
+async function line(d: AnimationDoc, scene = false, player?: () => unknown) {
+  const run = await runAnimation(d, {}, undefined, player && { player: (async () => player()) as never });
   return (t: number) => {
     run.instance.update(t);
     const root = scene ? run.compositions[0]!.scene : run.scene;
@@ -102,6 +105,44 @@ describe('T-ANIM-ROPE 绳子', () => {
     const lamp = (reach: number) => line(doc(scene, land(), nul('a', { x: 200, y: 0 }, at), rope({}, { target: undefined, reach, size: 200, ...at })), true);
     near((await lamp(200))(0).at(-1)!, [200, -200, 0]);
     near((await lamp(900))(0).at(-1)!, [200, -300 + thick, 0]);
+  });
+
+  it('两头接在部位上：起点跟着手掌、另一头在脖子上；没写部位或拿不到时在图层原点；乱序取帧一样', async () => {
+    const who = (id: string, x: number) => ({ id, name: id, type: 'player', size: 100, action: 'walk', props: { x: { keys: [{ t: 0, v: x }, { t: 2, v: x + 200 }] }, y: 40, rightArmX: -40 } });
+    const people = [who('a', -200), who('b', 200)];
+    const rigs: ReturnType<typeof playerRig>[] = [];
+    const real = () => (rigs.push(playerRig()), rigs.at(-1)!.handle);
+    const parts = { startPart: 'rightHand', targetPart: 'neck' };
+    const at = await line(doc(...people, rope({}, parts)), false, real);
+    const times = [0.3, 1.1, 1.9];
+    const seen = times.map((t) => {
+      const p = at(t);
+      near(p[0]!, rigs[0]!.palm(), 0.1);
+      expect(p.at(-1)!.y).toBeGreaterThan(40 + 30);
+      expect(p.at(-1)!.x).toBeGreaterThan(200);
+      return p.map((q) => q.toArray());
+    });
+    expect(Math.abs(seen[0]![0]![2]! - seen[1]![0]![2]!)).toBeGreaterThan(1);
+    expect([...times].reverse().map((t) => at(t).map((q) => q.toArray())).reverse()).toEqual(seen);
+    const plain = (await line(doc(...people, rope()), false, real))(0);
+    near(plain[0]!, [-200, 40, 0]);
+    near(plain.at(-1)!, [200, 40, 0]);
+    const none = (await line(doc(...people, rope({}, parts)), false, () => ({ ...playerRig().handle, anchor: () => null })))(0);
+    expect(none.map((q) => q.toArray())).toEqual(plain.map((q) => q.toArray()));
+  });
+
+  it('新绳子：玩家接主手，生物接脖子；部位写错写不进去，换了生物、删了图层时跟着清掉', () => {
+    const cow = (entity = 'minecraft:cow') => ({ id: 'b', name: 'b', type: 'entity', entity, size: 100, props: {} });
+    expect(ropePart({ type: 'player' })).toBe('rightHand');
+    expect(ropePart(cow())).toBe('neck');
+    expect(ropePart(nul('a', {}))).toBeUndefined();
+    const d = doc(nul('a', {}), cow(), rope({}, { targetPart: 'neck' }));
+    const ok = (...l: object[]) => AnimationDocSchema.safeParse(raw(...l)).success;
+    expect(ok(nul('a', {}), cow(), rope({}, { targetPart: 'wheel' }))).toBe(false);
+    expect(ok(nul('a', {}), cow(), rope({}, { startPart: 'rightHand' }))).toBe(false);
+    expect('targetPart' in removeLayer(d, 'b')!.layers.find((l) => l.id === 'r')!).toBe(false);
+    const boat = updateLayer(d, 'b', { entity: 'minecraft:boat' })!;
+    expect(boat.layers.find((l) => l.id === 'r')).not.toHaveProperty('targetPart');
   });
 
   it('接着的图层被删掉就松开，一起复制时接到副本上；用错地方写不进去', () => {

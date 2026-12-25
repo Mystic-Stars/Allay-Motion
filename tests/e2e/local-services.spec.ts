@@ -14,7 +14,7 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinn
 // 经 SSH 登录的会话里 Chromium 会关掉 WebGPU，要这几个开关（同 cover.spec.ts）
 const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'get_script_guide', 'get_script', 'set_script', 'bake_script', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'get_script_guide', 'get_script', 'set_script', 'bake_script', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures', 'list_motions', 'save_motion', 'update_motion',
   'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'get_editor_state', 'select_layers', 'undo_last_edit', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
