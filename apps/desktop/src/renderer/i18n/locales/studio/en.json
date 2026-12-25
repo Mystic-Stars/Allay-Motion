@@ -416,6 +416,7 @@
       "ungroupSelection": "Ungroup",
       "setRepeat": "Set replicator",
       "setPath": "Set path",
+      "setFacing": "Set turn while moving",
       "editTemplate": "Open in animation editor",
       "updateTemplate": "Update original template",
       "convertNew": "Save as new template",
@@ -457,6 +458,7 @@
     "history": {
       "limb": "Limb goal",
       "plantFeet": "Plant steps",
+      "facing": "Turn while moving",
       "placeClip": "Place motion clip",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
@@ -754,6 +756,7 @@
       "scaleY": "Stretch Y (height)",
       "scaleZ": "Stretch Z (depth)",
       "stretch": "Squash & stretch",
+      "facing": "Facing",
       "opacity": "Opacity",
       "progress": "Progress",
       "draw": "Stroke draw",
@@ -1080,11 +1083,19 @@
       },
       "hint": "Each copy plays this layer’s own animation, starting later by its place in the order. Random offsets, random order and random arrangement all come from the seed, so the same seed gives the same result. Layers that scatter together move copy by copy, like a trunk and the snow on it."
     },
+    "facing": {
+      "title": "Turn while moving",
+      "on": "Face forward",
+      "smooth": "Turn time",
+      "lead": "Turn ahead",
+      "hint": "Turns the body to follow its movement along X, Z and the path, and keeps the last direction when it stops. Rotation Y is added on top: 180° walks backwards. Facing can be keyframed."
+    },
     "path": {
       "title": "Path",
       "on": "Follow path",
       "closed": "Closed",
       "orient": "Orient to path",
+      "flat": "Lay on ground",
       "addPoint": "Add point",
       "removePoint": "Remove last point",
       "points_one": "1 point",

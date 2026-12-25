@@ -232,6 +232,7 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
 
 /** 每个图层都有的可动画属性：位置（设计单位，原点在画面中心，+y 向上）、旋转（度）、缩放、不透明度 */
 /** progress（第三轮）：沿路径走到哪里（0–1），只在图层有路径时有意义 */
+/** facing：移动时朝前进方向转的程度（0–1，缺省 1），只在图层有 face 时有意义 */
 /** draw：描边绘制（0–1，缺省 1 是画全）。线从左端画出，矩形、椭圆的描边沿轮廓逆时针画出，填充不受影响 */
 /** blur、glow：整组合成和调整层的效果（模糊半径，设计单位 0–512；发光强度 0–8），缺省 0 是关 */
 /**
@@ -258,11 +259,11 @@ export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 's
  * stretch 是挤压拉伸：高乘它，宽和厚除以它的平方根，体积不变；1 是不变，小于 1 压扁
  */
 export const STRETCH_PROPS = ['scaleX', 'scaleY', 'scaleZ', 'stretch'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'facing', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
-  x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1,
+  x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   emission: 0, intensity: 1, colorMix: 0,
@@ -533,13 +534,19 @@ export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughnes
 /** 手脚的目标：给了 target 时目标点从那个图层的原点算起、跟着它走；不给时和这个角色自己的 X、Y、Z 在同一个坐标里 */
 const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() });
 
+/**
+ * 移动时朝前进方向转身（docs/animation-editor.md 6.21.1）：按 x、z 和路径的位移算，转角加在 rotY 上，停下时保持最后的朝向。
+ * smooth 是一次转弯摊在多少秒里，lead 是提前多少秒转。程度是属性 facing
+ */
+const face = z.strictObject({ smooth: finite.min(0).max(5).default(0.35), lead: finite.min(0).max(2).default(0) }).optional();
+
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
   return z.union([material, z.strictObject({ material, color: hex.optional(), enchanted: z.boolean().optional() })]);
 };
 const roleFields = {
-  ...LayerBase, blend,
+  ...LayerBase, blend, face,
   size: bindable(finite.min(1).max(4000)).default(200),
   action: z.enum(ACTIONS).default('idle'),
   speed: finite.min(0).max(4).default(1),
@@ -753,6 +760,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     animation: z.string().min(1).max(256).optional(),
     loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
     speed: finite.min(0).max(8).default(1),
+    face,
     shatter: ShatterSchema.optional(),
   }),
   /**
