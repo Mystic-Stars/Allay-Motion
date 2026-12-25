@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { app, BrowserWindow, protocol, session } from 'electron';
+import '../owner-watch.mjs';
 
 // ALLAY_ENGINE_HARNESS_OUT 换一个构建目录（同一棵树里几路测试并行时各用各的产物），不设时是 tests/engine/out
 const ROOT = resolve(import.meta.dirname, process.env.ALLAY_ENGINE_HARNESS_OUT || 'out');
