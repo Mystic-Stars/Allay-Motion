@@ -1,6 +1,6 @@
 // T-ANIM-111：动作片段——放到轨道上（过渡、停留、回到原姿势、速度、重复、镜像、朝向和大小）、存成片段再用、模型的骨骼、自带动作都合格式。
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_CLIP_IDS, BUILTIN_CLIPS } from '../../apps/desktop/src/shared/animation/clip-library';
+import { BUILTIN_CLIP_IDS, BUILTIN_CLIPS, builtinClipsFor } from '../../apps/desktop/src/shared/animation/clip-library';
 import { insertKey, placeClip, saveClip, type PlaceOptions } from '../../apps/desktop/src/shared/animation/clips';
 import { sampleTrack, type EaseEval, type ResolvedTrack } from '../../apps/desktop/src/shared/animation/edit';
 import { AnimationDocSchema, ClipSchema, newAnimationDoc, PROP_DEFAULTS, type AnimationDoc, type AnimProp, type ClipKey } from '../../apps/desktop/src/shared/animation/schema';
@@ -18,15 +18,19 @@ const place = (doc: AnimationDoc, clip: string, options: PlaceOptions, layer = '
 const builtin = (id: keyof typeof BUILTIN_CLIPS, prop: string, t: number) => sampleTrack({ keys: (BUILTIN_CLIPS[id].tracks as Record<string, ClipKey[]>)[prop]! }, 0, t, ease);
 
 describe('T-ANIM-111 动作片段', () => {
-  it('自带动作都合格式：键在时长之内；做完回到原位的，每条轨道首尾都是 0；挖掘首尾相接', () => {
+  it('自带动作都合格式：键在时长之内；做完回到原位的，每条轨道首尾都是 0；循环的首尾相接，只有往前走的那几条不接', () => {
+    expect([...BUILTIN_CLIP_IDS].sort()).toEqual(Object.keys(BUILTIN_CLIPS).sort());
+    // 接在别的动作后面、从躺着开始的，开头不是站着
+    const from = ['wake', 'getup', 'animal-rise'];
     for (const id of BUILTIN_CLIP_IDS) {
-      const { stay, ...clip } = BUILTIN_CLIPS[id];
+      const { stay, loop, keep, ...clip } = BUILTIN_CLIPS[id];
       expect(ClipSchema.safeParse({ id, name: id, ...clip }).success, id).toBe(true);
       for (const [prop, keys] of Object.entries(clip.tracks)) {
         expect(keys.at(-1)!.t, `${id}.${prop}`).toBeLessThanOrEqual(clip.length);
-        if (id === 'mine') expect(keys.at(-1)!.v).toBe(keys[0]!.v);
-        else expect(keys[0]!.v, `${id}.${prop}`).toBe(0);
-        if (!stay && id !== 'mine') expect(keys.at(-1)!.v, `${id}.${prop}`).toBe(0);
+        if (keep.some((p) => p === prop)) continue;
+        if (loop) expect(keys.at(-1)!.v, `${id}.${prop}`).toBeCloseTo(keys[0]!.v, 2);
+        else if (!from.includes(id)) expect(keys[0]!.v, `${id}.${prop}`).toBeCloseTo(0);
+        if (!stay && !loop) expect(keys.at(-1)!.v, `${id}.${prop}`).toBeCloseTo(0);
       }
     }
   });
@@ -39,6 +43,51 @@ describe('T-ANIM-111 动作片段', () => {
     expect(val(doc, 'p', 'rightArmX', 2.8)).toBeCloseTo(20);
     expect(val(doc, 'p', 'rightArmX', 9)).toBeCloseTo(20);
     expect(doc.layers[0]!.props.headY).toEqual({ keys: [{ t: 0, v: 0 }, { t: 10, v: 90 }] });
+  });
+
+  it('走路往前走，走完留在那里；原地做时不动；一直前倾的姿势渐渐加上、做完撤掉，接缝没有跳变', () => {
+    const base = make([player({ rotX: { keys: [{ t: 0, v: 0 }, { t: 9, v: 0 }] } })]);
+    const doc = place(base, 'sprint', { at: 2 });
+    const end = 2 + BUILTIN_CLIPS.sprint.length * 4;
+    expect(val(doc, 'p', 'z', 1.9)).toBeCloseTo(0);
+    expect(val(doc, 'p', 'z', end)).toBeGreaterThan(200);
+    // 收步时身子退回两脚中间，只差一点
+    expect(Math.abs(val(doc, 'p', 'z', 9.5) - val(doc, 'p', 'z', end))).toBeLessThan(20);
+    const still = place(base, 'sprint', { at: 2, inPlace: true });
+    for (const t of [2, 2.4, 3, 4, 9]) expect(Math.abs(val(still, 'p', 'z', t)), `${t}`).toBeLessThan(25);
+    for (const d of [doc, still]) {
+      for (const t of [1.9, 9]) expect(val(d, 'p', 'rotX', t), `${t}`).toBeCloseTo(0);
+      for (let t = 1.5; t < 5; t += 1 / 240) expect(Math.abs(val(d, 'p', 'rotX', t + 1 / 240) - val(d, 'p', 'rotX', t)), `rotX @${t}`).toBeLessThan(1);
+    }
+  });
+
+  it('睡醒起身从躺着开始，之前的姿势不提前漂过去；倒地爬起接在倒下后面回到站着', () => {
+    const woke = place(make([player({ rotX: { keys: [{ t: 0, v: 0 }, { t: 9, v: 0 }] } })]), 'wake', { at: 2 });
+    expect(val(woke, 'p', 'rotX', 1.99)).toBeCloseTo(0);
+    expect(val(woke, 'p', 'rotX', 2.01)).toBeCloseTo(-90, 0);
+    expect(val(woke, 'p', 'rotX', 9)).toBeCloseTo(0);
+    const up = place(place(make([player()]), 'fall', { at: 1 }), 'getup', { at: 2.5 });
+    expect(val(up, 'p', 'rotX', 2.4)).toBeCloseTo(-90);
+    for (const [prop, near] of [['rotX', 0.5], ['y', 3], ['rightLegX', 0.5], ['headX', 0.5]] as const) expect(Math.abs(val(up, 'p', prop, 8)), prop).toBeLessThan(near);
+  });
+
+  it('翻滚整整转一圈，收尾和之后都站着，不往回倒转', () => {
+    for (const at of [0.3, 1.1, 2.7]) {
+      const doc = place(make([player()]), 'roll', { at });
+      for (let t = at + 1.35; t < at + 3; t += 1 / 120) expect(Math.abs(((val(doc, 'p', 'rotX', t) + 540) % 360) - 180), `${at} @${t}`).toBeLessThan(1);
+    }
+  });
+
+  it('自带动作按角色给：人用人的，四条腿的用动物的，别的只能转头，没有头的没有', () => {
+    const ids = (entity: 'minecraft:zombie' | 'minecraft:wolf' | 'minecraft:chicken') => builtinClipsFor({ type: 'entity', entity });
+    expect(ids('minecraft:zombie')).toContain('walk');
+    expect(ids('minecraft:zombie')).not.toContain('pounce');
+    expect(ids('minecraft:wolf')).toEqual(['look', 'pounce', 'shake', 'animal-sit', 'animal-rise', 'paw', 'sniff']);
+    expect(ids('minecraft:chicken')).toEqual(['look']);
+    // 位移按身高换算：大一倍的狼扑得远一倍
+    const far = (size: number) => val(place(make([{ id: 'p', name: 'P', type: 'entity', entity: 'minecraft:wolf', size, props: {} }]), 'pounce', { at: 0 }), 'p', 'z', 5);
+    expect(far(100)).toBeGreaterThan(50);
+    expect(far(200)).toBeCloseTo(far(100) * 2);
   });
 
   it('盖住原来的键，之前和之后的曲线不变', () => {

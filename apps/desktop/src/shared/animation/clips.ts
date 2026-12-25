@@ -1,12 +1,13 @@
 // 动作片段（docs/animation-editor.md 6.22）：把角色身上的一段关键帧存下来，再烘成关键帧放到别的角色、别的时刻。
 // 片段只在放的那一下起作用，画面仍由图层自己的轨道决定，所以放完以后每个键都能照常改。全部是纯函数，界面和外部客户端共用。
 import { z } from 'zod';
-import { BUILTIN_CLIPS, isBuiltinClip } from './clip-library';
+import type { Built } from './clip-build';
+import { BUILTIN_CLIPS, builtinClipsFor, isBuiltinClip } from './clip-library';
 import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
 import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
+import { isGrip, isHumanoid, isIk, isRoleProp, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -22,6 +23,8 @@ export interface PlaceOptions {
   hold?: number | undefined;
   /** 之后用多少秒回到原来的姿势；0 是停在最后的姿势 */
   fadeOut?: number | undefined;
+  /** 首尾相接的自带动作（走、跑、攀爬、游泳）留在原地做，不往前走 */
+  inPlace?: boolean | undefined;
   /** 目标是模型时，它有哪些骨骼：缺的骨骼图层按名字补上 */
   bones?: readonly string[] | undefined;
 }
@@ -34,6 +37,7 @@ export const PlaceOptionsShape = {
   fadeIn: z.number().min(0).max(10).optional(),
   hold: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(),
   fadeOut: z.number().min(0).max(10).optional(),
+  inPlace: z.boolean().optional(),
 };
 
 export type ClipError = 'layer' | 'locked' | 'clip' | 'target' | 'linked' | 'tooMany' | 'empty';
@@ -219,22 +223,28 @@ function crossfade(old: ClipKey[], clip: readonly ClipKey[], w: Window, solve: E
   return out;
 }
 
-/** 整个角色的位移和转向：加在原来的运动上，之后的键跟着挪；fadeOut 不为 0 时挪回来 */
-function offsetBy(old: ClipKey[], clip: readonly ClipKey[], w: Window, solve: EaseEval): ClipKey[] {
+/** 整个角色的位移和转向：加在原来的运动上，之后的键跟着挪；fadeOut 不为 0 时挪回来，走出去的那段（keep）不挪回来 */
+function offsetBy(old: ClipKey[], clip: readonly ClipKey[], w: Window, solve: EaseEval, keep: boolean): ClipKey[] {
   const length = w.end - w.at;
   const shift = [...clip];
   if (length - shift.at(-1)!.t > KEY_EPSILON) shift.push(key(length, shift.at(-1)!.v));
-  if (w.fadeOut > KEY_EPSILON) shift.splice(-1, 1, { ...shift.at(-1)!, ease: 'cubicInOut' }, key(length + w.fadeOut, 0));
+  if (w.fadeOut > KEY_EPSILON) shift.splice(-1, 1, { ...shift.at(-1)!, ease: 'cubicInOut' }, key(length + w.fadeOut, keep ? shift.at(-1)!.v - shift[0]!.v : 0));
+  // 开头就不在原来的姿势上（走路时一直前倾、躺着醒来）：在过渡里渐渐加上去，没有过渡就从这一刻起
+  const ramp = Math.abs(shift[0]!.v) > 1e-9;
+  const fade = Math.min(w.fadeIn, length);
+  if (ramp && fade > KEY_EPSILON) shift.splice(0, shift.length, ...insertKey(shift, fade, solve).map((k) => (k.t < fade - KEY_EPSILON ? { ...k, v: k.v * smooth(k.t / fade) } : k)));
   const stop = w.at + shift.at(-1)!.t;
   const base = insertKey(insertKey(old, w.at, solve), stop, solve);
   const times = [...new Set([...shift.map((k) => round(w.at + k.t)), ...base.filter((k) => k.t > w.at && k.t < stop).map((k) => round(k.t))])].sort((a, b) => a - b);
   const mine = times.map((t) => {
     const own = shift.find((k) => Math.abs(w.at + k.t - t) < 1e-3);
     const was = base.findLast((k) => k.t <= t + 1e-3);
-    return key(t, valueAt(old, t, solve) + valueAt(shift, t - w.at, solve), t >= stop - 1e-3 ? was?.ease : own?.ease ?? was?.ease);
+    return key(t, valueAt(old, t, solve) + (own ? own.v : valueAt(shift, t - w.at, solve)), t >= stop - 1e-3 ? was?.ease : own?.ease ?? was?.ease);
   });
   const rest = shift.at(-1)!.v;
-  return [...base.filter((k) => k.t < w.at - KEY_EPSILON), ...mine, ...base.filter((k) => k.t > stop + KEY_EPSILON).map((k) => ({ ...k, v: k.v + rest }))];
+  const before = base.filter((k) => k.t < w.at - KEY_EPSILON);
+  if (ramp && fade <= KEY_EPSILON && before.length > 0) before.push(key(w.at - KEY_EPSILON * 1.2, valueAt(old, w.at, solve)));
+  return [...before, ...mine, ...base.filter((k) => k.t > stop + KEY_EPSILON).map((k) => ({ ...k, v: k.v + rest }))];
 }
 
 /** 写回轨道：没动过的键保留原样（可能绑定着参数） */
@@ -251,7 +261,7 @@ function finish(keys: ClipKey[], raw: readonly (Keyframe & { shown: number })[])
   return { keys: out };
 }
 
-function writeTrack(layer: Layer, shown: ResolvedLayer, prop: AnimProp, clip: readonly ClipKey[], w: Window, until: number, solve: EaseEval, additive: boolean): ClipError | null {
+function writeTrack(layer: Layer, shown: ResolvedLayer, prop: AnimProp, clip: readonly ClipKey[], w: Window, until: number, solve: EaseEval, additive: boolean, keep: boolean): ClipError | null {
   const resolved = shown.props[prop] as ResolvedTrack | undefined;
   const fallback = PROP_DEFAULTS[prop];
   const old = typeof resolved === 'object'
@@ -260,7 +270,7 @@ function writeTrack(layer: Layer, shown: ResolvedLayer, prop: AnimProp, clip: re
   if (!old) return 'tooMany';
   const constant = typeof resolved !== 'object';
   if (constant && clip.every((k) => k.v === (additive ? 0 : old[0]!.v))) return null;
-  const next = additive ? offsetBy(old, clip, w, solve) : crossfade(old, clip, w, solve);
+  const next = additive ? offsetBy(old, clip, w, solve, keep) : crossfade(old, clip, w, solve);
   // 常量没有键：开头那个占位的键和下一个一样时不留
   if (constant && w.at > KEY_EPSILON && next.length > 1 && next[0]!.v === next[1]!.v) next.shift();
   const raw = layer.props[prop];
@@ -319,9 +329,20 @@ export function clipOf(doc: { clips?: readonly Clip[] | undefined }, id: string)
   return doc.clips?.find((c) => c.id === id) ?? (isBuiltinClip(id) ? { id, name: id, length: BUILTIN_CLIPS[id].length, tracks: BUILTIN_CLIPS[id].tracks } : null);
 }
 
-/** 没给的过渡用多少：自带动作里坐下、蹲下、倒下停在最后的姿势，其余的做完回到原来的姿势 */
-export function clipDefaults(id: string): { fadeIn: number; fadeOut: number } {
-  return { fadeIn: 0.15, fadeOut: isBuiltinClip(id) && BUILTIN_CLIPS[id].stay ? 0 : 0.2 };
+const builtinOf = (doc: { clips?: readonly Clip[] | undefined }, id: string): Built | null => (isBuiltinClip(id) && !doc.clips?.some((c) => c.id === id) ? BUILTIN_CLIPS[id] : null);
+/** 往前走的自带动作（走、跑、攀爬、游泳）：可以留在原地做 */
+export const travels = (id: string) => isBuiltinClip(id) && BUILTIN_CLIPS[id].loop && BUILTIN_CLIPS[id].keep.length > 0;
+
+/** 没给的过渡用多少：自带动作里坐下、蹲下、倒下停在最后的姿势，其余的做完回到原来的姿势。走和跑一次走四轮 */
+export function clipDefaults(id: string): { fadeIn: number; fadeOut: number; repeat: number } {
+  const own = isBuiltinClip(id) ? BUILTIN_CLIPS[id] : null;
+  return { fadeIn: id === 'wake' ? 0 : own?.loop && id !== 'mine' ? 0.25 : 0.15, fadeOut: own?.stay ? 0 : own?.loop && id !== 'mine' ? 0.25 : 0.2, repeat: travels(id) ? 4 : 1 };
+}
+
+/** 去掉一轮里往前走的那部分，只留起伏 */
+function detrend(keys: readonly ClipKey[]): ClipKey[] {
+  const [a, b] = [keys[0]!, keys.at(-1)!];
+  return keys.map((k) => ({ ...k, v: round(k.v - ((b.v - a.v) * (k.t - a.t)) / (b.t - a.t), 6) }));
 }
 
 /** 把片段放到一个角色或模型图层上。原来的键在这段时间里被换掉，片段没有写的属性不动 */
@@ -335,16 +356,17 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   const resolved = resolveDoc(source);
   const shown = resolved.layers.find((l) => l.id === layerId)!;
   const human = isRole(shown) && (shown.type === 'player' || isHumanoid(shown.entity));
-  const builtin = !source.clips?.some((c) => c.id === clipId);
-  if (builtin && isRole(shown) && !human && (!jointsOf(shown).includes('head') || Object.keys(clip.tracks).some((p) => !p.startsWith('head')))) return { error: 'target' };
+  const builtin = builtinOf(source, clipId);
+  if (builtin && !builtinClipsFor(isRole(shown) ? shown : { type: 'model' }).some((id) => id === clipId)) return { error: 'target' };
 
-  const { at, speed = 1, repeat = 1, mirror = false, hold = 0 } = options;
-  const defaults = clipDefaults(clipId);
+  const defaults = builtin ? clipDefaults(clipId) : { fadeIn: 0.15, fadeOut: 0.2, repeat: 1 };
+  const { at, speed = 1, repeat = defaults.repeat, mirror = false, hold = 0 } = options;
   const length = (clip.length * repeat) / speed;
   const w: Window = { at, end: at + length + hold, fadeIn: options.fadeIn ?? defaults.fadeIn, fadeOut: options.fadeOut ?? defaults.fadeOut };
   const sample = (prop: AnimProp) => sampleTrack(shown.props[prop] as ResolvedTrack | undefined, PROP_DEFAULTS[prop], at, solve);
 
-  let tracks: ClipTracks = mirror ? mirrorTracks(clip.tracks) : clip.tracks;
+  const own = options.inPlace && travels(clipId) && builtin ? Object.fromEntries(Object.entries(clip.tracks).map(([p, keys]) => [p, builtin.keep.some((q) => q === p) ? detrend(keys) : keys])) as ClipTracks : clip.tracks;
+  let tracks: ClipTracks = mirror ? mirrorTracks(own) : own;
   let bones = Object.entries(clip.bones ?? {}).map(([name, t]) => [mirror ? mirrorName(name) : name, mirror ? mirrorTracks(t) : t] as const);
   const size = 'size' in shown && typeof shown.size === 'number' ? shown.size : 1;
   let unit = size * sample('scale');
@@ -352,6 +374,8 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
     if (bones.length > 0 && Object.keys(tracks).every(isRoot)) return { error: 'target' };
     bones = [];
     if (human) unit *= ((shown.type === 'entity' && shown.baby ? BABY_HEIGHT : ROLES.player.size[1])) / 2;
+    // 动物的动作按身高写
+    else if (builtin) unit *= roleSize(shown)[1];
   } else {
     const mine = doc.layers.flatMap((l) => (l.type === 'bone' && l.parent === layerId ? [l.bone] : []));
     const names = [...new Set([...mine, ...(options.bones ?? [])])];
@@ -370,7 +394,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
       return null;
     }
     written++;
-    return writeTrack(l, view, prop, stretch(keys, clip.length, speed, repeat, additive), w, resolved.duration, solve, additive);
+    return writeTrack(l, view, prop, stretch(keys, clip.length, speed, repeat, additive), w, resolved.duration, solve, additive, builtin?.keep.some((p) => p === prop) ?? false);
   };
   for (const [prop, keys] of Object.entries(tracks) as [keyof ClipTracks, ClipKey[]][]) {
     const root = isRoot(prop);
