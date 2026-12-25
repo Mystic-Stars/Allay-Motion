@@ -141,6 +141,15 @@ export const IPC = {
     importFile: 'presets:importFile',
     exportFile: 'presets:exportFile',
   },
+  /** 个人动作库（docs/animation-editor.md 6.22.1） */
+  motions: {
+    list: 'motions:list',
+    save: 'motions:save',
+    update: 'motions:update',
+    remove: 'motions:remove',
+    importFile: 'motions:importFile',
+    exportFile: 'motions:exportFile',
+  },
   project: {
     open: 'project:open',
     /** 文件关联（M8）：按主进程发来的一次性令牌打开工程 */
@@ -382,6 +391,12 @@ export const INVOKE_CHANNELS = [
   IPC.presets.remove,
   IPC.presets.importFile,
   IPC.presets.exportFile,
+  IPC.motions.list,
+  IPC.motions.save,
+  IPC.motions.update,
+  IPC.motions.remove,
+  IPC.motions.importFile,
+  IPC.motions.exportFile,
   IPC.project.open,
   IPC.project.openRequested,
   IPC.project.openRecent,

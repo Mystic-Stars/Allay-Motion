@@ -11,7 +11,7 @@ import { defaultShape } from '../../../shared/animation/path';
 import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
-import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
+import { docDuration, resolveDoc, type ResolvedDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -231,6 +231,16 @@ export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene
   return id;
 }
 
+/** 角色脚下能踩的结构，按图层取；缓存过的直接给 */
+export async function structuresUnder(doc: ResolvedDoc, layer: string): Promise<Map<string, GroundStructure>> {
+  const loaded = new Map<string, GroundStructure>();
+  for (const s of groundStructures(doc, layer)) {
+    const structure = await loadStructureForEngine(s.structure);
+    if (structure) loaded.set(s.layer, structure);
+  }
+  return loaded;
+}
+
 /**
  * 把角色放到脚下的结构表面上（12.10）。path 为真时给整段路（自己的显示区间）都写上 y 的关键帧，否则只改当前时刻。
  * 结构要先读进来，所以是异步的：读的时候动画改过就不写。返回写了几个值，放不上去时为 null
@@ -240,11 +250,7 @@ export async function groundRole(layer: string, path = false): Promise<number | 
   if (!before) return null;
   const doc = resolveDoc(before);
   const role = doc.layers.find((l) => l.id === layer);
-  const loaded = new Map<string, GroundStructure>();
-  for (const s of groundStructures(doc, layer)) {
-    const structure = await loadStructureForEngine(s.structure);
-    if (structure) loaded.set(s.layer, structure);
-  }
+  const loaded = await structuresUnder(doc, layer);
   if (!role || currentAnimation()?.doc !== before) return null;
   const at = editTime();
   const keys = path ? groundPath(doc, layer, Math.max(0, role.from ?? 0), Math.min(editDuration(before), role.to ?? Infinity), easeEval, loaded) : null;

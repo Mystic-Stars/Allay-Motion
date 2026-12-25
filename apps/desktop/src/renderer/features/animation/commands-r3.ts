@@ -4,9 +4,12 @@
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
-import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
-import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, strike, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
-import { LIMB_NAMES } from '../../../shared/animation/roles';
+import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
+import { MotionCategorySchema, MotionNameSchema } from '../../../shared/motions';
+import { motionOf, saveMotion } from './motionLibrary';
+import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, setLimb, strike, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from '../../../shared/animation/overlays';
+import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
 import i18next from 'i18next';
 import { z } from 'zod';
@@ -36,7 +39,10 @@ import {
   updateParam,
   updateSound,
 } from '../../../shared/animation/params';
-import { docDuration } from '../../../shared/animation/resolve';
+import { groundUnder } from '../../../shared/animation/ground';
+import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
+import { withOrigin } from '../../stores/projectStore';
+import { structuresUnder } from './commands';
 import { descendants, removeLayer } from '../../../shared/animation/layers';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -96,6 +102,21 @@ function clipWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: C
   if (error) notify('error', i18next.t(`anim.clips.errors.${error as ClipError}`));
   return ok ?? false;
 }
+
+/** 动作叠加层的改动：做不成时告诉用户原因 */
+function overlayWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: OverlayError }): boolean {
+  let error: OverlayError | null = null;
+  const ok = write((doc) => {
+    const r = fn(doc);
+    if (!('error' in r)) return { doc: r.doc, out: true };
+    error = r.error;
+    return null;
+  });
+  if (error) notify('error', i18next.t(`anim.overlays.errors.${error as OverlayError}`));
+  return ok ?? false;
+}
+const Slot = z.int().min(1).max(OVERLAY_SLOTS);
+const OverlayParts = z.array(z.enum(JOINTS)).min(1);
 
 /** 手脚目标的改动：做不成时告诉用户原因 */
 function limbWrite(fn: (doc: AnimationDoc) => LimbResult): boolean {
@@ -443,7 +464,15 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     enabled: isAnimationActive,
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), from: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
     output: z.boolean(),
-    run: ({ layer, ...range }) => limbWrite((doc) => plantFeet(doc, layer, range, easeEval)),
+    // 脚下有结构时按它的高低踩；结构要先读进来，读的时候动画改过就不写
+    run: async ({ layer, ...range }) => {
+      const before = currentAnimation()?.doc;
+      if (!before) return false;
+      const under = resolveDoc(before);
+      const structures = await structuresUnder(under, layer);
+      if (currentAnimation()?.doc !== before) return false;
+      return withOrigin({ labelKey: 'anim.history.plantFeet', source: 'command' }, () => limbWrite((doc) => plantFeet(doc, layer, range, easeEval, groundUnder(under, layer, easeEval, structures))));
+    },
   }),
   defineCommand({
     id: 'animPlaceClip',
@@ -455,7 +484,52 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     // at 不给是播放头；bones 是目标模型的骨骼名，缺的骨骼图层按它补
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), ...PlaceOptionsShape, bones: z.array(z.string().max(256)).max(512).optional() }),
     output: z.boolean(),
-    run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, clip, { ...options, at: at ?? editTime() }, easeEval)),
+    run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, motionOf(clip) ?? clip, { ...options, at: at ?? editTime() }, easeEval)),
+  }),
+  defineCommand({
+    id: 'animAddOverlay',
+    titleKey: 'anim.overlays.add',
+    effect: 'write',
+    undoLabelKey: 'anim.history.addOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // at 不给是播放头；parts 不给是上半身（动作里没有上半身就是全部）
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), name: z.string().trim().min(1).max(60), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), mode: z.enum(['replace', 'add']).optional(), parts: OverlayParts.optional(), ...PlaceOptionsShape }),
+    output: z.boolean(),
+    run: ({ layer, clip, at, inPlace: _inPlace, ...options }) => overlayWrite((doc) => addOverlay(doc, layer, motionOf(clip) ?? clip, { ...options, at: at ?? editTime() })),
+  }),
+  defineCommand({
+    id: 'animSetOverlay',
+    titleKey: 'anim.overlays.title',
+    effect: 'write',
+    undoLabelKey: 'anim.history.overlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot, name: z.string().trim().min(1).max(60).optional(), mode: z.enum(['replace', 'add']).optional(), parts: OverlayParts.optional(), off: z.boolean().optional(), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
+    output: z.boolean(),
+    run: ({ layer, slot, ...patch }) => overlayWrite((doc) => setOverlay(doc, layer, slot, patch)),
+  }),
+  defineCommand({
+    id: 'animRemoveOverlay',
+    titleKey: 'anim.overlays.remove',
+    effect: 'write',
+    undoLabelKey: 'anim.history.removeOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot }),
+    output: z.boolean(),
+    run: ({ layer, slot }) => overlayWrite((doc) => removeOverlay(doc, layer, slot)),
+  }),
+  defineCommand({
+    id: 'animMergeOverlay',
+    titleKey: 'anim.overlays.merge',
+    effect: 'write',
+    undoLabelKey: 'anim.history.mergeOverlay',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), slot: Slot }),
+    output: z.boolean(),
+    run: ({ layer, slot }) => overlayWrite((doc) => mergeOverlay(doc, layer, slot, easeEval)),
   }),
   defineCommand({
     id: 'animSaveClip',
@@ -472,6 +546,31 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
       if (!range) return { error: 'empty' };
       return saveClip(doc, layer, { ...range, name, ...(keys && { only: new Set(keys.map((k) => `${k.layer}.${k.prop}`)) }) }, easeEval);
     }),
+  }),
+  defineCommand({
+    id: 'animSaveMotion',
+    titleKey: 'anim.motions.save',
+    effect: 'read',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 存进个人动作库：动画不变，不进撤销。clip 是工程里已有的片段；不给就取图层的关键帧，keys 同 animSaveClip
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE).optional(), clip: z.string().regex(LAYER_ID_RE).optional(), name: MotionNameSchema, category: MotionCategorySchema.default(''), keys: KeyListSchema.optional() }),
+    output: z.boolean(),
+    run: async ({ layer, clip, name, category, keys }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const own = doc.clips?.find((c) => c.id === clip);
+      const range = keys ? { from: Math.min(...keys.map((k) => k.t)), to: Math.max(...keys.map((k) => k.t)) } : layer ? clipRange(doc, layer) : null;
+      const cut = own ?? (layer && range ? cutClip(doc, layer, { ...range, ...(keys && { only: new Set(keys.map((k) => `${k.layer}.${k.prop}`)) }) }, easeEval) : { error: 'empty' as const });
+      if ('error' in cut) {
+        notify('error', i18next.t(`anim.clips.errors.${cut.error}`));
+        return false;
+      }
+      const saved = await saveMotion({ name, category, length: cut.length, tracks: cut.tracks, ...(cut.bones && { bones: cut.bones }) });
+      if (saved.ok) notify('info', i18next.t('anim.motions.saved', { name }));
+      else notify('error', i18next.t(`anim.motions.errors.${saved.error}`));
+      return saved.ok;
+    },
   }),
   defineCommand({
     id: 'animRemoveClip',

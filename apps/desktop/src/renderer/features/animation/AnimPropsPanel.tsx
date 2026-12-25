@@ -9,7 +9,7 @@
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
 import { FaceFields } from './FaceFields';
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
-import { BENDS, FACE_PROPS, faceMin, type FaceProp, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
+import { BENDS, FACE_PROPS, faceMin, type FaceProp, GRIPS, IK_PROPS, OVERLAY_PROPS, ROTATIONS, isGrip, isIk, isOverlay, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
@@ -67,6 +67,7 @@ import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
+import { OverlayFields } from './OverlayFields';
 import { FacingFields } from './FacingFields';
 import { canFace } from '../../../shared/animation/facing';
 import { LoopFields } from './LoopFields';
@@ -104,6 +105,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   goalZ: { step: 1 },
   pole: { step: 1, unit: '°' },
   stride: { step: 0.01, min: 0, max: 1 },
+  ...Object.fromEntries(OVERLAY_PROPS.map((prop) => [prop, { step: 0.01, min: 0, max: 1 }])) as Record<typeof OVERLAY_PROPS[number], { step: number; min: number; max: number }>,
   x: { step: 1 },
   y: { step: 1 },
   z: { step: 1 },
@@ -837,7 +839,7 @@ export function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc
   return (
     <>
       <Row
-        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : isIk(prop) ? limbLabel(t, prop) : label}
+        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : isIk(prop) ? limbLabel(t, prop) : isOverlay(prop) ? t('anim.overlays.strength') : label}
         testId={`anim-prop-${prop}`}
         lead={
           <button
@@ -1105,6 +1107,7 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
           <PoseFields key={layer.id} layer={role} inScene={inScene} track={row} />
           {role.type === 'player' && <FaceFields key={`face-${layer.id}`} layer={role} track={row} />}
           {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
+          {(layer.type === 'player' || layer.type === 'entity') && layer.overlays && <OverlayFields layer={layer} track={row} />}
           <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
         </>}
         {on('action') && canFace(layer) && <FacingFields layer={layer} />}

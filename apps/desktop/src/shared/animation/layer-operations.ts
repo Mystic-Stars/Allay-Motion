@@ -2,15 +2,16 @@
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
 import { attachLayer, type AttachError } from './attach';
-import { clipRange, placeClip, saveClip, type ClipError } from './clips';
+import { clipRange, placeClip, saveClip, type ClipContent, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
-import { groundPath, groundStructures, groundY, type GroundStructure } from './ground';
+import { groundPath, groundStructures, groundUnder, groundY, type GroundStructure } from './ground';
 import { fieldIssues, type FieldIssue } from './issues';
 import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
 import { hasLimbs, holdLimb, plantFeet, setBoneAim, setGaze, setLimb, strike, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
+import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from './overlays';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
 import { applyScenePreset, isScene, type PresetLight } from './scene3d';
@@ -34,13 +35,15 @@ export interface LayerEditOptions {
   structures: ReadonlyMap<string, GroundStructure>;
   /** 挂接用：第几步 → 那一刻引擎量出来的部位（写入前先问好） */
   sockets?: ReadonlyMap<number, { measured: MeasuredBounds; socket: SocketMatrix | null }> | undefined;
+  /** 个人动作库里的动作；不是库里的编号返回 null */
+  motion?: ((id: string) => ClipContent | null) | undefined;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
 const CLIP_ERRORS: Record<ClipError, [path: string, message: string]> = {
   layer: ['id', 'only player, entity and model layers can use clips'],
   locked: ['id', 'the layer or one of its bones is locked'],
-  clip: ['clip', 'unknown clip; use a built-in one or an id from clips in the document'],
+  clip: ['clip', 'unknown clip; use a built-in one, an id from clips in the document or a motion from list_motions'],
   target: ['clip', 'this clip has nothing that fits this layer. Built-in clips other than look need a humanoid; a model needs bone layers with matching names'],
   linked: ['id', 'every property this clip moves is linked to another layer'],
   tooMany: ['repeat', 'this would need more keyframes or clips than allowed'],
@@ -82,6 +85,17 @@ const attachError = (e: AttachError): [path: string, message: string] => {
   if (e === 'projection') return ['to', 'one of the parents has a scale of 0 at this time'];
   if (e === 'interval') return ['at', 'must be inside the time this layer is visible, not at its start or end'];
   return Object.hasOwn(ATTACH_ERRORS, e) ? ATTACH_ERRORS[e as keyof typeof ATTACH_ERRORS] : ['id', EDIT_ERRORS[e as LayerEditError][1]];
+};
+
+const OVERLAY_ERRORS: Record<OverlayError, [string, string]> = {
+  clip: ['clip', 'unknown motion; use a built-in clip, an id from clips, or a motion from list_motions'],
+  layer: ['id', 'only player and entity layers have motion overlays'],
+  locked: ['id', 'the layer is locked'],
+  full: ['id', 'the character already has four overlays; merge or remove one'],
+  parts: ['parts', 'the motion moves none of these parts on this character'],
+  slot: ['slot', 'there is no active overlay in this slot'],
+  linked: ['slot', 'the strength or a property to write is linked to another layer; remove the link first'],
+  tooMany: ['clip', 'too many keyframes; use fewer repeats'],
 };
 
 /** 选出一个图层的一段关键帧 */
@@ -168,10 +182,22 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       }
       case 'placeClip': {
         const { op: _op, id: _id, clip, ...rest } = op;
-        const placed = placeClip(doc, op.id, clip, rest, opts.ease);
+        const placed = placeClip(doc, op.id, opts.motion?.(clip) ?? clip, rest, opts.ease);
         if ('error' in placed) return fail([CLIP_ERRORS[placed.error][0]], CLIP_ERRORS[placed.error][1]);
         ids.push(...placed.added);
         next = placed.doc;
+        break;
+      }
+      case 'addOverlay':
+      case 'setOverlay':
+      case 'removeOverlay':
+      case 'mergeOverlay': {
+        const { op: _op, id: _id, ...rest } = op;
+        const changed = 'clip' in rest ? addOverlay(doc, op.id, opts.motion?.(rest.clip) ?? rest.clip, { ...rest, name: rest.name ?? rest.clip })
+          : op.op === 'setOverlay' ? setOverlay(doc, op.id, op.slot, op)
+            : op.op === 'mergeOverlay' ? mergeOverlay(doc, op.id, op.slot, opts.ease) : removeOverlay(doc, op.id, rest.slot);
+        if ('error' in changed) return fail([OVERLAY_ERRORS[changed.error][0]], OVERLAY_ERRORS[changed.error][1]);
+        next = changed.doc;
         break;
       }
       case 'saveClip': {
@@ -187,7 +213,10 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       case 'plantFeet': {
         if (op.op === 'setIk' && layer.type !== 'bone' && !op.limb) return fail(['limb'], 'name the limb: rightHand, leftHand, rightFoot or leftFoot');
         if (op.op !== 'setIk' && !hasLimbs(layer)) return fail(['id'], LIMB_ERRORS.layer[1]);
-        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease)
+        const resolved = resolveDoc(doc);
+        const under = op.op === 'plantFeet' ? groundStructures(resolved, op.id) : [];
+        if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for plantFeet');
+        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease, groundUnder(resolved, op.id, opts.ease, new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]))))
           : op.op === 'holdLimb' ? holdLimb(doc, op.id, op.limb, op.at, op.to, opts.ease)
             : layer.type === 'bone' ? setBoneAim(doc, op.id, op)
               : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);

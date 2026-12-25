@@ -74,7 +74,7 @@ describe('T-ANIM-85 角色图层', () => {
       }
       const exposed = exposeAsParam(doc(layer), target, 'Value', 'value')!;
       const parsed = AnimationDocSchema.parse(exposed.doc);
-      const expected = prop === 'stride' || prop === 'gaze' || prop.endsWith('Scale') || prop.endsWith('Ik') ? 1 : 0;
+      const expected = prop === 'stride' || prop === 'gaze' || prop.startsWith('overlay') || prop.endsWith('Scale') || prop.endsWith('Ik') ? 1 : 0;
       expect(parsed.params[0]).toMatchObject({ type: 'number', default: expected });
       expect(resolveDoc(parsed).layers[0]!.props[prop]).toBe(expected);
       expect(resolveDoc(parsed, { value: 0.5 }).layers[0]!.props[prop]).toBe(0.5);
