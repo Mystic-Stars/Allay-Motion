@@ -1,3 +1,4 @@
+import { isRainfall } from '../../../shared/animation/fx';
 import { isGrip, isIk, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
 import type { Joint } from '../../../shared/animation/creatures';
 import { ParamGroup } from '@allay/ui/editor';
@@ -100,6 +101,6 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const role = layer.type === 'player' || layer.type === 'entity' ? layer : null;
   const aims = role ? LIMB_NAMES.filter((l) => role.ik?.[l]) : [];
   const joints = role ? jointsOf(role) : [];
-  const base = ANIM_PROPS.filter((p) => (p !== 'open' || (layer.type === 'block' && opens(layer))) && (p !== 'crack' || layer.type === 'block') && (p !== 'slack' || (layer.type === 'fx' && layer.kind === 'rope')) && !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  const base = ANIM_PROPS.filter((p) => (p !== 'open' || (layer.type === 'block' && opens(layer))) && (p !== 'crack' || layer.type === 'block') && (p !== 'amount' || (layer.type === 'fx' && isRainfall(layer.kind))) && (p !== 'slack' || (layer.type === 'fx' && layer.kind === 'rope')) && !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }

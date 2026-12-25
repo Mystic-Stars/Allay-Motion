@@ -1,6 +1,6 @@
 // T-ANIM-107 特效图层：粒子的位置只由时间和种子决定，跟着目标图层，格式校验，引用清理
 import { describe, expect, it } from 'vitest';
-import { FX_FIELDS, FX_KINDS, FX_PARTS } from '../../apps/desktop/src/shared/animation/fx';
+import { FX_FIELDS, FX_KINDS, FX_PARTS, hasParticles } from '../../apps/desktop/src/shared/animation/fx';
 import { duplicateLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { fxTargets } from '../../apps/desktop/src/shared/animation/scene3d';
@@ -37,7 +37,7 @@ const mean = (list: number[][], k: number) => list.reduce((n, p) => n + p[k]!, 0
 
 describe('T-ANIM-107 特效图层', () => {
   it('倒着拖、跳着放、只画一帧，和顺着放的完全一样；换种子才变', async () => {
-    for (const kind of FX_KINDS.filter((k) => k !== 'beam' && k !== 'rope')) {
+    for (const kind of FX_KINDS.filter(hasParticles)) {
       const layers = [mover, fx({ kind, target: 'm' }, { y: 40, rotZ: 20 })];
       const run = await start(layers);
       const forward = [0.1, 0.4, 0.9, 1.1].map((t) => particles(run, t));

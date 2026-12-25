@@ -36,6 +36,7 @@ import { blockDisplayName, blockName, isRegisteredBlock } from '../structure-edi
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
 import { FX_COLORS, FX_KINDS } from '../../../shared/animation/fx';
+import { addWeather, WEATHERS } from '../../../shared/animation/weather';
 import { compositionOf } from '../../../shared/animation/limbs';
 import { ModelIdSchema } from '../../../shared/models';
 import { useAnimationUi } from './uiState';
@@ -422,6 +423,26 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
       .refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"').refine((v) => v.entity === undefined || v.type === 'entity', 'entity needs type "entity"').refine((v) => v.fx === undefined || v.type === 'fx', 'fx needs type "fx"'),
     output: z.string().nullable(),
     run: ({ type, parent, light, entity, fx }) => addLayer(type, { ...(fx === 'rope' ? ropeFields(parent) : fx && { kind: fx, name: t(`anim.fx.kinds.${fx}`), ...FX_COLORS[fx] }), ...(parent !== undefined && { parent }), ...(entity !== undefined && { entity, name: creatureTitle(entity) }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) } as Partial<Layer>),
+  }),
+  defineCommand({
+    id: 'animAddWeather',
+    titleKey: 'anim.commands.weather',
+    effect: 'write',
+    undoLabelKey: 'anim.history.weather',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // parent 不写时放进选中的、打开着的场景；雷暴是一层大雨加一层远处的闪电
+    input: z.strictObject({ weather: z.enum(WEATHERS), parent: LayerIdInput.optional() }),
+    output: z.string().nullable(),
+    run: ({ weather, parent }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return null;
+      const ui = useAnimationUi.getState();
+      const r = addWeather(doc, weather, parent ?? sceneForNew(doc, 'fx', ui.inside, ui.layer) ?? ui.inside, { rain: t('anim.fx.kinds.rain'), snow: t('anim.fx.kinds.snow'), lightning: t('anim.fx.kinds.lightning') });
+      if (!r || !replaceDoc(r.doc)) return null;
+      useAnimationUi.getState().select({ layer: r.id, key: null });
+      return r.id;
+    },
   }),
   defineCommand({
     id: 'animAddModel',

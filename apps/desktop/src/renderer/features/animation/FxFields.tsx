@@ -3,7 +3,7 @@ import { BlockPicker, BooleanField, ColorField, EnumField, ScrubNumberField, See
 import { Switch } from '@allay/ui/components/switch';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, MAX_FX_PARTICLES, ROPE_STYLES, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
+import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, hasParticles, isRainfall, MAX_FX_PARTICLES, MAX_SPLASHES, MAX_WEATHER_DROPS, ROPE_STYLES, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { fxTargets, sceneOf } from '../../../shared/animation/scene3d';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
@@ -24,6 +24,10 @@ const RANGE: Record<keyof FxNumbers, { min: number; max: number; step: number }>
   drag: { min: 0, max: 20, step: 0.1 },
   reach: { min: 1, max: 100000, step: 10 },
   rest: { min: 0, max: 100000, step: 1 },
+  splash: { min: 0, max: MAX_SPLASHES, step: 10 },
+  overcast: { min: 0, max: 1, step: 0.05 },
+  flash: { min: 0, max: 8, step: 0.1 },
+  every: { min: 0, max: 60, step: 0.1 },
 };
 
 export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
@@ -38,13 +42,25 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
   const label = (key: string) => t(`anim.fx.${key}`);
   const rope = layer.kind === 'rope';
   const beam = layer.kind === 'beam';
+  const weather = isRainfall(layer.kind);
+  const bolt = layer.kind === 'lightning';
+  const particles = hasParticles(layer.kind);
+  const integer = (k: keyof FxNumbers) => k === 'count' || k === 'splash';
+  /** 同一个数值在不同的特效里叫法不同 */
+  const nameOf = (k: keyof FxNumbers) => {
+    if (k === 'size' && (rope || weather || bolt)) return 'block1';
+    if (weather && (k === 'count' || k === 'radius')) return k === 'count' ? 'drops' : 'around';
+    if (bolt && k === 'reach') return 'high';
+    if (beam && (k === 'speed' || k === 'size')) return k === 'speed' ? 'scroll' : 'width';
+    return k === 'count' && !burst ? 'alive' : k;
+  };
   const burst = layer.kind === 'explosion' || (layer.kind === 'debris' && !layer.emit);
   const values = fxNumbers(layer);
   // 换种类时回到那种特效的缺省值：烟的重力、大小放到光束上没有意义
-  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
-  const targets = fxTargets(doc, layer.id);
-  const fields = FX_FIELDS[layer.kind].filter((k) => k !== 'reach' || !layer.target);
-  const lit = layer.lit ?? (layer.kind === 'rope' || (layer.kind !== 'beam' && FX_PARTS[layer.kind].at(-1)!.lit));
+  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, ground: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  const targets = weather ? [] : fxTargets(doc, layer.id);
+  const fields = FX_FIELDS[layer.kind].filter((k) => (k !== 'reach' || bolt || !layer.target) && ((k !== 'splash' && k !== 'overcast' && k !== 'flash') || sceneOf(doc, layer.id) !== null));
+  const lit = layer.lit ?? (rope || weather || (hasParticles(layer.kind) && FX_PARTS[layer.kind].at(-1)!.lit));
   return (
     <>
       <Row label={label('kind')}>
@@ -66,19 +82,19 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
         </Row>
       )}
       {targets.length > 0 && (
-        <Row label={label(rope ? 'end' : beam ? 'aim' : 'target')}>
-          <EnumField value={layer.target ?? NONE} label={label(rope ? 'end' : beam ? 'aim' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
+        <Row label={label(rope ? 'end' : beam ? 'aim' : bolt ? 'strike' : 'target')}>
+          <EnumField value={layer.target ?? NONE} label={label(rope ? 'end' : beam ? 'aim' : bolt ? 'strike' : 'target')} testId="anim-fx-target" options={[{ value: NONE, label: label('noTarget') }, ...targets.map((l) => ({ value: l.id, label: l.name }))]} onChange={(v) => set({ target: v === NONE ? undefined : v })} />
         </Row>
       )}
       {fields.map((k) => (
-        <Row key={k} label={label(rope && k === 'size' ? 'block1' : beam && k === 'speed' ? 'scroll' : beam && k === 'size' ? 'width' : k === 'count' && !burst ? 'alive' : k)}>
-          <ScrubNumberField value={values[k]} {...RANGE[k]} label={label(k)} testId={`anim-fx-${k}`} onChange={(v) => set({ [k]: k === 'count' ? Math.round(v) : v })} />
+        <Row key={k} label={label(nameOf(k))}>
+          <ScrubNumberField value={values[k]} {...RANGE[k]} {...(k === 'count' && weather && { max: MAX_WEATHER_DROPS, step: 50 })} label={label(nameOf(k))} testId={`anim-fx-${k}`} onChange={(v) => set({ [k]: integer(k) ? Math.round(v) : v })} />
         </Row>
       ))}
       <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
         <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} testId="anim-fx-color" />
       </Row>
-      {!beam && !rope && (
+      {particles && (
         <Row label={label('colorTo')}>
           <div className="flex h-7 items-center gap-2">
             <Switch checked={!!layer.colorTo} onCheckedChange={(on) => set({ colorTo: on ? '#FF5A1F' : undefined })} aria-label={label('colorTo')} data-testid="anim-fx-color-to" />
@@ -86,15 +102,20 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
           </div>
         </Row>
       )}
-      {(!rope || layer.rope === 'chain') && <Row label={label('texture')}>
+      {(particles || beam || layer.rope === 'chain') && <Row label={label('texture')}>
         <TextureField value={layer.texture ?? ''} onChange={(v) => set({ texture: v || undefined })} allowFile={false} label={label('texture')} testId="anim-fx-texture" />
       </Row>}
-      {!beam && !rope && !burst && (
+      {particles && !burst && (
         <Row label={label('prewarm')}>
           <BooleanField value={layer.prewarm === true} onChange={(v) => set({ prewarm: v || undefined })} label={label('prewarm')} testId="anim-fx-prewarm" />
         </Row>
       )}
-      {!beam && sceneOf(doc, layer.id) !== null && (
+      {layer.kind === 'rain' && sceneOf(doc, layer.id) !== null && (
+        <Row label={label('ground')}>
+          <BooleanField value={layer.ground === true} onChange={(v) => set({ ground: v || undefined })} label={label('ground')} testId="anim-fx-ground" />
+        </Row>
+      )}
+      {!beam && !bolt && sceneOf(doc, layer.id) !== null && (
         <Row label={label('lit')}>
           <BooleanField value={lit} onChange={(v) => set({ lit: v })} label={label('lit')} testId="anim-fx-lit" />
         </Row>

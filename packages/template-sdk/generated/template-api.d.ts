@@ -582,6 +582,8 @@ export interface StructureHandle {
    * step 是在结构编辑器里搭的第几步（从 1 起，同一步放下的方块步号相同）；导入的、原版的结构不知道，为 0
    */
   block(i: number): { x: number; y: number; z: number; name: string; step: number };
+  /** 从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算 */
+  tops(): Float32Array;
 }
 
 /** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */

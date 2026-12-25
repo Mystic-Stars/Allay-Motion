@@ -81,8 +81,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -1029,6 +1029,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
+    if (stage && !def.repeat && doc.layers.some((d) => d.type === 'fx' && (d.kind === 'rain' || d.kind === 'snow') && containerOf(d) === containerOf(def))) {
+      const [width, , depth] = handle.size;
+      const texture = new THREE.DataTexture(handle.tops(), width, depth, THREE.RedFormat, THREE.FloatType);
+      texture.needsUpdate = true;
+      disposables.push(texture);
+      roofs.set(def.id, { stage, texture, area: width * depth * def.size * def.size, layer: () => layers[index], offset: new THREE.Matrix4().makeTranslation(-width / 2, 0, -depth / 2) });
+    }
     const cells = cellDefs.length > 0 ? await cellPoser(def, cellDefs, handle, mesh, index) : null;
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
@@ -1672,6 +1679,153 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return surface ? surface.camera : lens || ctx.camera;
   }
 
+  // ---- 天气（docs/animation-editor.md 13.5）----
+  /** 挡雨的结构最多认几个（大的优先） */
+  const MAX_ROOFS = 4;
+  /** 结构图层 → 每一柱多高。结构装好以后才有 */
+  const roofs = new Map();
+  /** 每个场景这一帧有多阴、闪得多亮；特效图层算完自己的时刻以后、画之前更新 */
+  const moods = [];
+  const WEATHER_HEAD = `
+    uniform vec3 uCentre, uBox, uOrigin, uFall;
+    uniform float uTime, uAmount, uCount, uBlock, uSpeed, uPixel;
+    uniform bool uFlat;
+    uniform int uSeed, uRoofs;
+    uniform mat4 uInto[${MAX_ROOFS}], uOut[${MAX_ROOFS}];
+    uniform highp sampler2D uTop0, uTop1, uTop2, uTop3;
+    varying vec2 vUv;
+    varying float vGain;
+    float rnd(int a, int b) {
+      uvec3 v = uvec3(uint(a), uint(b), uint(uSeed)) * 1664525u + 1013904223u;
+      v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+      v ^= v >> 16u;
+      v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+      return float(v.x >> 8u) / 16777216.0;
+    }
+    float wrap(float v, float centre, float size) { return centre + mod(v - centre + size * 0.5, size) - size * 0.5; }
+    float topAt(int i, vec2 at) {
+      ivec2 q = ivec2(floor(at));
+      ivec2 s = i == 0 ? textureSize(uTop0, 0) : i == 1 ? textureSize(uTop1, 0) : i == 2 ? textureSize(uTop2, 0) : textureSize(uTop3, 0);
+      if (q.x < 0 || q.y < 0 || q.x >= s.x || q.y >= s.y) return -1.0;
+      return i == 0 ? texelFetch(uTop0, q, 0).r : i == 1 ? texelFetch(uTop1, q, 0).r : i == 2 ? texelFetch(uTop2, q, 0).r : texelFetch(uTop3, q, 0).r;
+    }
+    // 雨点增减时一颗颗淡进淡出
+    float share(int id, float count) { return clamp((uAmount * 1.05 - float(id) / count) * 20.0, 0.0, 1.0); }
+    // 离镜头太近的、箱子边上的淡掉
+    float edge(vec3 p) {
+      if (uFlat) return 1.0;
+      vec3 rim = abs(p - uCentre) / (uBox * 0.5);
+      return (1.0 - smoothstep(0.8, 1.0, max(rim.x, max(rim.y, rim.z)))) * smoothstep(1.0, 3.5, distance(p, cameraPosition) / uBlock);
+    }
+    float pixels(vec4 clip) { return projectionMatrix[1][1] * uPixel * 0.5 / (projectionMatrix[3][3] > 0.5 ? 1.0 : max(clip.w, 1e-3)); }
+  `;
+  const dropVertex = (snow) => `${WEATHER_HEAD}
+    void main() {
+      int id = gl_InstanceID;
+      vUv = uv;
+      vec3 seat = vec3(rnd(id, 1), rnd(id, 2), rnd(id, 3));
+      float own = rnd(id, 4);
+      vec3 p;
+      p.y = wrap(seat.y * uBox.y - uSpeed * (${snow ? '0.6 + 0.8' : '0.85 + 0.3'} * own) * uTime, uCentre.y, uBox.y);
+      vec2 slide = uFall.xz * (uOrigin.y - p.y);
+      ${snow ? 'slide += uBlock * 0.35 * vec2(sin(uTime * (0.5 + seat.x) + 6.28 * seat.z), sin(uTime * (0.4 + seat.z) + 6.28 * own));' : ''}
+      p.x = wrap(seat.x * uBox.x + slide.x, uCentre.x, uBox.x);
+      p.z = uFlat ? uCentre.z : wrap(seat.z * uBox.z + slide.y, uCentre.z, uBox.z);
+      float size = uBlock * (uFlat ? 0.5 + 0.7 * seat.z : 1.0);
+      vGain = share(id, uCount) * edge(p);
+      for (int i = 0; i < uRoofs; i++) {
+        vec3 c = (uInto[i] * vec4(p, 1.0)).xyz;
+        if (c.y < topAt(i, c.xz)) vGain = 0.0;
+      }
+      vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      float px = pixels(clip);
+      ${snow ? `float w = size * (0.05 + 0.05 * own);
+      float thin = max(1.0, 1.2 / (w * px));
+      vGain /= thin * thin;
+      vec4 at = viewMatrix * vec4(p, 1.0);
+      at.xy += position.xy * w * thin;
+      gl_Position = projectionMatrix * at;` : `float w = size * 0.017;
+      float thin = max(1.0, 1.1 / (w * px));
+      vGain /= sqrt(thin);
+      vec3 along = normalize(uFall);
+      vec3 side = cross(along, uFlat ? vec3(0.0, 0.0, 1.0) : cameraPosition - p);
+      side = length(side) > 1e-4 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+      p += side * position.x * w * thin + along * (position.y - 0.5) * size * (0.45 + 0.35 * own);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);`}
+      if (vGain <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    }`;
+  const dropFragment = (snow) => `
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    varying float vGain;
+    void main() {
+      gl_FragColor = vec4(uColor, uAlpha * vGain * ${snow ? '0.95' : '0.75 * (1.0 - 0.75 * vUv.y)'});
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 落地的水花：每颗水珠在一处蹦一下，下一轮换个地方 */
+  const SPLASH_LIFE = 0.32;
+  const SPLASH_VERTEX = `${WEATHER_HEAD}
+    uniform float uSplashes;
+    uniform bool uGround;
+    flat varying int vFrame;
+    void main() {
+      int id = gl_InstanceID;
+      float turn = uTime / ${SPLASH_LIFE} + rnd(id, 21);
+      int n = int(floor(turn));
+      float age = fract(turn);
+      vec2 at = vec2(rnd(id, 100 + n * 4), rnd(id, 101 + n * 4)) * uBox.xz;
+      vec3 p = vec3(wrap(at.x, uCentre.x, uBox.x), -1e9, wrap(at.y, uCentre.z, uBox.z));
+      if (uGround) p.y = uOrigin.y;
+      for (int i = 0; i < uRoofs; i++) {
+        vec3 c = (uInto[i] * vec4(p.x, uOrigin.y, p.z, 1.0)).xyz;
+        float h = topAt(i, c.xz);
+        if (h >= 0.0) p.y = max(p.y, (uOut[i] * vec4(c.x, h, c.z, 1.0)).y);
+      }
+      float big = rnd(id, 102 + n * 4);
+      vFrame = int(rnd(id, 103 + n * 4) * 4.0);
+      vGain = p.y < -1e8 ? 0.0 : share(id, uSplashes) * edge(vec3(p.x, uCentre.y, p.z)) * (1.0 - smoothstep(0.7, 1.0, age));
+      p.y += uBlock * (0.05 + (0.35 + 0.5 * big) * age * (1.0 - age));
+      p.xz += uBlock * 0.25 * age * (vec2(rnd(id, 5), rnd(id, 6)) - 0.5);
+      vUv = uv;
+      vec4 seen = viewMatrix * vec4(p, 1.0);
+      seen.xy += position.xy * uBlock * (0.2 + 0.12 * big);
+      gl_Position = vGain > 0.0 ? projectionMatrix * seen : vec4(2.0, 2.0, 2.0, 1.0);
+    }`;
+  const SPLASH_FRAGMENT = `
+    ${fxTextures(4)}
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    varying float vGain;
+    flat varying int vFrame;
+    void main() {
+      vec2 uv = vUv, dx = dFdx(uv), dy = dFdy(uv);
+      vec4 c = vec4(0.0);
+      ${fxSample(4)}
+      if (c.a < 0.1) discard;
+      gl_FragColor = vec4(mix(c.rgb, vec3(1.0), 0.35) * uColor, c.a * uAlpha * vGain);
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 闪电的亮度：一下最亮，暗下去再闪一两下。s 是打下来以后几秒（按寿命折到 0.6 秒），a、b 随机 */
+  function strikeGlow(s, a, b) {
+    if (s < 0 || s >= 0.6) return 0;
+    const pulse = (at, k) => (s < at ? 0 : k * Math.exp(-(s - at) / 0.06));
+    return Math.min(1, pulse(0, 1) + pulse(0.1 + 0.07 * a, 0.5 + 0.4 * b) + pulse(0.26 + 0.1 * b, 0.45 * a) + 0.2 * Math.exp(-s / 0.15)) * (1 - THREE.MathUtils.smoothstep(s, 0.45, 0.6));
+  }
+  const greyHsl = new THREE.Color();
+  /** 天气里的天色：阴天发灰变暗，闪电时一片白 */
+  function moody(hex, mood) {
+    if (!mood || (mood.grey <= 0 && mood.flash <= 0)) return hex;
+    greyHsl.setHex(hex, THREE.LinearSRGBColorSpace);
+    const l = (0.3 * greyHsl.r + 0.59 * greyHsl.g + 0.11 * greyHsl.b) * 0.72;
+    const mix = (v, grey, white) => {
+      const g = v + (grey - v) * Math.min(1, mood.grey * 1.4);
+      return Math.min(1, g + (white - g) * Math.min(1, mood.flash * 0.9));
+    };
+    return greyHsl.setRGB(mix(greyHsl.r, l * 0.93, 0.8), mix(greyHsl.g, l * 0.98, 0.84), mix(greyHsl.b, l * 1.06, 0.95), THREE.LinearSRGBColorSpace).getHex(THREE.LinearSRGBColorSpace);
+  }
+
   async function fxDraw(def, index, destination, stage) {
     const self = () => layers[index];
     const holder = new THREE.Object3D();
@@ -1870,6 +2024,196 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           }
         }
         place.needsUpdate = uv.needsUpdate = tone.needsUpdate = true;
+      });
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
+    if (def.kind === 'rain' || def.kind === 'snow') {
+      const snow = def.kind === 'snow';
+      const none = new THREE.DataTexture(new Float32Array([-1]), 1, 1, THREE.RedFormat, THREE.FloatType);
+      none.needsUpdate = true;
+      disposables.push(none);
+      const shared = {
+        uCentre: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(v.radius * 2, v.radius * 1.6, v.radius * 2) }, uOrigin: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -1, 0) },
+        uTime: { value: 0 }, uAmount: { value: 1 }, uCount: { value: v.count }, uBlock: { value: v.size }, uSpeed: { value: v.speed }, uPixel: { value: ctx.stage.height * ctx.stage.pixelScale }, uFlat: { value: !stage },
+        uSeed: { value: def.seed }, uRoofs: { value: 0 }, uInto: { value: Array.from({ length: MAX_ROOFS }, () => new THREE.Matrix4()) }, uOut: { value: Array.from({ length: MAX_ROOFS }, () => new THREE.Matrix4()) },
+        uTop0: { value: none }, uTop1: { value: none }, uTop2: { value: none }, uTop3: { value: none },
+        uColor: { value: new THREE.Color() }, uAlpha: { value: 1 },
+      };
+      if (!stage) shared.uBox.value.set(ctx.stage.width * 1.2, ctx.stage.height * 1.2, 1);
+      const quad = () => {
+        const g = new THREE.InstancedBufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        return g;
+      };
+      // 不透明度之外还有多少颗要画：一颗都看不见的不交给显卡
+      const alive = (n) => () => Math.min(n, Math.ceil(n * shared.uAmount.value * 1.05));
+      const drops = material(dropVertex(snow), dropFragment(snow), shared, false);
+      drops.side = THREE.DoubleSide;
+      holder.add(fxMesh(quad(), drops, alive(v.count), stage, index));
+      if (!snow && v.splash > 0 && stage) {
+        const drip = await Promise.all([0, 1, 2, 3].map((i) => ctx.resources.texture(`minecraft:particle/splash_${i}`)));
+        const u = { ...shared, uSplashes: { value: v.splash }, uGround: { value: def.ground === true } };
+        drip.forEach((tex, i) => (u[`uTex${i}`] = { value: tex }));
+        holder.add(fxMesh(quad(), material(SPLASH_VERTEX, SPLASH_FRAGMENT, u, false), alive(v.splash), stage, index + 0.001));
+      }
+      const size = v.size;
+      const covers = [];
+      const lit = !!stage && stage.lit && def.lit !== false;
+      const amountOf = () => (now.visible ? Math.min(1, Math.max(0, sample(self().tracks.amount, now.t))) : 0);
+      if (stage && v.overcast > 0) moods.push(() => (stage.mood.grey = Math.max(stage.mood.grey, v.overcast * amountOf() * now.opacity)));
+      late.push(() => {
+        const amount = amountOf();
+        shared.uAmount.value = amount;
+        holder.visible = amount > 0;
+        if (!holder.visible) return;
+        const e = now.matrix.elements;
+        shared.uTime.value = now.t;
+        shared.uAlpha.value = now.opacity;
+        shared.uOrigin.value.set(e[12], e[13], e[14]);
+        // 图层往哪边歪，雨就往哪边斜；最多斜到 75°
+        p.set(-e[4], -e[5], -e[6]).normalize();
+        const steep = Math.max(0.26, -p.y);
+        shared.uFall.value.set(p.x / steep, -1, p.z / steep);
+        const cam = fxCamera(self(), stage);
+        if (stage) {
+          cam.updateMatrixWorld();
+          cam.getWorldDirection(q);
+          shared.uCentre.value.setFromMatrixPosition(cam.matrixWorld).addScaledVector(q, v.radius * 0.7);
+        } else shared.uCentre.value.set(0, 0, 0);
+        shared.uBlock.value = size;
+        let n = 0;
+        if (stage) {
+          covers.length = 0;
+          for (const [id, roof] of roofs) {
+            const l = layers[byId.get(id)];
+            if (roof.stage === stage && l.visible) covers.push(roof);
+          }
+          covers.sort((a, b) => b.area - a.area);
+          for (; n < Math.min(MAX_ROOFS, covers.length); n++) {
+            const roof = covers[n];
+            const l = roof.layer();
+            shared.uOut.value[n].copy(l.world).scale(scaleV.setScalar(l.unit)).multiply(roof.offset);
+            shared.uInto.value[n].copy(shared.uOut.value[n]).invert();
+            shared[`uTop${n}`].value = roof.texture;
+          }
+          for (let i = n; i < MAX_ROOFS; i++) shared[`uTop${i}`].value = none;
+        }
+        shared.uRoofs.value = n;
+        const glowing = glow();
+        const tone = shared.uColor.value;
+        if (lit) {
+          fxLight(stage.lighting, shared.uCentre.value, tone);
+          tone.setRGB(color.r * (Math.min(1.6, tone.r) + glowing), color.g * (Math.min(1.6, tone.g) + glowing), color.b * (Math.min(1.6, tone.b) + glowing));
+        } else tone.copy(color).multiplyScalar(1 + glowing);
+      });
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
+    if (def.kind === 'lightning') {
+      const TRUNK = 14;
+      const FORKS = 3;
+      const TWIGS = 5;
+      const SHELLS = [[0.09, 1], [0.26, 0.35], [0.7, 0.12]];
+      const pieces = TRUNK + FORKS * TWIGS;
+      const vertices = pieces * SHELLS.length * 16;
+      const geometry = new THREE.InstancedBufferGeometry();
+      const place = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+      place.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('position', place);
+      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+      const tone = new THREE.BufferAttribute(new Float32Array(vertices * 4), 4);
+      tone.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('fxColor', tone);
+      const quads = [];
+      for (let i = 0; i < vertices; i += 4) quads.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      geometry.setIndex(quads);
+      const m = material(ROPE_VERTEX, ropeFragment(false), {}, false);
+      m.side = THREE.DoubleSide;
+      // 一层层光叠起来
+      m.userData.blend = 'add';
+      holder.add(fxMesh(geometry, m, () => 1, stage, index));
+      const rng = ctx.random(`lightning:${def.id}:${def.seed}`);
+      const table = Float32Array.from({ length: 4096 }, () => rng.next());
+      const r = (strike, i) => table[(((strike * 131 + i) % 4096) + 4096) % 4096];
+      const timeOf = (k) => start + (v.every > 0 ? (k + (k > 0 ? 0.6 * r(k, 0) : 0)) * v.every : 0);
+      /** 这一刻是第几道、有多亮 */
+      const state = { strike: 0, glow: 0 };
+      const flash = () => {
+        const last = v.every > 0 ? Math.max(0, Math.floor((now.t - start) / v.every)) : 0;
+        state.strike = last > 0 && now.t < timeOf(last) ? last - 1 : last;
+        const s = ((now.t - timeOf(state.strike)) * 0.6) / v.life;
+        state.glow = now.visible ? strikeGlow(s, r(state.strike, 1), r(state.strike, 2)) : 0;
+        return state.glow * now.opacity;
+      };
+      if (stage) {
+        const used = doc.layers.filter((l) => l.type === 'light' && l.kind === 'ambient' && containerOf(l) === containerOf(def)).length;
+        stage.flashes = (stage.flashes || 0) + 1;
+        const entry = stage.lit && v.flash > 0 && used + stage.flashes <= 8 ? { color: color.getHex(), intensity: 0 } : null;
+        if (entry) stage.lighting.ambient.push(entry);
+        moods.push(() => {
+          const k = flash() * v.flash;
+          stage.mood.flash = Math.max(stage.mood.flash, k);
+          if (entry) entry.intensity = Math.min(64, 1.8 * k);
+        });
+      } else moods.push(flash);
+      const points = [new THREE.Vector3(), new THREE.Vector3()];
+      late.push(() => {
+        holder.visible = now.visible && state.glow > 0;
+        if (!holder.visible) return;
+        fxBase(self(), base);
+        const target = byId.has(def.target) ? layers[byId.get(def.target)] : null;
+        if (target) p.setFromMatrixPosition(base.multiply(chainAt(target, now.t, own)));
+        else p.setFromMatrixPosition(now.matrix);
+        holder.matrix.makeTranslation(p);
+        holder.matrixWorldNeedsUpdate = true;
+        const k = state.strike;
+        const height = v.reach;
+        const angle = r(k, 3) * Math.PI * 2;
+        const away = v.radius * Math.sqrt(r(k, 4));
+        const foot = [Math.cos(angle) * away, Math.sin(angle) * away];
+        let at = 0;
+        const bright = Math.min(1, state.glow * 1.6) * now.opacity;
+        const lift = 1 + glow();
+        const strip = (a, b, thick) => {
+          for (const [width, alpha] of SHELLS) {
+            const w = (width * thick * v.size) / 2;
+            // 方形的截面，上下相接，同原版
+            for (const [x0, z0, x1, z1] of [[-w, -w, w, -w], [w, -w, w, w], [w, w, -w, w], [-w, w, -w, -w]]) {
+              place.setXYZ(at, a.x + x0, a.y, a.z + z0);
+              place.setXYZ(at + 1, a.x + x1, a.y, a.z + z1);
+              place.setXYZ(at + 2, b.x + x1, b.y, b.z + z1);
+              place.setXYZ(at + 3, b.x + x0, b.y, b.z + z0);
+              for (let c = 0; c < 4; c++) tone.setXYZW(at + c, color.r * lift, color.g * lift, color.b * lift, alpha * bright);
+              at += 4;
+            }
+          }
+        };
+        // 主干从落点往上左右乱拐，越往上偏得越远；岔枝从半空往下伸，没到地面就断了
+        const step = height / TRUNK;
+        const trunk = [];
+        let [x, z] = foot;
+        for (let i = 0; i <= TRUNK; i++) {
+          trunk.push([x, i * step, z]);
+          x += (r(k, 10 + i * 2) - 0.5) * step * 1.1;
+          z += (r(k, 11 + i * 2) - 0.5) * step * 1.1;
+        }
+        for (let i = 0; i < TRUNK; i++) strip(points[0].fromArray(trunk[i]), points[1].fromArray(trunk[i + 1]), 1);
+        for (let f = 0; f < FORKS; f++) {
+          const from = 4 + Math.floor(r(k, 60 + f) * (TRUNK - 5));
+          let [bx, by, bz] = trunk[from];
+          const lean = r(k, 70 + f) * Math.PI * 2;
+          for (let i = 0; i < TWIGS; i++) {
+            points[0].set(bx, by, bz);
+            bx += (Math.cos(lean) * 0.7 + (r(k, 80 + f * 20 + i * 2) - 0.5) * 1.2) * step * 0.7;
+            bz += (Math.sin(lean) * 0.7 + (r(k, 81 + f * 20 + i * 2) - 0.5) * 1.2) * step * 0.7;
+            by = Math.max(0, by - step * 0.7);
+            strip(points[0], points[1].set(bx, by, bz), 0.6 * (1 - i / (TWIGS + 1)));
+          }
+        }
+        place.needsUpdate = tone.needsUpdate = true;
       });
       return { draws, commit: () => undefined, unit: 1 };
     }
@@ -2907,7 +3251,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
-      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
+      stages.set(def.id, { mood: { grey: 0, flash: 0 }, scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
     }
   }
   // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
@@ -2944,8 +3288,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** 场景的画面处理（字段 look）在这一帧的值。对焦目标的位置和镜头要先算好 */
   const focusAt = new THREE.Vector3();
-  function lookAt(l, comp) {
+  function lookAt(l, comp, mood) {
     const look = l.def.look;
+    const tone = (from, to, k) => moody(mixHex(from, to, k || 0), mood);
+    const dull = mood ? 1 - mood.grey : 1;
     const t = l.time;
     const v = (p) => sample(l.tracks[p], t);
     const k = Math.min(1, Math.max(0, v('skyMix')));
@@ -2953,12 +3299,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines } = look;
     if (sky) {
       out.sky = {
-        top: mixHex(sky.top, sky.topTo, k), horizon: mixHex(sky.horizon, sky.horizonTo, k), ground: mixHex(sky.ground, sky.groundTo, k),
-        opacity: v('sky'), sunSize: sky.sunSize, sunGlow: Math.min(4, sky.sunGlow * Math.max(0, v('halo'))), glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor, sky.glowColorTo, Math.min(1, Math.max(0, v('haloMix')))) } : {}), clouds: v('clouds'), cloudColor: mixHex(sky.cloudColor), cloudStyle: sky.cloudStyle,
+        top: tone(sky.top, sky.topTo, k), horizon: tone(sky.horizon, sky.horizonTo, k), ground: tone(sky.ground, sky.groundTo, k),
+        opacity: v('sky'), sunSize: sky.sunSize * Math.max(0, 2 * dull - 1), sunGlow: Math.min(4, sky.sunGlow * Math.max(0, v('halo'))) * dull, glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor, sky.glowColorTo, Math.min(1, Math.max(0, v('haloMix')))) } : {}), clouds: v('clouds') + (1 - dull) * 0.5, cloudColor: tone(sky.cloudColor), cloudStyle: sky.cloudStyle,
         cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
       };
     }
-    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: mixHex(fog.color, fog.colorTo, k) } : {}) };
+    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
     if (focus) {
       const target = focus.target ? layers[byId.get(focus.target)] : null;
       if (target) focusAt.setFromMatrixPosition(target.world);
@@ -3431,6 +3777,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
+      if (moods.length > 0) {
+        for (const stage of stages.values()) stage.mood.grey = stage.mood.flash = 0;
+        for (const update of moods) update();
+        for (const { mood, lighting } of stages.values()) {
+          if (!lighting || mood.grey <= 0) continue;
+          for (const light of lighting.directional) light.intensity *= 1 - 0.75 * mood.grey;
+        }
+      }
       for (const l of layers) if (l.aim) l.aim(l, l.time);
       for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       for (const finish of late) finish();
@@ -3438,7 +3792,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       for (const [id, stage] of stages) {
         const l = layers[byId.get(id)];
-        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp));
+        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp, moods.length > 0 ? stage.mood : null));
       }
       started = true;
     },

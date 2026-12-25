@@ -946,7 +946,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 ## 13. 特效
 
-图层类型 `fx`，`kind` 有七种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+图层类型 `fx`，`kind` 有十种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）、`rain`、`snow`、`lightning`（天气，13.5）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
 
 ### 13.1 字段
 
@@ -1013,6 +1013,32 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 命令是 `animAddLayer` 的 `fx`；MCP 里就是 `fx` 图层。
 
 验收 T-ANIM-ROPE：`tests/unit/T-ANIM-ROPE.rope.test.ts`、`tests/engine/anim-rope.spec.ts`。
+
+### 13.5 天气
+
+添加菜单里有“雨”“雪”“雷暴”，点一下就加到打开着的（或选中的）三维场景里：雷暴是一层大雨加一层远处的闪电。命令是 `animAddWeather`；MCP 里就是 `fx` 图层。
+
+**雨和雪**（`rain`、`snow`）下在镜头周围的一个大箱子里，镜头走到哪里都有；平面上铺满画面。
+
+| 字段 | 含义 |
+|---|---|
+| `count` | 一共几滴，最多 20000 |
+| `size` | 一格多大，雨丝、雪片、水花按它算 |
+| `speed`、`radius` | 落得多快；下到镜头周围多远 |
+| `splash` | 雨：同时有几处溅起水花，贴图是 `particle/splash_0` 到 `splash_3`，跟着资源包换 |
+| `overcast` | 下得最大时天有多阴（0–1）：天空（12.8 的 `look.sky`）发灰、云变多、平行光变弱 |
+| `ground` | 图层自己的高度也当作地面，雨在那里溅起来。没有结构时用 |
+
+- **大小**是属性 `amount`（0–1），能打关键帧；雨滴一颗颗淡进淡出，天阴的程度跟着它变。
+- **斜着下**：转动图层，雨朝图层自己的 −Y 落。风向打关键帧也不会跳。
+- **屋顶下面不下**：按结构图层每一柱最高的朝上的面算，雨滴到了那个高度以下就不画，所以斜雨能飘进屋檐。最多认 4 个结构（大的优先）；方块、模型、角色不挡雨，花草不算；用复制器排开的结构、正在动的单格不算。
+- 每滴的位置由序号、种子和时刻在显卡上直接算出来，乱序取帧一样。
+
+**闪电**（`lightning`）从 `reach` 高的地方打到图层的位置（有 `target` 时打在那个图层上），闪两三下后消失，`life` 是一道多久。`every` 为 0 时只在入点打一道；大于 0 时大约每隔这么多秒一道，每道形状不同，落点散在 `radius` 以内。`flash` 是整个场景闪得多亮：加一份环境光，天空一起变白；没有灯光图层的场景只有天空变白。
+
+光路追踪预览和光影包里，雨、雪、闪电和其他特效一样叠在画面上；天空和灯的变化光路追踪里照样算进去。都不投影子，雨不会把地面打湿。
+
+验收 T-ANIM-WEATHER：`tests/unit/T-ANIM-WEATHER.weather.test.ts`、`tests/engine/anim-weather.spec.ts`。
 
 ## 14. 碎裂
 
