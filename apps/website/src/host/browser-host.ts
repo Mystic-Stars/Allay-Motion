@@ -501,6 +501,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         return { ok: false, error: 'open-failed' };
       },
       syncFile: async () => undefined,
+      // 网页里没有记过的脚本：这次打开期间渲染进程自己记着同意过的
+      scriptTrusted: async () => false,
+      trustScript: async () => undefined,
       onFileChanged: () => () => undefined,
     },
     cache: {
