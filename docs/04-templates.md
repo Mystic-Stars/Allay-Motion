@@ -117,6 +117,7 @@ export interface TemplateInstance {
   update(t: number): void;
   pending?(): Promise<void> | null; // 可选：这一刻要用的还没装好时让引擎等（02-engine.md 2.14）
   content?(): Iterable<ContentPart>; // 可选：编辑器要在画面上标出的内容，不影响画面
+  script?(): { controlled: Record<string, string[]>; logs: string[] }; // 可选：动画脚本控制了什么，只给动画编辑器用
   dispose?(): void;
 }
 
@@ -129,6 +130,7 @@ export interface ContentPart {
 
 export interface SetupContext {
   THREE: typeof import('three');
+  readonly script: ((api: unknown) => unknown) | null; // 动画编辑器的脚本（docs/animation-editor.md 15），普通模板恒为 null
   params: Readonly<Record<string, ParamValue>>;
   stage: Readonly<{ width: number; height: number; aspect: number; fps: number; pixelScale: number }>;
   scene: THREE.Scene;
@@ -252,12 +254,14 @@ export interface SpriteObject { object: THREE.Object3D; setSize(w: number, h: nu
 
 默认皮肤运行时从资源栈取（`minecraft:entity/player/wide/steve`，细手臂 `slim/alex`），不打包。旧版 64 × 32 皮肤照游戏补成 64 × 64（左手臂、左腿照右边镜像），身体本体的部分一律不透明。用户皮肤不在了（被删了）时，用同一种手臂的默认皮肤并记一条警告，工程里的引用不动（皮肤导回来以后又能用）。默认皮肤或贴图取不到时，带 `optional` 返回 `null`，不带就和 `texture()` 一样记警告、用占位贴图。返回的 `PlayerHandle`：
 ```ts
-interface PlayerHandle { object: THREE.Object3D; setPose(pose: PlayerPose): void; idleArms(age: number): Partial<Record<PlayerPartName, PartRotation>> }
+interface PlayerHandle { object: THREE.Object3D; setPose(pose: PlayerPose): void; idleArms(age: number): Partial<Record<PlayerPartName, PartRotation>>; anchor(part: PlayerPartName, at?: 'pivot' | 'center' | 'end', out?: THREE.Matrix4): THREE.Matrix4 | null }
 interface PlayerPose {
   bodyYaw?: number; headYaw?: number; headPitch?: number;   // 度；bodyYaw 0 脸朝 +z，90 朝 −x（和游戏的 yaw 一样）
   parts?: Partial<Record<'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg', { x?: number; y?: number; z?: number }>>;  // 度，按 Z、Y、X 的顺序转；头的转动叠加 headYaw/headPitch
 }
 ```
+`anchor(part, at)` 告诉你部位现在在哪里（按最近一次 `setPose`，在 `object` 的父坐标里），`end` 是手掌、脚底：把帽子、灯笼的 `matrix` 设成它就跟着走。`entity()`、`model()` 的句柄也有，模型写骨骼名。
+
 `object` 的原点在脚底，高约 1.875 格（游戏实体的 0.9375 倍缩放）。光照和游戏实体一样是两盏方向光的漫反射（世界里的那一组）。`idleArms(age)` 给站着时手臂轻微摆动的角度（age 是游戏刻，传 `t × 20`），合进 `pose.parts` 用。结构编辑器生存背包和创造模式“物品栏”标签页里的人也用这个模型（编辑器里还没有选皮肤的地方，用默认皮肤）。
 盔甲：`player(skin, { armor: { head, chest, legs, feet } })`，每件写材质名，或 `{ material, color?, enchanted? }`（`color` 只对皮革有效；`enchanted: true` 时这一件有附魔光效，用盔甲的光效贴图，随 t 滚动）。
 头上戴的物品：`armor.head` 写 `{ item }`（物品 ID 或 `{ id, enchanted? }`）代替盔甲，头颅按头颅模型、别的物品按物品模型的 head 视角（游戏里头盔和头颅、南瓜是同一个槽），`entity()` 的人形怪、灾厄村民、村民和流浪商人也一样。

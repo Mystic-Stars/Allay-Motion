@@ -7,9 +7,10 @@
 // 能暴露为参数的每一行右边有一个链接按钮：暴露为新参数、绑定到已有参数、解除绑定。绑定了的值显示参数的默认值，
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
+import { FaceFields } from './FaceFields';
 import { ItemModeFields, ThrowField } from './FlightFields';
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
-import { BENDS, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
+import { BENDS, FACE_PROPS, faceMin, type FaceProp, GRIPS, IK_PROPS, OVERLAY_PROPS, ROTATIONS, isGrip, isIk, isOverlay, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
@@ -47,6 +48,8 @@ import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../sh
 import { splitSegment } from '../../../shared/animation/path';
 import { canParent, parentOptions } from './parenting';
 import { PickWhip } from './PickWhip';
+import { ScriptMark } from './ScriptMark';
+import { ScriptParams } from './ScriptParams';
 import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, isPartLayer, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { linkedFrame } from '../../../shared/animation/property-links';
@@ -58,6 +61,7 @@ import { EditorServicesProvider } from '../params/editorServices';
 import { toggleKey } from './commands';
 import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
+import { AttachFields } from './AttachFields';
 import { useAnimationUi } from './uiState';
 import { TextureRow } from './TextureRow';
 import { PaintPanel } from './PaintPanel';
@@ -66,6 +70,7 @@ import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
+import { OverlayFields } from './OverlayFields';
 import { FacingFields } from './FacingFields';
 import { canFace } from '../../../shared/animation/facing';
 import { LoopFields } from './LoopFields';
@@ -91,12 +96,20 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   ...Object.fromEntries(BENDS.map((prop) => [prop, { step: 1, unit: '°', min: 0, max: 150 }])) as Record<typeof BENDS[number], { step: number; unit: string; min: number; max: number }>,
   ...Object.fromEntries(GRIPS.map((prop) => [prop, prop.endsWith('Scale') ? { step: 0.01, min: 0, max: 20 } : prop.includes('Rot') ? { step: 1, unit: '°' } : { step: 0.1 }])) as Record<typeof GRIPS[number], { step: number }>,
   ...Object.fromEntries(IK_PROPS.map((prop) => [prop, prop.endsWith('Ik') ? { step: 0.01, min: 0, max: 1 } : prop.endsWith('Pole') ? { step: 1, unit: '°' } : { step: 1 }])) as Record<typeof IK_PROPS[number], { step: number }>,
+  ...Object.fromEntries(FACE_PROPS.map((prop) => [prop, { step: 0.01, min: faceMin(prop), max: 1 }])) as unknown as Record<FaceProp, { step: number; min: number; max: number }>,
+  hurt: { step: 0.01, min: 0, max: 1 },
+  fall: { step: 0.01, min: 0, max: 1.2 },
+  gaze: { step: 0.01, min: 0, max: 1 },
+  gazeX: { step: 1 },
+  gazeY: { step: 1 },
+  gazeZ: { step: 1 },
   ik: { step: 0.01, min: 0, max: 1 },
   goalX: { step: 1 },
   goalY: { step: 1 },
   goalZ: { step: 1 },
   pole: { step: 1, unit: '°' },
   stride: { step: 0.01, min: 0, max: 1 },
+  ...Object.fromEntries(OVERLAY_PROPS.map((prop) => [prop, { step: 0.01, min: 0, max: 1 }])) as Record<typeof OVERLAY_PROPS[number], { step: number; min: number; max: number }>,
   x: { step: 1 },
   y: { step: 1 },
   z: { step: 1 },
@@ -392,6 +405,7 @@ function DocumentSettings({ doc, resolved, tab }: { doc: AnimationDoc; resolved:
       {on('camera') && <CameraFields doc={doc} />}
       {on('params') && <>
       <ParamsSection doc={doc} />
+      <ScriptParams doc={doc} />
       <Group id="template" title={t('anim.props.asTemplate')}>
         <p className="pb-2 text-xs leading-snug text-fg-subtle">{origin ? t('anim.props.fromTemplateHint', { name: originName ? localized(originName, i18n.language) : origin.id }) : t('anim.props.asTemplateHint')}</p>
         <div className="flex flex-wrap gap-[5px]">
@@ -540,6 +554,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
       {!isPartLayer(layer.type) && <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
       </Row>}
+      <AttachFields doc={doc} layer={layer} />
       <PinnedField doc={doc} layer={layer} />
       <CompositionFields doc={doc} layer={layer} look={look} />
       <Row label={t('anim.props.visible')}>
@@ -838,7 +853,7 @@ export function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc
   return (
     <>
       <Row
-        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : isIk(prop) ? limbLabel(t, prop) : label}
+        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : isIk(prop) ? limbLabel(t, prop) : isOverlay(prop) ? t('anim.overlays.strength') : label}
         testId={`anim-prop-${prop}`}
         lead={
           <button
@@ -855,6 +870,7 @@ export function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc
           </button>
         }
         bind={<>
+          <ScriptMark target={layer.id} prop={prop} />
           <button type="button" title={title} aria-label={title} aria-pressed={linked} aria-expanded={open} data-testid={`anim-link-${prop}`} className={cn('grid size-5 shrink-0 place-items-center rounded-sm hover:bg-control', linked ? 'text-primary' : 'text-fg-muted')} onClick={() => setOpen(!open)}><PlugsConnected size={ICON.xs} /></button>
           {target && !linked ? <BindButton doc={doc} target={target} label={`${layer.name} · ${label}`} /> : <span className="size-5 shrink-0" />}
         </>}
@@ -1104,7 +1120,9 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
         {tab === 'content' && light.length > 0 && <Group id="light" title={t('anim.tabs.look')}>{light.map(row)}</Group>}
         {on('action') && role && <>
           <PoseFields key={layer.id} layer={role} inScene={inScene} track={row} />
+          {role.type === 'player' && <FaceFields key={`face-${layer.id}`} layer={role} track={row} />}
           {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
+          {(layer.type === 'player' || layer.type === 'entity') && layer.overlays && <OverlayFields layer={layer} track={row} />}
           <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
         </>}
         {on('action') && canFace(layer) && <FacingFields layer={layer} />}

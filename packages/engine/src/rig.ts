@@ -57,6 +57,15 @@ export function outsideBones(mesh: THREE.Object3D): THREE.Object3D {
   return at;
 }
 
+/** 动画运行时记在图层物体上的 anchor：部位 → 它在图层坐标里的矩阵 */
+export function anchorsOf(holder: THREE.Object3D | undefined, parts: readonly string[]): (number[] | null)[] {
+  const anchor = holder?.userData.anchor as ((part: string) => THREE.Matrix4 | null) | undefined;
+  return parts.map((part) => {
+    const at = anchor?.(part)?.toArray();
+    return at?.every(Number.isFinite) ? at : null;
+  });
+}
+
 /** 量方向用的一小步（模型像素） */
 const STEP = 0.01;
 

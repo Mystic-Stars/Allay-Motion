@@ -122,6 +122,97 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "attach": {
+      "to": "Attach to",
+      "hint": "Follow a hand, head, foot or model bone. Nothing moves when you attach or take it off",
+      "part": "Part",
+      "snap": "Snap",
+      "snapHint": "Move it onto the part: offset and rotation back to zero",
+      "later": "From playhead only",
+      "laterHint": "Changing Attach to or Part cuts the layer at the playhead and changes only the later half. Use it to pick up or put down things",
+      "errors": {
+        "layer": "This layer can't be attached.",
+        "host": "Attach to a player, creature or model in the same composition.",
+        "part": "Choose a part. A model without bones has none.",
+        "locked": "The layer is locked. Unlock it first.",
+        "unready": "Can't tell where this part is yet. Try again once the preview shows it.",
+        "projection": "A parent has a scale of 0 at this time. Try another time.",
+        "bound": "Position, rotation or scale is bound to a parameter. Unbind it first.",
+        "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
+      }
+    },
+    "sway": {
+      "on": "Follow with delay",
+      "hint": "Trails behind the motion so hair, tails and pendants sway",
+      "amount": "Amount",
+      "lag": "Lag",
+      "bounce": "Bounce",
+      "hang": "Hang down",
+      "limit": "Max bend"
+    },
+    "cape": {
+      "on": "Cape",
+      "texture": "Cape texture",
+      "color": "Cape color",
+      "amount": "Cape motion"
+    },
+    "hit": {
+      "to": "Fall toward",
+      "sides": {
+        "right": "Right",
+        "left": "Left",
+        "back": "Back",
+        "front": "Front"
+      },
+      "quick": "Damage",
+      "hit": "Hit",
+      "hitHint": "Red for half a second from the playhead",
+      "death": "Death",
+      "deathHint": "Turns red and falls over from the playhead, then stays down"
+    },
+    "face": {
+      "title": "Face",
+      "on": "Animated face",
+      "quick": "Quick look",
+      "quickHint": "Applies at the playhead; animated values get keyframes",
+      "map": "Feature positions",
+      "mapHint": "Drag a box on the face, or move it with the arrow keys and resize with Shift",
+      "reset": "Reset positions",
+      "brows": "Draw brows",
+      "over": "In front of outer layer",
+      "overHint": "For skins with eyes painted on the outer layer",
+      "blink": "Auto blink",
+      "every": "Blink every",
+      "fromSkin": "From skin",
+      "clear": "Take from skin again",
+      "default": "Default color",
+      "parts": {
+        "rightEye": "Right eye",
+        "leftEye": "Left eye",
+        "mouth": "Mouth"
+      },
+      "colors": {
+        "iris": "Iris color",
+        "white": "Eye white color",
+        "lid": "Eyelid color",
+        "brow": "Brow color",
+        "mouth": "Mouth color"
+      },
+      "expressions": {
+        "neutral": "Neutral",
+        "happy": "Smile",
+        "laugh": "Laugh",
+        "surprised": "Surprised",
+        "angry": "Angry",
+        "sad": "Sad"
+      }
+    },
+    "gaze": {
+      "on": "Look at target",
+      "limit": "Max turn",
+      "body": "Body share",
+      "delay": "Lag"
+    },
     "limbs": {
       "on": "Reach a goal",
       "target": "Target",
@@ -134,7 +225,7 @@
       "walk": "Plant steps",
       "holdHint": "Keep it where it is from the playhead on, however the character moves",
       "releaseHint": "Let go from the playhead on and return to the pose",
-      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. Run it again after changing the movement or speed",
+      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. On stairs or slopes of a structure each foot steps on its own level and the body rises with it (writes Y). Run it again after changing the movement or speed",
       "names": {
         "rightHand": "Right hand",
         "leftHand": "Left hand",
@@ -184,7 +275,40 @@
         "hit": "Get hit",
         "fall": "Fall down",
         "toast": "Raise a glass",
-        "look": "Look around"
+        "look": "Look around",
+        "walk": "Walk",
+        "sneak": "Sneak",
+        "limp": "Limp",
+        "tired": "Tired walk",
+        "sprint": "Sprint",
+        "climb": "Climb",
+        "swim": "Swim",
+        "combo": "Combo",
+        "block": "Block",
+        "dodge": "Dodge",
+        "launch": "Knocked back",
+        "roll": "Landing roll",
+        "getup": "Get up",
+        "talk": "Talk",
+        "nod": "Nod",
+        "headshake": "Shake head",
+        "think": "Think",
+        "surprise": "Surprised",
+        "scared": "Scared",
+        "laugh": "Laugh",
+        "angry": "Angry",
+        "clap": "Clap",
+        "wake": "Wake up",
+        "door": "Push door",
+        "place": "Place block",
+        "eat": "Eat",
+        "pickup": "Pick up",
+        "pounce": "Pounce",
+        "shake": "Shake off",
+        "animal-sit": "Sit (animal)",
+        "animal-rise": "Stand up (animal)",
+        "paw": "Paw the ground",
+        "sniff": "Sniff"
       },
       "errors": {
         "layer": "This kind of layer cannot use motion clips.",
@@ -200,7 +324,79 @@
       "libraryItem": "Click to place at the playhead, or drag onto a track",
       "noRoles": "No layer here can use motions yet. Add a player, mob or model.",
       "libraryShort": "Click to add at playhead",
-      "libraryPick": "Select a character first"
+      "libraryPick": "Select a character first",
+      "groups": {
+        "saved": "In this project",
+        "move": "Moving",
+        "fight": "Combat",
+        "mood": "Talk and mood",
+        "daily": "Daily",
+        "animal": "Animals"
+      },
+      "inPlace": "In place"
+    },
+    "overlays": {
+      "title": "Motion overlays",
+      "add": "Overlay at playhead",
+      "addHint": "Adds a motion on top of the existing one and leaves its keyframes alone. By default only the upper body is affected, such as waving while walking.",
+      "strength": "Strength",
+      "at": "Start",
+      "mode": "Blend",
+      "modes": {
+        "replace": "Replace",
+        "add": "Add"
+      },
+      "parts": "Body parts",
+      "on": "On",
+      "remove": "Delete overlay",
+      "merge": "Merge into keyframes",
+      "mergeHint": "Writes this overlay and the active ones below it into the keyframes of the character. The picture stays the same.",
+      "hint": "Strength can be keyframed. Movement and turning of the whole character are not overlaid.",
+      "errors": {
+        "clip": "This motion no longer exists.",
+        "layer": "Only characters and mobs can have motion overlays.",
+        "locked": "The layer is locked. Unlock it first.",
+        "full": "A character can have four overlays. Merge or delete one first.",
+        "parts": "This motion moves none of the parts of this character.",
+        "slot": "This overlay is off or no longer exists.",
+        "linked": "The strength or a property to write is linked to another layer. Remove the link first.",
+        "tooMany": "Too many keyframes. Use fewer repeats."
+      }
+    },
+    "motions": {
+      "title": "My motions",
+      "group": "My motions · {{name}}",
+      "search": "Search motions",
+      "clearSearch": "Clear search",
+      "noResults": "No motions found.",
+      "save": "Save to my motions",
+      "saved": "\"{{name}}\" is saved to your motions and can be used in other projects.",
+      "edit": "Rename and categorize",
+      "export": "Export this motion…",
+      "exportAll": "Export all my motions…",
+      "import": "Import a motion file",
+      "remove": "Delete",
+      "removeTitle": "Delete \"{{name}}\"?",
+      "removeHint": "This removes it from your motions and cannot be undone. Keyframes already placed on characters stay.",
+      "to": "Save to",
+      "toProject": "This project",
+      "toLibrary": "My motions",
+      "category": "Category",
+      "categoryHint": "Category (optional)",
+      "previewHint": "Point here to play",
+      "exported_one": "Exported 1 motion.",
+      "exported_other": "Exported {{count}} motions.",
+      "imported_one": "Imported 1 motion.",
+      "imported_other": "Imported {{count}} motions.",
+      "importedSome_one": "Imported 1 motion; {{skipped}} already in the library.",
+      "importedSome_other": "Imported {{count}} motions; {{skipped}} already in the library.",
+      "errors": {
+        "unreadable": "This file cannot be read.",
+        "too-large": "The motion is too large. Shorten it or use fewer keyframes.",
+        "invalid": "This is not a motion file, or it is damaged.",
+        "library-full": "Your motion library is full. Delete some first.",
+        "write-failed": "Could not write to disk."
+      }
     },
     "loop": {
       "before": "Before first key",
@@ -457,15 +653,26 @@
       "searchCommands": "Search commands",
       "insertKeys": "Insert keyframes here",
       "toggleHidden": "Hide or show selected layers",
+      "setScript": "Edit animation script",
+      "setScriptValue": "Adjust script parameter",
+      "openScript": "Edit animation script",
+      "bakeScript": "Convert script to keyframes",
       "throw": "Throw at target",
       "ride": "Sit in a boat or minecart",
       "weather": "Add weather"
     },
     "history": {
+      "strike": "Damage",
+      "gaze": "Look at target",
+      "attach": "Attach",
       "limb": "Limb goal",
       "plantFeet": "Plant steps",
       "facing": "Turn while moving",
       "placeClip": "Place motion clip",
+      "addOverlay": "Add motion overlay",
+      "overlay": "Edit motion overlay",
+      "removeOverlay": "Delete motion overlay",
+      "mergeOverlay": "Merge motion overlay",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
       "structure": "Edit structure",
@@ -493,6 +700,9 @@
       "byAgent": "Assistant",
       "scenePreset": "Set up lighting",
       "ground": "Put on ground",
+      "script": "Edit animation script",
+      "scriptValue": "Adjust script parameter",
+      "bakeScript": "Convert script to keyframes",
       "throw": "Throw at target",
       "ride": "Sit in a boat or minecart",
       "weather": "Add weather"
@@ -746,6 +956,22 @@
       "framed": "In the frame"
     },
     "propNames": {
+      "hurt": "Hurt tint",
+      "fall": "Fall over",
+      "eyeX": "Eyes sideways",
+      "eyeY": "Eyes up/down",
+      "lidRight": "Right eyelid",
+      "lidLeft": "Left eyelid",
+      "browRight": "Right brow",
+      "browLeft": "Left brow",
+      "browTilt": "Frown",
+      "mouthOpen": "Mouth open",
+      "mouthWide": "Mouth width",
+      "smile": "Smile",
+      "gaze": "Look strength",
+      "gazeX": "Look at X",
+      "gazeY": "Look at Y",
+      "gazeZ": "Look at Z",
       "headX": "Head X",
       "headY": "Head Y",
       "headZ": "Head Z",
@@ -838,7 +1064,15 @@
       "short": "Code",
       "hint": "Applies when you pause · Ctrl+S applies now",
       "close": "Close animation code",
-      "invalid": "The code has a problem; the preview keeps the last working version:"
+      "invalid": "The code has a problem; the preview keeps the last working version:",
+      "tabs": {
+        "doc": "Whole animation",
+        "script": "Script"
+      },
+      "tabHints": {
+        "doc": "The text of the animation document: layers, keyframes and parameters",
+        "script": "JavaScript that computes layer properties from the time of each frame"
+      }
     },
     "codeWindow": {
       "live": "Live preview",
@@ -1046,6 +1280,13 @@
       "viewNote": "{{side}} view — not in the final video",
       "backToCamera": "Back to camera",
       "overlays": "Outlines and markers",
+      "onion": "Onion skin",
+      "onionHint": "Show ghosts of the key poses before and after the playhead for the selected character. Only while editing, never in exports",
+      "onionSettings": "Onion skin settings",
+      "onionRange": {
+        "before": "Poses before",
+        "after": "Poses after"
+      },
       "overlaysHint": "Show or hide outlines, handles and markers",
       "numbers": "Number panel",
       "numbersHint": "Type position, rotation and scale beside the canvas",
@@ -2088,6 +2329,48 @@
       "show": "Select the layers the AI just changed",
       "dismiss": "Dismiss"
     },
+    "script": {
+      "waiting": "This animation contains a script, which is not running yet. A script can only move things in this animation; it cannot read your files or go online.",
+      "allow": "Run script",
+      "show": "View code",
+      "issue": "The script has an error, so the preview uses the last version that worked: {{message}}",
+      "issueAt": "The script has an error on line {{line}}, so the preview uses the last version that worked: {{message}}",
+      "renderWaiting": "The script in this animation is not running yet. Choose “Run script” above the preview first.",
+      "renderBroken": "The script in this animation has an error. Fix it first: {{message}}",
+      "title": "Animation script",
+      "empty": "No script yet. Start typing, or begin with an example:",
+      "log": "Script output",
+      "params": "Script parameters",
+      "reset": "Reset \"{{name}}\" to its default",
+      "drives": "The script writes this property, and the picture follows the script. Editing here changes the value the script reads. Click to see the script",
+      "drivesCamera": "The script moves the camera, and the picture follows the script. Click to see the script",
+      "examples": {
+        "swarm": "Flying copies",
+        "stagger": "One after another",
+        "orbit": "Circling camera"
+      },
+      "exampleNeeds": {
+        "swarm": "Add a layer such as a block or an item first",
+        "stagger": "Add two or more layers first",
+        "orbit": "Switch the camera to perspective first"
+      },
+      "bake": "Convert to keyframes",
+      "baking": "Converting…",
+      "bakeHint": "Replaces what the script writes in each frame with ordinary keyframes that you can adjust in the timeline. The script is removed and copies become separate layers. Undo brings it all back in one step.",
+      "tolerance": "Largest error (px)",
+      "baked": "Converted to {{keys}} keyframes on {{layers}} layers. Undo brings the script back.",
+      "bakeErrors": {
+        "none": "This animation has no script",
+        "busy": "The previous conversion is still running",
+        "changed": "The animation changed during the conversion, so nothing was written. Try again",
+        "too-large": "The result is too large to store. Allow a larger error, or use fewer copies",
+        "layers": "The result would have {{count}} layers, which is over the limit. Use fewer copies",
+        "keys": "\"{{layer}}\" moves too irregularly to fit in one track. Allow a larger error, or shorten the animation",
+        "remap": "\"{{layer}}\" is inside a composition with changed speed, so it cannot be converted",
+        "arranged": "The replicator of \"{{layer}}\" rotates or scales its copies, so it cannot be converted. Declare the copies with copies() instead",
+        "script": "Could not convert to keyframes: {{message}}"
+      }
+    },
     "flight": {
       "mode": "Behavior",
       "modes": {
@@ -2105,6 +2388,7 @@
       "errors": {
         "layer": "This layer cannot do that",
         "locked": "This layer is locked",
+        "attached": "It is attached to a character. Take it off first",
         "linked": "Its position or rotation is linked, bound or follows a path",
         "target": "The target has to be in the same composite",
         "here": "It is already at the target",

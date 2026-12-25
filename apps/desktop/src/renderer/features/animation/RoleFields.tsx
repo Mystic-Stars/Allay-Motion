@@ -5,13 +5,14 @@ import { CaretDown, Plus, X } from '@phosphor-icons/react';
 import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FLAGS, isObject, joinVariant, PICKS, splitVariant, type Joint } from '../../../shared/animation/creatures';
-import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
+import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, FALLS, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
 import { hasLimbs } from '../../../shared/animation/limbs';
 import { trigger } from '../../app/registry';
 import { CreaturePicker } from './CreaturePicker';
 import { RideField } from './FlightFields';
 import { optionLabel } from './creatureLabels';
-import { LimbFields } from './LimbFields';
+import { GazeFields, LimbFields } from './LimbFields';
+import { CapeFields, SwayFields } from './SwayFields';
 import { TextureRow } from './TextureRow';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { Group, jointName, patchLayer, Row } from './InspectorFields';
@@ -114,6 +115,16 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       {layer.type === 'player' && <Row label={t('anim.role.crouch')} lead={<KeySpacer />}>
         <BooleanField value={layer.crouch} label={t('anim.role.crouch')} testId="anim-role-crouch" onChange={(crouch) => set({ crouch })} />
       </Row>}
+      {track('hurt')}
+      {track('fall')}
+      <Row label={t('anim.hit.to')} lead={<KeySpacer />}>
+        <EnumField value={layer.fallTo ?? 'right'} label={t('anim.hit.to')} testId="anim-fall-to" options={FALLS.map((value) => ({ value, label: t(`anim.hit.sides.${value}`) }))} onChange={(v) => set({ fallTo: v === 'right' ? undefined : v })} />
+      </Row>
+      <Row label={t('anim.hit.quick')} lead={<KeySpacer />}>
+        <div className="flex gap-1">
+          {(['hit', 'death'] as const).map((kind) => <Button key={kind} size="sm" variant="secondary" className="min-w-0 flex-1" title={t(`anim.hit.${kind}Hint`)} data-testid={`anim-strike-${kind}`} onClick={() => trigger('animStrike', { layer: layer.id, kind })}>{t(`anim.hit.${kind}`)}</Button>)}
+        </div>
+      </Row>
       <RideField layer={layer} lead={<KeySpacer />} />
       {inScene && <Row label={t('anim.role.ground')} lead={<KeySpacer />}>
         <div className="flex gap-1">
@@ -127,6 +138,12 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       </Row>}
       {joint && AXES.map((axis) => track(`${joint}${axis}`))}
       {bend && track(bend)}
+      {joint && <SwayFields key={`sway-${joint}`} sway={layer.sway?.[joint]} lead={<KeySpacer />} onChange={(value) => {
+        const { [joint]: _old, ...rest } = layer.sway ?? {};
+        const sway = value ? { ...rest, [joint]: value } : rest;
+        set({ sway: Object.keys(sway).length > 0 ? sway : undefined });
+      }} />}
+      {joint === 'head' && <GazeFields layer={layer} lead={<KeySpacer />} track={track} />}
       {joint && bend && hasLimbs(layer) && <LimbFields layer={layer} joint={joint} lead={<KeySpacer />} track={track} />}
     </Group>
   );
@@ -166,6 +183,7 @@ export function GearFields({ layer, track }: { layer: Role; track(prop: typeof R
         {item && !mouth && open && GRIP_PARTS.map((part) => track(`${hand}${part}`))}
         </Fragment>;
       })}
+      {layer.type === 'player' && <CapeFields layer={layer} />}
       <TextureRow layer={layer} />
       {slots.map((slot) => {
         const piece = armor[slot];

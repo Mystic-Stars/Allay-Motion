@@ -122,6 +122,97 @@
       "aim": "对准程度",
       "targetOffset": "看向偏移 {{axis}}"
     },
+    "attach": {
+      "to": "挂到",
+      "hint": "跟着角色的手、头、脚或模型的骨骼走。挂上和取下时画面不动",
+      "part": "部位",
+      "snap": "对准",
+      "snapHint": "贴到部位上，位移和转动归零",
+      "later": "只改播放头以后",
+      "laterHint": "换“挂到”或“部位”时在播放头处切成两段，只改后一段。拿起、放下东西时用",
+      "errors": {
+        "layer": "这个图层不能挂接。",
+        "host": "只能挂到同一个合成里的玩家、生物或模型上。",
+        "part": "选一个部位；没有骨骼的模型挂不上去。",
+        "locked": "图层锁定着，先解锁。",
+        "unready": "现在量不出这个部位在哪里，等画面出来后再试。",
+        "projection": "这一刻有一层上级的缩放是 0，换个时刻再试。",
+        "bound": "位置、旋转或缩放绑定着参数，先解除绑定。",
+        "linked": "位置、旋转或缩放链接着别的图层，先解除链接。"
+      }
+    },
+    "sway": {
+      "on": "延迟跟随",
+      "hint": "晚一点跟上，头发、尾巴、挂件会晃",
+      "amount": "幅度",
+      "lag": "晚多少",
+      "bounce": "回弹",
+      "hang": "往下垂",
+      "limit": "最多偏"
+    },
+    "cape": {
+      "on": "披风",
+      "texture": "披风贴图",
+      "color": "披风颜色",
+      "amount": "飘动幅度"
+    },
+    "hit": {
+      "to": "往哪边倒",
+      "sides": {
+        "right": "右边",
+        "left": "左边",
+        "back": "后面",
+        "front": "前面"
+      },
+      "quick": "受击动作",
+      "hit": "受击",
+      "hitHint": "从播放头起红半秒",
+      "death": "死亡",
+      "deathHint": "从播放头起变红倒下，之后一直躺着"
+    },
+    "face": {
+      "title": "表情",
+      "on": "会动的脸",
+      "quick": "快速表情",
+      "quickHint": "设到播放头这一刻；已经有关键帧的打关键帧",
+      "map": "五官位置",
+      "mapHint": "在脸上拖出方框，或用方向键移动、按住 Shift 改大小",
+      "reset": "恢复默认位置",
+      "brows": "画眉毛",
+      "over": "画在外层前面",
+      "overHint": "眼睛画在外套层上的皮肤用",
+      "blink": "自动眨眼",
+      "every": "眨眼间隔",
+      "fromSkin": "从皮肤取",
+      "clear": "改回从皮肤取",
+      "default": "默认颜色",
+      "parts": {
+        "rightEye": "右眼",
+        "leftEye": "左眼",
+        "mouth": "嘴"
+      },
+      "colors": {
+        "iris": "眼珠颜色",
+        "white": "眼白颜色",
+        "lid": "眼皮颜色",
+        "brow": "眉毛颜色",
+        "mouth": "嘴的颜色"
+      },
+      "expressions": {
+        "neutral": "平静",
+        "happy": "微笑",
+        "laugh": "大笑",
+        "surprised": "惊讶",
+        "angry": "生气",
+        "sad": "难过"
+      }
+    },
+    "gaze": {
+      "on": "看向目标",
+      "limit": "最多转",
+      "body": "身体分担",
+      "delay": "跟上要"
+    },
     "limbs": {
       "on": "够到目标",
       "target": "目标",
@@ -134,7 +225,7 @@
       "walk": "踩实步伐",
       "holdHint": "从播放头起固定在现在的位置，角色移动时不跟着走",
       "releaseHint": "从播放头起放开，回到姿势里的位置",
-      "walkHint": "按整段走路的步伐，每一步着地时脚都不滑。改了位移或速度后再点一次",
+      "walkHint": "按整段走路的步伐，每一步着地时脚都不滑；脚下的结构有台阶或坡时，两只脚各自踩上去，身体跟着升降（会改 Y）。改了位移或速度后再点一次",
       "names": {
         "rightHand": "右手",
         "leftHand": "左手",
@@ -184,7 +275,40 @@
         "hit": "受击",
         "fall": "倒下",
         "toast": "举杯",
-        "look": "转头看"
+        "look": "转头看",
+        "walk": "走路",
+        "sneak": "潜行",
+        "limp": "受伤走",
+        "tired": "疲惫走",
+        "sprint": "冲刺",
+        "climb": "攀爬",
+        "swim": "游泳",
+        "combo": "连击",
+        "block": "格挡",
+        "dodge": "闪避",
+        "launch": "击飞",
+        "roll": "落地翻滚",
+        "getup": "倒地爬起",
+        "talk": "说话",
+        "nod": "点头",
+        "headshake": "摇头",
+        "think": "思考",
+        "surprise": "惊讶",
+        "scared": "害怕",
+        "laugh": "大笑",
+        "angry": "生气",
+        "clap": "鼓掌",
+        "wake": "睡醒起身",
+        "door": "推门",
+        "place": "放方块",
+        "eat": "吃东西",
+        "pickup": "捡东西",
+        "pounce": "扑咬",
+        "shake": "甩头",
+        "animal-sit": "坐下（动物）",
+        "animal-rise": "坐着起来（动物）",
+        "paw": "刨地",
+        "sniff": "嗅地面"
       },
       "errors": {
         "layer": "这种图层不能用动作片段。",
@@ -200,7 +324,76 @@
       "libraryItem": "点一下放到播放头，或拖到轨道上",
       "noRoles": "还没有能用动作的图层。先添加玩家、生物或模型。",
       "libraryShort": "点一下放到播放头",
-      "libraryPick": "先选中一个角色"
+      "libraryPick": "先选中一个角色",
+      "groups": {
+        "saved": "这个工程的",
+        "move": "走和跑",
+        "fight": "战斗",
+        "mood": "说话和情绪",
+        "daily": "日常",
+        "animal": "四足动物"
+      },
+      "inPlace": "原地做"
+    },
+    "overlays": {
+      "title": "动作叠加层",
+      "add": "叠加到播放头",
+      "addHint": "在原来的动作上叠一层，原来的关键帧不动。缺省只叠上半身，比如走路时挥手。",
+      "strength": "强度",
+      "at": "开始",
+      "mode": "叠法",
+      "modes": {
+        "replace": "替换",
+        "add": "相加"
+      },
+      "parts": "影响部位",
+      "on": "开着",
+      "remove": "删除叠加层",
+      "merge": "合并到关键帧",
+      "mergeHint": "把这一层和它下面开着的几层写进角色的关键帧，画面不变。",
+      "hint": "强度可以打关键帧。整个角色的位移和转向不叠加。",
+      "errors": {
+        "clip": "找不到这个动作。",
+        "layer": "只有角色和生物能叠加动作。",
+        "locked": "图层锁定着，先解锁。",
+        "full": "最多叠四层，先合并或删掉一层。",
+        "parts": "这个动作里没有能叠到这个角色上的部位。",
+        "slot": "这一层关着或已经不在了。",
+        "linked": "强度或要写的属性链接着别的图层，先解除链接。",
+        "tooMany": "关键帧超过上限，减少重复次数再试。"
+      }
+    },
+    "motions": {
+      "title": "我的动作库",
+      "group": "动作库 · {{name}}",
+      "search": "搜索动作",
+      "clearSearch": "清空搜索",
+      "noResults": "没有找到动作。",
+      "save": "存进动作库",
+      "saved": "“{{name}}”已存进动作库，在别的工程里也能用。",
+      "edit": "改名和分类",
+      "export": "导出这个动作…",
+      "exportAll": "导出整个动作库…",
+      "import": "导入动作文件",
+      "remove": "删除",
+      "removeTitle": "删除“{{name}}”？",
+      "removeHint": "从动作库里删掉，不能撤销。已经放到角色身上的关键帧不受影响。",
+      "to": "存到哪里",
+      "toProject": "这个工程",
+      "toLibrary": "动作库",
+      "category": "分类",
+      "categoryHint": "分类，可以不填",
+      "previewHint": "指针移上来播放",
+      "exported_other": "已导出 {{count}} 个动作。",
+      "imported_other": "已导入 {{count}} 个动作。",
+      "importedSome_other": "已导入 {{count}} 个动作，{{skipped}} 个已经在库里。",
+      "errors": {
+        "unreadable": "读不了这个文件。",
+        "too-large": "动作太大，存不下。缩短时间或减少关键帧再试。",
+        "invalid": "这不是动作文件，或者内容已经损坏。",
+        "library-full": "动作库满了，先删掉一些。",
+        "write-failed": "没能写入磁盘。"
+      }
     },
     "loop": {
       "before": "首键之前",
@@ -456,15 +649,26 @@
       "searchCommands": "搜索命令",
       "insertKeys": "在当前时刻打关键帧",
       "toggleHidden": "隐藏或显示选中的图层",
+      "setScript": "修改动画脚本",
+      "setScriptValue": "调脚本参数",
+      "openScript": "编辑动画脚本",
+      "bakeScript": "脚本转成关键帧",
       "throw": "扔向目标",
       "ride": "坐进船或矿车",
       "weather": "添加天气"
     },
     "history": {
+      "strike": "受击动作",
+      "gaze": "看向目标",
+      "attach": "挂接",
       "limb": "手脚目标",
       "plantFeet": "踩实步伐",
       "facing": "移动时转身",
       "placeClip": "放置动作片段",
+      "addOverlay": "叠加动作",
+      "overlay": "修改动作叠加层",
+      "removeOverlay": "删除动作叠加层",
+      "mergeOverlay": "合并动作叠加层",
       "saveClip": "存为动作片段",
       "removeClip": "删除动作片段",
       "structure": "改结构",
@@ -492,6 +696,9 @@
       "byAgent": "助手",
       "scenePreset": "布置灯光",
       "ground": "落到地面",
+      "script": "编辑动画脚本",
+      "scriptValue": "调脚本参数",
+      "bakeScript": "脚本转成关键帧",
       "throw": "扔向目标",
       "ride": "坐进船或矿车",
       "weather": "添加天气"
@@ -744,6 +951,22 @@
       "framed": "框中"
     },
     "propNames": {
+      "hurt": "受伤变红",
+      "fall": "倒下",
+      "eyeX": "眼珠左右",
+      "eyeY": "眼珠上下",
+      "lidRight": "右眼皮",
+      "lidLeft": "左眼皮",
+      "browRight": "右眉",
+      "browLeft": "左眉",
+      "browTilt": "皱眉",
+      "mouthOpen": "张嘴",
+      "mouthWide": "嘴宽",
+      "smile": "嘴角",
+      "gaze": "看向强度",
+      "gazeX": "看向 X",
+      "gazeY": "看向 Y",
+      "gazeZ": "看向 Z",
       "headX": "头部 X",
       "headY": "头部 Y",
       "headZ": "头部 Z",
@@ -836,7 +1059,15 @@
       "short": "代码",
       "hint": "停手就生效 · Ctrl+S 立即生效",
       "close": "关闭动画代码",
-      "invalid": "代码有问题，预览保持上一份能用的版本："
+      "invalid": "代码有问题，预览保持上一份能用的版本：",
+      "tabs": {
+        "doc": "整份动画",
+        "script": "脚本"
+      },
+      "tabHints": {
+        "doc": "动画文档的原文：图层、关键帧、参数",
+        "script": "一段 JavaScript，每一帧按时间算图层的属性"
+      }
     },
     "codeWindow": {
       "live": "实时预览",
@@ -1040,6 +1271,13 @@
       "viewNote": "正在看{{side}}，不影响成片",
       "backToCamera": "回到镜头",
       "overlays": "选框和标记",
+      "onion": "洋葱皮",
+      "onionHint": "画出选中角色前后几个关键姿势的残影，只在编辑时显示，不进导出",
+      "onionSettings": "洋葱皮设置",
+      "onionRange": {
+        "before": "往前几个姿势",
+        "after": "往后几个姿势"
+      },
       "overlaysHint": "显示或隐藏画面上的选框、手柄和标记",
       "numbers": "数值栏",
       "numbersHint": "在画面旁边填位置、旋转和缩放",
@@ -2078,6 +2316,48 @@
       "show": "选中 AI 刚改过的图层",
       "dismiss": "收起提示"
     },
+    "script": {
+      "waiting": "这个动画带有脚本，现在没有运行。脚本只能移动这个动画里的东西，读不到你的文件，也不能联网。",
+      "allow": "运行脚本",
+      "show": "看代码",
+      "issue": "脚本出错，画面用的是上一份能跑的：{{message}}",
+      "issueAt": "脚本第 {{line}} 行出错，画面用的是上一份能跑的：{{message}}",
+      "renderWaiting": "动画里的脚本还没有运行。请先在预览上方点“运行脚本”。",
+      "renderBroken": "动画里的脚本有错误，请先改好：{{message}}",
+      "title": "动画脚本",
+      "empty": "还没有脚本。直接写，或者从例子开始：",
+      "log": "脚本的输出",
+      "params": "脚本参数",
+      "reset": "恢复“{{name}}”的默认值",
+      "drives": "脚本在写这个属性，画面以脚本为准。在这里改的是脚本读到的原值。点开看脚本",
+      "drivesCamera": "脚本在移动镜头，画面以脚本为准。点开看脚本",
+      "examples": {
+        "swarm": "一群副本飞",
+        "stagger": "依次错开",
+        "orbit": "镜头环绕"
+      },
+      "exampleNeeds": {
+        "swarm": "先添加一个方块、物品之类的图层",
+        "stagger": "先添加两个以上的图层",
+        "orbit": "先把相机换成透视"
+      },
+      "bake": "转成关键帧",
+      "baking": "正在转…",
+      "bakeHint": "把脚本每一帧写的值换成普通关键帧，之后在时间轴上手调。脚本会去掉，副本变成一个个图层。撤销一步就能回来。",
+      "tolerance": "误差上限（像素）",
+      "baked": "已转成 {{keys}} 个关键帧，分布在 {{layers}} 个图层上。撤销可以回到脚本。",
+      "bakeErrors": {
+        "none": "这个动画没有脚本",
+        "busy": "上一次还没转完",
+        "changed": "转的时候动画又改了，没有写回去。再转一次",
+        "too-large": "转出来的动画太大，存不下。把误差上限调大，或者减少副本",
+        "layers": "转完会有 {{count}} 个图层，超过上限。先减少副本",
+        "keys": "图层“{{layer}}”的动作太碎，一条轨道放不下这么多关键帧。把误差上限调大，或者缩短动画",
+        "remap": "图层“{{layer}}”在变速的合成里，转不了",
+        "arranged": "图层“{{layer}}”的复制器带转角或缩放，转不了。可以改用 copies() 自己声明副本",
+        "script": "没能转成关键帧：{{message}}"
+      }
+    },
     "flight": {
       "mode": "放法",
       "modes": {
@@ -2095,6 +2375,7 @@
       "errors": {
         "layer": "这个图层不能这样做",
         "locked": "图层锁着",
+        "attached": "它挂在角色身上，先取下来",
         "linked": "位置或旋转链接、绑定了别的东西，或者跟着路径走",
         "target": "目标要在同一个合成里",
         "here": "它已经在目标那里了",

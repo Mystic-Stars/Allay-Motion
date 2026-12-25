@@ -18,6 +18,9 @@ const ids = z.array(layer).min(1).max(200);
 /** 一个图层的一段关键帧 */
 const keys = { id: layer, props: z.array(prop).min(1).optional().describe('Default: every property'), from: t.optional(), to: t.optional() };
 const workspace = z.enum(['layout', 'animate', 'model', 'light', 'code']);
+const slot = z.int().min(1).max(4);
+const overlayMode = z.enum(['replace', 'add']);
+const overlayParts = z.array(z.enum(['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg', 'rightWing', 'leftWing', 'tail', 'jaw'])).min(1);
 const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields.describe('Layer object. id and name are optional'), index: index.optional() }),
   z.strictObject({ op: z.literal('update'), id: layer, fields: fields.describe('Changed fields only. null removes a field. props merge one by one. parent: null detaches') }),
@@ -27,17 +30,36 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: ease.optional().describe('How the value moves from this key to the next: an easing name from list_assets, "hold", or a cubic bezier [x1,y1,x2,y2]. Without it a new key copies the ease of the key before it, or moves at constant speed (linear) when that has none') }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
   z.strictObject({
-    op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
+    op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format, or a motion from list_motions'), at: t,
     speed: z.number().min(0.1).max(10).optional(), repeat: z.int().min(1).max(100).optional(), mirror: z.boolean().optional(),
     fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
+    inPlace: z.boolean().optional().describe('For walk, sprint, climb and swim: stay on the spot because the layer already moves'),
   }).describe('Write a motion clip as keyframes on a character or model'),
   z.strictObject({ op: z.literal('saveClip'), id: layer, name: z.string().trim().min(1).max(60), from: t.optional(), to: t.optional() }).describe('Store the keyframes of a character or model as a reusable clip'),
   z.strictObject({
     op: z.literal('setIk'), id: layer, limb: limb.optional().describe('Required for a character, left out for a bone layer'), on: z.boolean().optional().describe('false removes the goal and its keyframes'),
     target: layer.nullable().optional().describe('Layer to reach for. null is a fixed point'), create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to use as the target, placed where the hand or foot is'), at: t.optional(),
   }).describe('Make a hand, foot or bone reach a point or a layer; the elbow or knee bends by itself'),
+  z.strictObject({
+    op: z.literal('setGaze'), id: layer, on: z.boolean().optional().describe('false removes the gaze and its keyframes'), target: layer.nullable().optional().describe('Layer to look at. null is a fixed point'),
+    create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to look at, placed in front of the face'), at: t.optional(),
+    limit: z.number().min(0).max(180).optional().describe('How far the head may turn, degrees, default 75'), body: z.number().min(0).max(1).optional().describe('Share of the turn taken by the whole body, default 0.2'), delay: z.number().min(0).max(2).optional().describe('Seconds the head lags behind the target, default 0.15'),
+  }).describe('Make the head of a character keep looking at a layer or point'),
+  z.strictObject({ op: z.literal('strike'), id: layer, kind: z.enum(['hit', 'death']), at: t }).describe('Keyframe a red flash (hit), or a red flash and falling over for good (death), on a player or entity'),
+  z.strictObject({
+    op: z.literal('addOverlay'), id: layer, clip: layer.describe('Same as for placeClip'), at: t, name: z.string().trim().min(1).max(60).optional(), mode: overlayMode.optional(), parts: overlayParts.optional().describe('Default: head, body and arms, or everything for a motion without them'),
+    speed: z.number().min(0.1).max(10).optional(), repeat: z.int().min(1).max(100).optional(), mirror: z.boolean().optional(), fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
+  }).describe('Lay a motion over the existing one without changing its keyframes, such as waving while walking. Takes the first free slot (1 to 4)'),
+  z.strictObject({ op: z.literal('setOverlay'), id: layer, slot, name: z.string().trim().min(1).max(60).optional(), mode: overlayMode.optional(), parts: overlayParts.optional(), off: z.boolean().optional(), at: t.optional().describe('Also moves the keyframes of its strength') }),
+  z.strictObject({ op: z.literal('removeOverlay'), id: layer, slot }),
+  z.strictObject({ op: z.literal('mergeOverlay'), id: layer, slot }).describe('Write this overlay and the active ones below it into the keyframes. The picture stays the same'),
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
-  z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
+  z.strictObject({
+    op: z.literal('attach'), id: layer, to: layer.nullable().describe('Player, entity or model layer. null takes it off'), part: z.string().min(1).max(256).optional().describe('Part of the character (head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing, jaw) or bone name of the model'),
+    at: t.optional().describe('Time at which the picture must not change, default 0'), split: z.boolean().optional().describe('Change only from at on: cuts the layer there, ids lists the later half. For picking up and putting down'),
+    snap: z.boolean().optional().describe('Move it onto the part instead of keeping it where it is'),
+  }).describe('Make a layer follow a hand, foot, head or bone'),
+  z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step. Over a structure each foot steps on the stairs or slope below it and the body rises and sinks with it (writes y keys)'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease }).describe('Set the easing of many keyframes at once. Each easing shapes the way to the next keyframe'),
   z.strictObject({ op: z.literal('smoothKeys'), ...keys, ends: z.enum(['stop', 'keep']).optional().describe('stop (default): start and finish at rest. keep: keep the speed at both ends, for motion already going when the shot starts') })
@@ -99,6 +121,9 @@ const at = triple(cell);
 const block = z.string().min(1).max(300).describe('Palette key, or a block state such as oak_stairs[facing=east,half=top]. air clears');
 const onlyAir = z.boolean().optional().describe('Leave cells that already have a block');
 const axis = z.int().min(1).max(256);
+const motionId = z.string().regex(/^[0-9a-f]{32}$/).describe('Id from list_motions or save_motion');
+const motionCategory = z.string().trim().max(30);
+const MotionItem = { motion: z.string().max(32), name: z.string().max(60), category: z.string().max(30), length: z.number(), moves: z.array(z.string().max(300)).max(80) };
 const structureId = z.string().min(1).max(256).describe('Id from create_structure or list_structures');
 const count = z.int().min(0);
 const blockPalette = z.record(z.string().regex(/^[^.\s]$/u), z.string().min(1).max(300)).optional().describe('One-character keys for blocks, e.g. {"p":"spruce_planks","s":"spruce_stairs[facing=east,half=bottom]"}');
@@ -124,6 +149,12 @@ export const MAX_MESSAGE = 64 * KIB;
 /** 能带整份文档的写入工具，请求最多这么大 */
 export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
 
+const MAX_SCRIPT = 100_000;
+const scriptSetting = z.union([z.number(), z.boolean(), z.string().max(500)]);
+const scriptRun = {
+  params: z.array(z.strictObject({ key: z.string().max(32), value: scriptSetting, default: scriptSetting, label: z.string().max(500).optional(), min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), options: z.array(z.string().max(500)).max(1000).optional() })).max(32),
+  controls: z.record(z.string().max(200), z.array(z.string().max(64)).max(200)).optional(), logs: z.array(z.string().max(1000)).max(200).optional(),
+};
 const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
 const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1), reason: z.string().max(300).optional() });
@@ -166,6 +197,23 @@ const tools = {
     description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers, new groups, the later halves of split layers and saved clips, and notes about things to check.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
+  get_script_guide: {
+    description: 'Read how to write an animation script: rules, functions, examples and limits. A script moves layers by JavaScript on every frame: many copies flying by a rule, staggered characters, a camera that follows a formula. Read this before set_script.',
+    input: empty, reply: z.strictObject({ guide: z.json() }), readOnly: true, maxReply: 256 * KIB,
+  },
+  get_script: {
+    description: 'Read the script of the open animation, its adjustable params with their values, which properties it controls, what log() printed, and what is wrong with it. status waiting means it came with the file and the user has not allowed it to run.',
+    input: empty, reply: z.strictObject({ revision, code: z.string().max(MAX_SCRIPT).nullable(), status: z.enum(['none', 'running', 'failing', 'waiting']), issues: z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20).optional(), ...scriptRun }), readOnly: true, maxReply: 512 * KIB,
+  },
+  set_script: {
+    description: 'Write, test or remove the script of the animation. It is always run over the whole animation first; if that fails, nothing changes and issues give the line and column. dryRun true only tests. Leave code out to change values only; code null removes the script. msPerFrame is the time one frame of the script took at most. One undo step.',
+    input: z.strictObject({ revision, code: z.string().max(MAX_SCRIPT).nullable().optional(), values: z.record(z.string().max(32), scriptSetting.nullable()).optional().describe('Params to change by key. null goes back to the default'), dryRun: z.boolean().optional() }),
+    reply: z.strictObject({ revision, dryRun: z.boolean(), msPerFrame: z.number().optional(), notes: z.array(z.string().max(500)).max(200).optional(), ...scriptRun }), destructive: true, largeInput: true, maxReply: 512 * KIB,
+  },
+  bake_script: {
+    description: 'Turn the result of the script into ordinary keyframes and remove the script, so that the user can adjust everything in the timeline. Copies become separate layers in a group. tolerance is the largest position error in stage units (default 0.5); more gives fewer keyframes. One undo step.',
+    input: z.strictObject({ revision, tolerance: z.number().min(0.05).max(20).optional() }), reply: z.strictObject({ revision, keys: z.int(), bakedLayers: z.int() }), destructive: true,
+  },
   set_canvas: { description: 'Set output size in pixels and frame rate. Stage units stay the same (the short side is 1080), so layers keep their place relative to the short side; a different aspect ratio shows more or less at the edges. Check the framing with render_frames afterwards. One undo step.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   create_model: {
     description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass. A box shows its near and its far side, so alpha 80 (half) looks about three quarters solid, and boxes seen through each other add up; alpha below 1A (10%) is not drawn at all. Boxes with alpha are drawn after the solid ones and from back to front as seen from the front; from other sides a clear box can hide the clear boxes behind it. For a glow use few layers with low alpha, or bloom, or a light, instead of many nested boxes. Give parts that move a bone and animate them with bone layers under the model layer. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. insert false only stores the model and leaves the animation alone: put the returned model value in the model field of layers you add with edit_layers. Returns the layer id and the model value. Models you made stay until the app closes even when no layer uses them. Check it with render_frames from several angles.',
@@ -202,6 +250,18 @@ const tools = {
   list_structures: {
     description: 'List structures made with create_structure and those this animation uses, with name, size and number of blocks. editable ones work with get_structure and update_structure. Structures of the game are in list_assets.',
     input: empty, reply: z.strictObject({ structures: z.array(z.strictObject({ ...StructureInfo, name: z.string().max(256), editable: z.boolean(), used: z.boolean() })).max(500) }), readOnly: true, maxReply: 512 * KIB,
+  },
+  list_motions: {
+    description: 'List the motions stored with save_motion, also from other projects and earlier sessions: name, category, length in seconds and which properties each motion moves. Place one with placeClip or addOverlay in edit_layers, giving its id as clip. Motions the user made are not listed and cannot be used. Built-in clips are in get_animation_format.',
+    input: z.strictObject({ query: z.string().max(100).optional().describe('Part of the name or category'), category: motionCategory.optional() }), reply: z.strictObject({ motions: z.array(z.strictObject(MotionItem)).max(500) }), readOnly: true, maxReply: 1024 * KIB,
+  },
+  save_motion: {
+    description: 'Copy the keyframes of a character or model from "from" to "to" (default all) into the motion library of the user, to reuse in any project. The animation does not change. To keep a clip only in this document use saveClip in edit_layers.',
+    input: z.strictObject({ layer, name: z.string().trim().min(1).max(60), category: motionCategory.optional(), from: t.optional(), to: t.optional() }), reply: z.strictObject(MotionItem), destructive: true,
+  },
+  update_motion: {
+    description: 'Rename a motion stored with save_motion or move it to another category. An empty category means none. Only the user can delete motions, in the app.',
+    input: z.strictObject({ motion: motionId, name: z.string().trim().min(1).max(60).optional(), category: motionCategory.optional() }), reply: z.strictObject(MotionItem), destructive: true,
   },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',

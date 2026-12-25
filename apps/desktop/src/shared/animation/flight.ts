@@ -15,7 +15,7 @@ type Key = Omit<Keyframe, 'v'> & { v: number };
 /** 图层在哪个整组合成里；最外层是 undefined */
 const compositionOf = (doc: AnimationDoc, id: string) => compositionPath(doc, doc.layers.find((l) => l.id === id)?.parent ?? null).at(-1);
 const DEG = 180 / Math.PI;
-export type FlightError = 'layer' | 'locked' | 'linked' | 'target' | 'here' | 'time' | 'limit';
+export type FlightError = 'attached' | 'layer' | 'locked' | 'linked' | 'target' | 'here' | 'time' | 'limit';
 export interface Flight {
   t: number;
   /** 飞多少秒；不写按每秒 22 格算 */
@@ -93,6 +93,8 @@ export function throwLayer(source: AnimationDoc, id: string, { t, duration, to, 
   const layer = source.layers[index];
   if (!layer || isPartLayer(layer.type) || layer.type === 'adjust' || (layer.type === 'group' && layer.composite) || layer.path) return { error: 'layer' };
   if (layer.locked) return { error: 'locked' };
+  // 挂在手上时跟着手走，写不出它自己的弧线：先在脱手的那一刻取下来
+  for (let l: Layer | undefined = layer; l; l = source.layers.find((x) => x.id === l!.parent)) if (l.attach !== undefined) return { error: 'attached' };
   const aims = pointed(layer);
   const props: readonly AnimProp[] = aims ? ['x', 'y', 'z', 'rotX', 'rotY'] : ['x', 'y', 'z'];
   if (props.some((p) => layer.links?.[p] || JSON.stringify(layer.props[p] ?? 0).includes('$param'))) return { error: 'linked' };
@@ -179,6 +181,7 @@ export function seatLayer(source: AnimationDoc, id: string, on: string): { doc: 
   const next = cloneJson(source);
   const out = next.layers.find((l) => l.id === id)!;
   out.parent = on;
+  delete out.attach;
   const front = others > 0 ? -0.6 : vehicle.variant?.endsWith('/chest') ? 0.15 : 0;
   // 人形的髋部落在座位上，别的脚踩在底板上
   const y = human ? seat.hip * its + (0.5 - HIP) * tall * mine : seat.floor * its + (tall / 2) * mine;

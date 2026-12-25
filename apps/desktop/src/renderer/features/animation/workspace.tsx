@@ -18,6 +18,7 @@ import { AREA_COMMANDS } from './commands-areas';
 import { STAGE_COMMANDS } from './commands-stage';
 import { startStageView } from './stageTools';
 import { currentAreas, startAreas } from './areas';
+import { watchScripts } from './scriptTrust';
 
 export const ANIMATION_COMMANDS = [...BASE_COMMANDS, ...ANIMATION_R3_COMMANDS, ...LAYER_COMMANDS, ...TIMELINE_COMMANDS, ...EDIT_COMMANDS, ...AREA_COMMANDS, ...STAGE_COMMANDS];
 
@@ -50,6 +51,7 @@ export function startAnimationWorkspace(): void {
   startCodeWindowBridge();
   startAreas();
   startStageView();
+  watchScripts();
   useProjectStore.subscribe((s, prev) => {
     const ui = useAnimationUi.getState();
     if (s.template === prev.template) return;

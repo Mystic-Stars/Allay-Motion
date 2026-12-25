@@ -8,6 +8,8 @@ import interpreter from './runtime.template.js?raw';
 import cameraMath from './camera-math.js?raw';
 import formula from './formula.js?raw';
 import facingMath from './facing-math.js?raw';
+import { compileScript } from './script';
+import scriptRuntime from './script-runtime.js?raw';
 import { DOC_PARAM, isParamRef, serializeAnimation, type AnimationDoc, type AnimParam } from './schema';
 
 // 只把本地纯数学函数原文嵌入 Worker，编辑器直接导入同一模块。生成物不依赖外部模块。
@@ -16,7 +18,7 @@ const rigs = (ids: readonly (typeof CREATURES)[number][]) => Object.fromEntries(
   const { variants: _variants, axes: _axes, flags: _flags, picks: _picks, babyLacks: _babyLacks, ...rig } = ROLES[id];
   return [id, { ...rig, ...(id !== 'player' && rig.poses?.some((p) => p.suffix) && { variant: defaultVariant(id) }) }];
 }));
-const runtimeSource = (ids: Parameters<typeof rigs>[0]) => `const ROLES = ${JSON.stringify(rigs(ids))}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, bursts: FX_BURSTS, beam: BEAM_TEXTURE })};\n${`${cameraMath}\n${formula}\n${facingMath}`.replace(/^export (?=function |const )/gm, '')}\n${interpreter}`;
+const runtimeSource = (ids: Parameters<typeof rigs>[0], scripted: boolean) => `const ROLES = ${JSON.stringify(rigs(ids))}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, bursts: FX_BURSTS, beam: BEAM_TEXTURE })};\n${`${cameraMath}\n${formula}\n${facingMath}${scripted ? `\n${scriptRuntime}` : ''}`.replace(/^export (?=function |const )/gm, '')}\n${interpreter}`;
 
 /** 生成的 template.js 第一行的标记：认出“这是从动画生成的” */
 export const GENERATED_MARKER = '// @allay-animation';
@@ -25,17 +27,20 @@ export const ANIMATION_FILE_NAME = 'animation.json';
 
 /** 生成 template.js 的源码文本。文档以 JSON 字面量嵌入（JSON 是 JS 表达式的子集，不会注入代码） */
 export function animationTemplateCode(doc: AnimationDoc): string {
+  const script = doc.script ? compileScript(doc.script.code) : null;
+  if (script && !script.ok) throw new Error(`the script has an error: ${script.issues[0]!.message}`);
   return [
     GENERATED_MARKER,
     '// Generated from an animation document. Edit the animation (animation.json), not this file.',
     "/** @type {import('./template-api').TemplateModule} */",
     `const ANIMATION = ${JSON.stringify(doc)};`,
     '',
-    runtimeSource([...new Set(doc.layers.flatMap((l) => (l.type === 'entity' ? [l.entity] : [])))]).trim(),
+    runtimeSource([...new Set(doc.layers.flatMap((l) => (l.type === 'entity' ? [l.entity] : [])))], script !== null).trim(),
+    ...(script ? ['', `const SCRIPT = ${script.expression};`] : []),
     '',
     'export default {',
     '  setup(ctx) {',
-    '    return createAnimation(ctx, ANIMATION, cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula, facingTable, facingAt);',
+    `    return createAnimation(ctx, ANIMATION, cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula, facingTable, facingAt${script ? ', SCRIPT, createScriptHost' : ''});`,
     '  },',
     '};',
     '',
@@ -52,13 +57,13 @@ export function draftTemplateCode(): string {
     '// Preview of an animation being edited: the document comes from a hidden parameter.',
     "/** @type {import('./template-api').TemplateModule} */",
     '',
-    runtimeSource(CREATURES).trim(),
+    runtimeSource(CREATURES, true).trim(),
     '',
     'export default {',
     '  setup(ctx) {',
     `    const text = ctx.params[${JSON.stringify(DOC_PARAM)}];`,
     "    if (typeof text !== 'string' || text === '') throw new Error('no animation document');",
-    '    return createAnimation(ctx, JSON.parse(text), cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula, facingTable, facingAt);',
+    '    return createAnimation(ctx, JSON.parse(text), cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula, facingTable, facingAt, ctx.script, createScriptHost);',
     '  },',
     '};',
     '',

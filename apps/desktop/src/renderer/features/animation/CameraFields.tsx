@@ -1,3 +1,4 @@
+import { CAMERA_KEY, ScriptMark } from './ScriptMark';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { Switch } from '@allay/ui/components/switch';
 import { Button } from '@allay/ui/components/button';
@@ -50,7 +51,7 @@ export function SceneCameraFields({ doc, layer }: { doc: AnimationDoc; layer: Ex
   };
   return (
     <>
-      <Row label={t('anim.scene3d.camera')}>
+      <Row label={t('anim.scene3d.camera')} bind={<ScriptMark target={`${layer.id}.camera`} />}>
         <Switch checked={!!camera} title={t('anim.scene3d.cameraHint')} aria-label={t('anim.scene3d.camera')} data-testid="anim-scene-camera" onCheckedChange={(on) => { pause(); save(on ? start() : null); }} />
       </Row>
       {camera && (
@@ -67,7 +68,7 @@ export function CameraFields({ doc }: { doc: AnimationDoc }) {
   const camera = doc.camera;
     return (
     <Group id="camera" title={t('anim.props.camera')}>
-      <Row label={t('anim.lens.projection')}>
+      <Row label={t('anim.lens.projection')} bind={<ScriptMark target={CAMERA_KEY} />}>
         <EnumField value={camera.type} label={t('anim.lens.projection')} testId="anim-camera-type"
           options={(['ortho', 'perspective'] as const).map((value) => ({ value, label: t(`anim.props.cameras.${value}`) }))}
           onChange={(v) => {

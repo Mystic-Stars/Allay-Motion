@@ -31,6 +31,13 @@
       "doc": "three.js（r187）。只声明了常用的类和成员，见本文件末尾的 THREE 命名空间；没列出的成员运行时照样可用"
     },
     {
+      "name": "script",
+      "kind": "property",
+      "optional": false,
+      "signature": "readonly script: ((api: unknown) => unknown) | null;",
+      "doc": "动画编辑器里写的脚本（动画自己的代码，另成一个模块）。普通模板恒为 null"
+    },
+    {
       "name": "params",
       "kind": "property",
       "optional": false,
@@ -788,6 +795,285 @@
           "optional": true,
           "signature": "reach?: LimbGoals;",
           "doc": "手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用"
+        },
+        {
+          "name": "face",
+          "kind": "property",
+          "optional": true,
+          "signature": "face?: FacePose;",
+          "doc": "表情；创建时要写 face，否则不起作用"
+        },
+        {
+          "name": "cape",
+          "kind": "property",
+          "optional": true,
+          "signature": "cape?: CapePose;",
+          "doc": "披风怎么飘；创建时要写 cape，否则不起作用。不写时自然垂着"
+        },
+        {
+          "name": "swing",
+          "kind": "property",
+          "optional": true,
+          "signature": "swing?: PartSwings;",
+          "doc": "部件再转一点"
+        },
+        {
+          "name": "hurt",
+          "kind": "property",
+          "optional": true,
+          "signature": "hurt?: number;",
+          "doc": "受伤的红色（0–1）：皮肤和五官变红，盔甲、披风和手里的东西不变，和游戏一样"
+        },
+        {
+          "name": "fall",
+          "kind": "property",
+          "optional": true,
+          "signature": "fall?: FallPose;",
+          "doc": ""
+        }
+      ]
+    },
+    "PlayerCape": {
+      "doc": "披风：贴图 ID（披风的 64 × 32 格式，或任何一张图，整张铺上去）；不给或取不到时是一块纯色",
+      "members": [
+        {
+          "name": "texture",
+          "kind": "property",
+          "optional": true,
+          "signature": "texture?: string;",
+          "doc": ""
+        },
+        {
+          "name": "color",
+          "kind": "property",
+          "optional": true,
+          "signature": "color?: string;",
+          "doc": "#RRGGBB，默认暗红"
+        }
+      ]
+    },
+    "CapePose": {
+      "doc": "披风的样子：[往后抬多少度（0 贴着后背，90 水平），往角色左边歪多少度]。上下两头分开给，中间均匀变过去，就弯了",
+      "members": [
+        {
+          "name": "top",
+          "kind": "property",
+          "optional": true,
+          "signature": "top?: readonly [number, number];",
+          "doc": ""
+        },
+        {
+          "name": "bottom",
+          "kind": "property",
+          "optional": true,
+          "signature": "bottom?: readonly [number, number];",
+          "doc": ""
+        }
+      ]
+    },
+    "FallPose": {
+      "doc": "倒下：绕脚底转到躺平。朝向是角色自己的前后左右",
+      "members": [
+        {
+          "name": "amount",
+          "kind": "property",
+          "optional": false,
+          "signature": "amount: number;",
+          "doc": "0 站着，1 躺平；可以稍微过头"
+        },
+        {
+          "name": "to",
+          "kind": "property",
+          "optional": true,
+          "signature": "to?: 'left' | 'right' | 'front' | 'back';",
+          "doc": ""
+        },
+        {
+          "name": "half",
+          "kind": "property",
+          "optional": true,
+          "signature": "half?: number;",
+          "doc": "身体中线到着地那一面多远（格）：倒下时抬起这么多，不陷进地里。默认 0"
+        }
+      ]
+    },
+    "PlayerFace": {
+      "doc": "会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸",
+      "members": [
+        {
+          "name": "rightEye",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightEye?: FaceRect;",
+          "doc": "皮肤上右眼（画面左边）、左眼、嘴在哪里；默认是史蒂夫的位置"
+        },
+        {
+          "name": "leftEye",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftEye?: FaceRect;",
+          "doc": ""
+        },
+        {
+          "name": "mouth",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouth?: FaceRect;",
+          "doc": ""
+        },
+        {
+          "name": "brows",
+          "kind": "property",
+          "optional": true,
+          "signature": "brows?: boolean;",
+          "doc": "false：不画眉毛（皮肤自己画了的时候）。默认画，颜色是头发"
+        },
+        {
+          "name": "over",
+          "kind": "property",
+          "optional": true,
+          "signature": "over?: boolean;",
+          "doc": "五官画在头的外套层（帽子）前面：眼睛画在外套上的皮肤用"
+        },
+        {
+          "name": "colors",
+          "kind": "property",
+          "optional": true,
+          "signature": "colors: { … };",
+          "doc": "颜色（#RRGGBB）；不写的从皮肤上取，嘴、牙齿、舌头有固定的默认色",
+          "members": [
+            {
+              "name": "white",
+              "kind": "property",
+              "optional": true,
+              "signature": "white?: string;",
+              "doc": ""
+            },
+            {
+              "name": "iris",
+              "kind": "property",
+              "optional": true,
+              "signature": "iris?: string;",
+              "doc": ""
+            },
+            {
+              "name": "lid",
+              "kind": "property",
+              "optional": true,
+              "signature": "lid?: string;",
+              "doc": ""
+            },
+            {
+              "name": "lash",
+              "kind": "property",
+              "optional": true,
+              "signature": "lash?: string;",
+              "doc": ""
+            },
+            {
+              "name": "brow",
+              "kind": "property",
+              "optional": true,
+              "signature": "brow?: string;",
+              "doc": ""
+            },
+            {
+              "name": "mouth",
+              "kind": "property",
+              "optional": true,
+              "signature": "mouth?: string;",
+              "doc": ""
+            },
+            {
+              "name": "teeth",
+              "kind": "property",
+              "optional": true,
+              "signature": "teeth?: string;",
+              "doc": ""
+            },
+            {
+              "name": "tongue",
+              "kind": "property",
+              "optional": true,
+              "signature": "tongue?: string",
+              "doc": ""
+            }
+          ]
+        }
+      ]
+    },
+    "FacePose": {
+      "doc": "这一刻的表情；都不写就是皮肤原来的脸。左右是角色自己的左右",
+      "members": [
+        {
+          "name": "eyeX",
+          "kind": "property",
+          "optional": true,
+          "signature": "eyeX?: number;",
+          "doc": "眼珠：x −1 往角色的右边（画面左边）、1 往左边；y 1 往上"
+        },
+        {
+          "name": "eyeY",
+          "kind": "property",
+          "optional": true,
+          "signature": "eyeY?: number;",
+          "doc": ""
+        },
+        {
+          "name": "lidRight",
+          "kind": "property",
+          "optional": true,
+          "signature": "lidRight?: number;",
+          "doc": "眼皮：0 睁着，1 闭上"
+        },
+        {
+          "name": "lidLeft",
+          "kind": "property",
+          "optional": true,
+          "signature": "lidLeft?: number;",
+          "doc": ""
+        },
+        {
+          "name": "browRight",
+          "kind": "property",
+          "optional": true,
+          "signature": "browRight?: number;",
+          "doc": "眉毛：1 抬起，−1 压低"
+        },
+        {
+          "name": "browLeft",
+          "kind": "property",
+          "optional": true,
+          "signature": "browLeft?: number;",
+          "doc": ""
+        },
+        {
+          "name": "browTilt",
+          "kind": "property",
+          "optional": true,
+          "signature": "browTilt?: number;",
+          "doc": "1 皱眉（生气），−1 八字眉（难过）"
+        },
+        {
+          "name": "mouthOpen",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouthOpen?: number;",
+          "doc": "嘴：张开 0–1；宽 −1（嘟嘴）到 1（咧开）；嘴角 −1（往下）到 1（笑）"
+        },
+        {
+          "name": "mouthWide",
+          "kind": "property",
+          "optional": true,
+          "signature": "mouthWide?: number;",
+          "doc": ""
+        },
+        {
+          "name": "smile",
+          "kind": "property",
+          "optional": true,
+          "signature": "smile?: number;",
+          "doc": ""
         }
       ]
     },
@@ -1009,6 +1295,20 @@
           "doc": "给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样"
         },
         {
+          "name": "face",
+          "kind": "property",
+          "optional": true,
+          "signature": "face?: PlayerFace;",
+          "doc": "会动的五官（pose.face）；没有身体网格时不起作用"
+        },
+        {
+          "name": "cape",
+          "kind": "property",
+          "optional": true,
+          "signature": "cape?: PlayerCape;",
+          "doc": "披风（pose.cape）；穿着鞘翅时不画，和游戏一样"
+        },
+        {
           "name": "textures",
           "kind": "property",
           "optional": true,
@@ -1092,6 +1392,13 @@
           "optional": false,
           "signature": "idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };",
           "doc": "站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts"
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(part: PlayerPartName, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "这个部位现在在哪里（按最近一次 setPose，含弯肘弯膝和 reach）：在 object 的父坐标里的矩阵，写进 out 并返回。\n朝向从静止姿势算起，站直时就是 object 自己的朝向。at 默认 'pivot'；没有这个部位时返回 null"
         }
       ]
     },
@@ -1228,6 +1535,20 @@
           "optional": true,
           "signature": "reach?: LimbGoals;",
           "doc": "手和脚要够到的地方，同 PlayerPose.reach"
+        },
+        {
+          "name": "swing",
+          "kind": "property",
+          "optional": true,
+          "signature": "swing?: PartSwings;",
+          "doc": "部件再转一点，同 PlayerPose.swing"
+        },
+        {
+          "name": "fall",
+          "kind": "property",
+          "optional": true,
+          "signature": "fall?: FallPose;",
+          "doc": ""
         }
       ]
     },
@@ -1275,6 +1596,13 @@
           "optional": false,
           "signature": "setPose(pose: EntityPose): void;",
           "doc": ""
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(part: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "部件（见 parts）现在在哪里，同 PlayerHandle.anchor"
         }
       ]
     },
@@ -1315,6 +1643,13 @@
           "optional": true,
           "signature": "reach?: Readonly<Record<string, ModelBoneGoal>>;",
           "doc": "骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用"
+        },
+        {
+          "name": "swing",
+          "kind": "property",
+          "optional": true,
+          "signature": "swing?: PartSwings;",
+          "doc": "骨骼再转一点，同 PlayerPose.swing；在 bones 之后、reach 之前"
         }
       ]
     },
@@ -1416,6 +1751,13 @@
           "optional": false,
           "signature": "setPose(playback?: ModelPlayback): void;",
           "doc": ""
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(bone: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "骨骼（见 bones，重名时取第一块）现在在哪里，同 PlayerHandle.anchor；骨骼放大时矩阵也放大"
         },
         {
           "name": "copies",
@@ -1590,6 +1932,20 @@
           "optional": false,
           "signature": "tops(): Float32Array;",
           "doc": "从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算"
+        },
+        {
+          "name": "surface",
+          "kind": "method",
+          "optional": false,
+          "signature": "surface(x: number, y: number, z: number): number;",
+          "doc": "从点 (x, y, z)（格，原点在最小角）往下看到的第一个朝上的面有多高，正好在面上也算；没有时是 −1。\n花草、水不算；点在整块的方块里面时看到的是它下面的"
+        },
+        {
+          "name": "solid",
+          "kind": "method",
+          "optional": false,
+          "signature": "solid(x: number, y: number, z: number): boolean;",
+          "doc": "点 (x, y, z)（格）在不在一个整块的方块里面"
         }
       ]
     },
@@ -3031,6 +3387,20 @@
           "doc": "编辑器要在画面上标出的内容（可选，不影响画面）。引擎只在宿主问起时调用，量出每个 id 的包围盒。\n量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算"
         },
         {
+          "name": "script",
+          "kind": "method",
+          "optional": true,
+          "signature": "script?(): { controlled: Record<string, string[]>; logs: string[] };",
+          "doc": "动画脚本控制了哪些属性、输出了什么（可选，只给动画编辑器用）"
+        },
+        {
+          "name": "scriptSamples",
+          "kind": "method",
+          "optional": true,
+          "signature": "scriptSamples?(times: readonly number[]): { known: number; tracks: { layer: string; copy: number; prop: string; values: Float64Array<ArrayBuffer> }[]; copies: { layer: string; copy: number; delay: number; offset: [number, number, number]; plain: boolean; block?: string }[]; };",
+          "doc": "脚本在这几个时刻写出的值，转成关键帧用（可选，只给动画编辑器用）"
+        },
+        {
           "name": "dispose",
           "kind": "method",
           "optional": true,
@@ -3119,6 +3489,14 @@
       "doc": "",
       "text": "'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg'"
     },
+    "PartSwings": {
+      "doc": "部件或骨骼名 → 在别的姿势都摆好以后再绕自己的关节转多少：转轴方向 × 度数，方向是 handle.object 的父坐标（同 anchor）。\n头发、尾巴跟着晃用；下级跟着上级一起转。手脚要够到目标时先转再够",
+      "text": "Readonly<Record<string, readonly [number, number, number]>>"
+    },
+    "FaceRect": {
+      "doc": "脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看",
+      "text": "readonly [number, number, number, number]"
+    },
     "PlayerSkin": {
       "doc": "ctx.resources.player() 的选项\nplayer() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤）",
       "text": "string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | null"
@@ -3138,6 +3516,10 @@
     "ArmorPiece": {
       "doc": "一件盔甲：材质名，或带染色、附魔的写法（color 是 #RRGGBB，只对皮革有效，默认 #A06540；enchanted 为真时有附魔光效）",
       "text": "ArmorMaterial | { material: ArmorMaterial; color?: string; enchanted?: boolean }"
+    },
+    "AnchorAt": {
+      "doc": "部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底）",
+      "text": "'pivot' | 'center' | 'end'"
     },
     "CompositionBlend": {
       "doc": "合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加",

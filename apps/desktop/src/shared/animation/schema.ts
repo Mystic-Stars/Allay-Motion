@@ -5,12 +5,13 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, BENDS, CREATURES, FACE_PROPS, FALLS, hasGaze, hasVariant, isWoolColor, JOINTS, jointsOf, LIMB_NAMES, OVERLAY_SLOTS, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, ROTATIONS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { FX_KINDS, isRainfall, MAX_FX_PARTICLES, MAX_SPLASHES, MAX_WEATHER_DROPS, ROPE_STYLES } from './fx';
 import { PathPointSchema, PathSchema } from './path';
+import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS, SCRIPT_PARAM_KEY_RE } from './script';
 
 export const ANIMATION_KIND = 'allay-animation';
 /**
@@ -382,6 +383,8 @@ const LayerBase = {
   props: PropsSchema,
   /** 父级图层的 id（第三轮）：这个图层的变换接在父级的变换后面，不透明度乘以父级的，父级不可见时它也不可见 */
   parent: z.string().regex(LAYER_ID_RE).optional(),
+  /** 挂在父级的哪个部位上（docs/animation-editor.md 6.27）：父级是玩家、生物时写部位名，是模型时写骨骼名。不写时跟着整个父级走 */
+  attach: z.string().min(1).max(256).optional(),
   /** 轨道遮罩取同一合成内另一层的最终透明度。源层不再单独绘制。 */
   matte: z.strictObject({ source: z.string().regex(LAYER_ID_RE), mode: z.enum(['alpha', 'alphaInverted']).default('alpha') }).optional(),
   /** 隐藏：不画（预览和导出都不画） */
@@ -556,11 +559,48 @@ const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).opt
  */
 const face = z.strictObject({ smooth: finite.min(0).max(5).default(0.35), lead: finite.min(0).max(2).default(0) }).optional();
 
+const ClipKeysSchema = z
+  .array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite, ease: AnimEasingSchema.optional() }))
+  .min(1)
+  .max(MAX_KEYS)
+  .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
+
+/**
+ * 动作叠加层（docs/animation-editor.md 6.22.2）：叠在角色原来动作上的一段关节关键帧，t 从 0 起，从 at 开始。强度是属性 overlay1–overlay4（slot 对应哪一条）。
+ * parts 是只影响哪些部位，不写是片段里有的全部。先写的先叠
+ */
+export const OVERLAY_POSE = [...ROTATIONS, ...BENDS] as const;
+const OverlaySchema = z.strictObject({
+  slot: z.int().min(1).max(OVERLAY_SLOTS),
+  name: z.string().trim().min(1).max(60),
+  at: finite.min(0).max(MAX_ANIMATION_DURATION),
+  length: finite.positive().max(MAX_ANIMATION_DURATION),
+  mode: z.enum(['replace', 'add']).default('replace'),
+  parts: z.array(z.enum(JOINTS)).min(1).max(JOINTS.length).optional(),
+  off: z.boolean().optional(),
+  tracks: z.partialRecord(z.enum(OVERLAY_POSE), ClipKeysSchema),
+});
+export type Overlay = z.infer<typeof OverlaySchema>;
+export type OverlayTracks = Overlay['tracks'];
+
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
   return z.union([material, z.strictObject({ material, color: hex.optional(), enchanted: z.boolean().optional() })]);
 };
+/**
+ * 延迟跟随（docs/animation-editor.md 6.30）：部件或骨骼的末端晚一点才跟上，头发、尾巴、挂件就会晃。只由时间算，不累积。
+ * amount 幅度；lag 大约晚多少秒；bounce 0 不回弹、1 来回荡很久；hang 往正下方垂的程度（挂件用 1）；limit 最多偏多少度
+ */
+export const SwaySchema = z.strictObject({
+  amount: finite.min(0).max(3).default(1),
+  lag: finite.min(0.02).max(1).default(0.15),
+  bounce: finite.min(0).max(1).default(0.5),
+  hang: finite.min(0).max(1).default(0),
+  limit: finite.min(1).max(120).default(60),
+});
+export type Sway = z.infer<typeof SwaySchema>;
+
 const roleFields = {
   ...LayerBase, blend, face,
   size: bindable(finite.min(1).max(4000)).default(200),
@@ -576,7 +616,32 @@ const roleFields = {
   textures,
   /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
   ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
+  /**
+   * 头看向目标（docs/animation-editor.md 6.28）：强度和目标点是 gaze、gazeX… 属性。limit 头最多转多少度；body 身体分担多少（0–1）；
+   * delay 目标动了以后头大约晚多少秒跟上
+   */
+  gaze: LimbAimSchema.extend({ limit: finite.min(0).max(180).default(75), body: finite.min(0).max(1).default(0.2), delay: finite.min(0).max(2).default(0.15) }).optional(),
+  /** 往哪边倒（6.31）：角色自己的左右前后，不写是右边，和游戏一样；倒多少是属性 fall */
+  fallTo: z.enum(FALLS).optional(),
+  /** 哪些部件晚一点跟上（6.30） */
+  sway: z.partialRecord(z.enum(JOINTS), SwaySchema).optional(),
+  overlays: z.array(OverlaySchema).min(1).max(OVERLAY_SLOTS).refine((list) => new Set(list.map((o) => o.slot)).size === list.length, 'each overlay needs its own slot').optional(),
 };
+
+/** 脸上的一块：[x, y, 宽, 高]，左上角 (0, 0)，一共 8 × 8 */
+const FaceRectSchema = z.tuple([z.int().min(0).max(7), z.int().min(0).max(7), z.int().min(1).max(8), z.int().min(1).max(8)])
+  .refine(([x, y, w, h]) => x + w <= 8 && y + h <= 8, 'the rectangle must stay inside the 8 x 8 face');
+const FaceSchema = z.strictObject({
+  rightEye: FaceRectSchema.optional(), leftEye: FaceRectSchema.optional(), mouth: FaceRectSchema.optional(),
+  /** false：不画眉毛 */
+  brows: z.boolean().optional(),
+  /** 画在头的外套层前面 */
+  over: z.boolean().optional(),
+  /** 不写的从皮肤上取 */
+  colors: z.strictObject({ iris: hex.optional(), white: hex.optional(), lid: hex.optional(), brow: hex.optional(), mouth: hex.optional() }).optional(),
+  /** 自动眨眼：平均几秒一次；不写不眨。seed 不写时按图层 ID 来，几个角色不会一起眨 */
+  blink: z.strictObject({ every: finite.min(0.5).max(60).default(3.5), seed: z.int().min(0).max(2 ** 31 - 1).optional() }).optional(),
+});
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
 const effectFields = {
@@ -676,6 +741,10 @@ export const LayerSchema = z.discriminatedUnion('type', [
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
     crouch: z.boolean().default(false),
     elytraSpread: finite.min(0).max(1).default(0),
+    /** 表情（docs/animation-editor.md 6.29）：五官在皮肤的哪里、什么颜色；动的是 eyeX、mouthOpen… 属性 */
+    expression: FaceSchema.optional(),
+    /** 披风（6.30）：贴图是披风的格式或任何一张图，不写时是 color 的纯色；怎么飘自动算，amount 是幅度 */
+    cape: z.strictObject({ texture: imageRef.default(''), color: hex.default('#A12722'), amount: finite.min(0).max(3).default(1) }).optional(),
   }),
   z.strictObject({
     ...roleFields, type: z.literal('entity'), entity: z.enum(CREATURES),
@@ -792,6 +861,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     bone: z.string().max(256).default(''),
     /** 让这块骨骼的末端够到目标，上一层的骨骼跟着弯。tip 是末端离轴心的位置（模型像素），不写时按形状算 */
     ik: LimbAimSchema.extend({ tip: z.tuple([finite, finite, finite]).optional() }).optional(),
+    /** 晚一点跟上（6.30） */
+    sway: SwaySchema.optional(),
   }),
   /**
    * 方块格（docs/animation-editor.md 12.12）：父级是结构图层，单独动结构里的一格，自己不画东西。at 是格坐标（从结构的最小角数起，0 开始）；
@@ -963,11 +1034,6 @@ export type CameraMotion = NonNullable<Perspective['motion']>;
 /** 动作片段能带的整个角色的运动：都是相对开头的变化，位移按格算，z 是往角色的正面，x 是往角色的左边 */
 export const CLIP_ROOT_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ'] as const;
 export const MAX_CLIPS = 64;
-const ClipKeysSchema = z
-  .array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite, ease: AnimEasingSchema.optional() }))
-  .min(1)
-  .max(MAX_KEYS)
-  .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
 export type ClipKey = z.infer<typeof ClipKeysSchema>[number];
 /** 动作片段（docs/animation-editor.md 6.22）：存下来的一段关键帧，t 从 0 起。画面不用它，放到图层上时烘成关键帧 */
 export const ClipSchema = z.strictObject({
@@ -980,6 +1046,11 @@ export const ClipSchema = z.strictObject({
 });
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipTracks = Clip['tracks'];
+
+export const AnimScriptSchema = z.strictObject({
+  code: z.string().max(MAX_SCRIPT_CHARS),
+  values: z.record(z.string().regex(SCRIPT_PARAM_KEY_RE), z.union([finite, z.boolean(), z.string().max(500)])).refine((v) => Object.keys(v).length <= MAX_SCRIPT_PARAMS, 'too many script values').optional(),
+});
 
 export const AnimationDocShape = z
   .strictObject({
@@ -1012,6 +1083,8 @@ export const AnimationDocShape = z
     clips: z.array(ClipSchema).max(MAX_CLIPS).refine((clips) => new Set(clips.map((c) => c.id)).size === clips.length, 'duplicate clip id').optional(),
     /** 封面（docs/cover-maker.md）：有它时这份文档是一张封面，导出封面取 t 这一刻（秒）。画面本身不用它 */
     cover: z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION) }).optional(),
+    /** 脚本（docs/animation-editor.md 第 15 节）。写到一半、有错误的也照存；values 是在检查器里调过的参数 */
+    script: AnimScriptSchema.optional(),
   })
   .superRefine((doc, ctx) => {
     if (doc.cover && typeof doc.duration === 'number' && doc.cover.t > doc.duration) ctx.addIssue({ code: 'custom', path: ['cover', 't'], message: 'cover.t must not be after the end' });
@@ -1080,9 +1153,17 @@ export const AnimationDocShape = z
     // 父级：要存在，不能是自己，不能成环
     const parentOf = new Map(doc.layers.map((l) => [l.id, l.parent]));
     doc.layers.forEach((l, i) => {
-      if (l.parent === undefined) return;
+      if (l.parent === undefined) {
+        if (l.attach !== undefined) ctx.addIssue({ code: 'custom', path: ['layers', i, 'attach'], message: 'attach needs a player, entity or model as parent' });
+        return;
+      }
       if (doc.layers.some((p) => p.id === l.parent && p.type === 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'an adjustment layer cannot be a parent' });
       if (doc.layers.some((p) => p.id === l.parent && isPartLayer(p.type))) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a bone or a cell cannot be a parent' });
+      if (l.attach !== undefined) {
+        const on = doc.layers.find((p) => p.id === l.parent);
+        const known = on?.type === 'model' || ((on?.type === 'player' || on?.type === 'entity') && socketsOf(on).some((s) => s === l.attach));
+        if (NOT_TARGETS.has(l.type) || !known) ctx.addIssue({ code: 'custom', path: ['layers', i, 'attach'], message: on?.type === 'player' || on?.type === 'entity' ? `unknown part "${l.attach}"; this character has ${socketsOf(on).join(', ')}` : 'attach needs a player, entity or model as parent' });
+      }
       if (!parentOf.has(l.parent)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `unknown parent layer "${l.parent}"` });
       else if (l.parent === l.id) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a layer cannot be its own parent' });
       else {
@@ -1204,9 +1285,12 @@ export const AnimationDocShape = z
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
       if (l.type === 'item' && l.mode && l.shatter) ctx.addIssue({ code: 'custom', path: ['layers', i, 'mode'], message: 'a dropped or thrown item cannot shatter' });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      if (l.type !== 'player' && FACE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'face tracks require a player' });
+      if ((l.type === 'player' || l.type === 'entity') && l.sway) for (const j of Object.keys(l.sway)) if (!jointsOf(l).some((k) => k === j)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'sway', j], message: `this character has no ${j}` });
+      if (l.type === 'entity' && l.gaze && !hasGaze(l)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'gaze'], message: `unsupported gaze for ${l.entity}: it has no head to turn` });
       for (const { path, aim } of limbAims(l)) {
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);
-        if (aim.target !== undefined && (!goal || goal.id === l.id || NOT_TARGETS.has(goal.type) || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
+        if (aim.target !== undefined && (!goal || goal.id === l.id || NOT_TARGETS.has(goal.type) || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a target must be another layer in the same composition, not a bone, cell or adjustment layer' });
       }
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
       if (l.type === 'group' && l.length !== undefined && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'length'], message: 'length needs a composite group' });
@@ -1237,12 +1321,19 @@ export const AnimationDocShape = z
     });
   });
 
-/** 图层上写着的手脚目标，和它们在图层里的位置 */
-export function limbAims(l: { type: string; ik?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
+/** 图层上的一张图：图片图层的图、玩家的披风。本机图片（file:）在保存、做成模板时要换掉，都从这里找 */
+export function layerImage(l: { type: string }): { get(): string; set(v: string): void } | null {
+  const [holder, key] = l.type === 'image' ? [l, 'image'] : l.type === 'player' ? [(l as { cape?: object }).cape, 'texture'] : [];
+  const at = holder as Record<string, unknown> | undefined;
+  return at && key && typeof at[key] === 'string' ? { get: () => at[key] as string, set: (v) => (at[key] = v) } : null;
+}
+
+/** 图层上写着的手脚目标、头看着的目标，和它们在图层里的位置 */
+export function limbAims(l: { type: string; ik?: unknown; gaze?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
   const ik = l.ik as Record<string, unknown> | undefined;
-  if (!ik) return [];
-  if (l.type === 'bone') return [{ path: ['ik'], aim: ik }];
-  return LIMB_NAMES.flatMap((limb) => (ik[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+  if (l.type === 'bone') return ik ? [{ path: ['ik'], aim: ik }] : [];
+  const limbs = LIMB_NAMES.flatMap((limb) => (ik?.[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+  return l.gaze ? [...limbs, { path: ['gaze'], aim: l.gaze as { target?: string } }] : limbs;
 }
 
 /** 读入时先逐版迁移旧版本，再校验 */

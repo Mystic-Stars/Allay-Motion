@@ -1,5 +1,5 @@
 import { isRainfall } from '../../../shared/animation/fx';
-import { isGrip, isIk, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
+import { isFace, isGaze, isGrip, isIk, isOverlay, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
 import type { Joint } from '../../../shared/animation/creatures';
 import { ParamGroup } from '@allay/ui/editor';
 import { createContext, useContext, useState, type ReactNode } from 'react';
@@ -29,6 +29,7 @@ export function propLabel(t: (key: string) => string, layer: Layer, prop: AnimPr
   if (isRotation(prop)) return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
   if (isGrip(prop)) return `${t(`anim.role.${prop.startsWith('mainHand') ? 'mainHand' : 'offHand'}`)} ${gripLabel(t, prop)}`;
   if (isIk(prop)) return `${t(`anim.limbs.names.${LIMB_NAMES.find((l) => prop.startsWith(l))!}`)} ${limbLabel(t, prop)}`;
+  if (isOverlay(prop)) return `${t('anim.overlays.strength')} · ${('overlays' in layer ? layer.overlays?.find((o) => prop.endsWith(String(o.slot)))?.name : undefined) ?? prop.slice(-1)}`;
   return t(`anim.propNames.${prop}`);
 }
 
@@ -101,6 +102,6 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const role = layer.type === 'player' || layer.type === 'entity' ? layer : null;
   const aims = role ? LIMB_NAMES.filter((l) => role.ik?.[l]) : [];
   const joints = role ? jointsOf(role) : [];
-  const base = ANIM_PROPS.filter((p) => (p !== 'open' || (layer.type === 'block' && opens(layer))) && (p !== 'crack' || layer.type === 'block') && (p !== 'amount' || (layer.type === 'fx' && isRainfall(layer.kind))) && (p !== 'slack' || (layer.type === 'fx' && layer.kind === 'rope')) && !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  const base = ANIM_PROPS.filter((p) => (p !== 'open' || (layer.type === 'block' && opens(layer))) && (p !== 'crack' || layer.type === 'block') && (p !== 'amount' || (layer.type === 'fx' && isRainfall(layer.kind))) && (p !== 'slack' || (layer.type === 'fx' && layer.kind === 'rope')) && !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isOverlay(p) || role?.overlays?.some((o) => p.endsWith(String(o.slot)))) && (!isGaze(p) || !!role?.gaze) && (!isFace(p) || (role?.type === 'player' && !!role.expression)) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }

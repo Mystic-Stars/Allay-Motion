@@ -12,34 +12,84 @@ import { layerPlanes } from './stage-geometry';
 export interface GroundStructure { data: StructureData; baked: readonly (BakedBlock | null)[] }
 
 /** 脚能直接迈上去的高度（格）：高过这个的面算头顶上的东西 */
-const STEP = 1.01;
+export const STEP = 1.01;
 
 /** 结构坐标（格，原点在最小角）里 (x, z) 这一柱上，不高于 max 的最高表面；都比 max 高时取最低的那个。没有表面时为 null */
-export function surfaceAt({ data, baked }: GroundStructure, x: number, z: number, max: number): number | null {
+export function surfaceAt(structure: GroundStructure, x: number, z: number, max: number): number | null {
+  return surfaceAlong(structure, () => [x, z], max);
+}
+
+/** 同上，但沿一条线找：at(h) 是这条线在高度 h 处的 (x, z)。结构歪着放时，场景里竖直的一条线在它自己的坐标里是斜的 */
+function surfaceAlong({ data, baked }: GroundStructure, at: (h: number) => readonly [number, number], max: number): number | null {
   const [sx, sy, sz] = data.size;
-  const [cx, cz] = [Math.floor(x), Math.floor(z)];
-  if (cx < 0 || cz < 0 || cx >= sx || cz >= sz) return null;
-  const [fx, fz] = [x - cx, z - cz];
   let below: number | null = null;
   let above: number | null = null;
   for (let y = 0; y < sy; y++) {
-    const block = baked[data.blocks[(y * sz + cz) * sx + cx]!];
-    if (!block || block.fluid) continue;
-    for (const part of block.parts) for (const q of part.choices[0]?.quads ?? []) {
-      if (q.dir !== 'up') continue;
-      const xs = [q.pos[0]!, q.pos[3]!, q.pos[6]!, q.pos[9]!];
-      const ys = [q.pos[1]!, q.pos[4]!, q.pos[7]!, q.pos[10]!];
-      const zs = [q.pos[2]!, q.pos[5]!, q.pos[8]!, q.pos[11]!];
-      if (fx < Math.min(...xs) || fx > Math.max(...xs) || fz < Math.min(...zs) || fz > Math.max(...zs)) continue;
-      const top = y + Math.max(...ys);
-      if (top <= max) below = Math.max(below ?? -Infinity, top);
-      else above = Math.min(above ?? Infinity, top);
+    const [[x0, z0], [x1, z1]] = [at(y), at(y + 1)];
+    for (let cz = Math.floor(Math.min(z0, z1)); cz <= Math.max(z0, z1); cz++) for (let cx = Math.floor(Math.min(x0, x1)); cx <= Math.max(x0, x1); cx++) {
+      if (cx < 0 || cz < 0 || cx >= sx || cz >= sz) continue;
+      const block = baked[data.blocks[(y * sz + cz) * sx + cx]!];
+      if (!block || block.fluid) continue;
+      for (const part of block.parts) for (const q of part.choices[0]?.quads ?? []) {
+        if (q.dir !== 'up') continue;
+        const xs = [q.pos[0]!, q.pos[3]!, q.pos[6]!, q.pos[9]!];
+        const ys = [q.pos[1]!, q.pos[4]!, q.pos[7]!, q.pos[10]!];
+        const zs = [q.pos[2]!, q.pos[5]!, q.pos[8]!, q.pos[11]!];
+        const top = y + Math.max(...ys);
+        const [x, z] = at(top);
+        const [fx, fz] = [x - cx, z - cz];
+        if (fx < Math.min(...xs) || fx > Math.max(...xs) || fz < Math.min(...zs) || fz > Math.max(...zs)) continue;
+        if (top <= max) below = Math.max(below ?? -Infinity, top);
+        else above = Math.min(above ?? Infinity, top);
+      }
     }
   }
   return below ?? above;
 }
 
 const upright = (b: Basis) => Math.hypot(b.up.x, b.up.z) < 1e-6 * Math.abs(b.up.y) && b.up.y > 0;
+
+type Point = readonly [number, number, number];
+const WORLD: Basis = { origin: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, back: { x: 0, y: 0, z: 1 } };
+/** 角色父级坐标里的一点 p 正下方（不高于它 up 那么多）地面的高度；没有时为 null */
+export type Ground = (p: Point, t: number, up: number) => number | null;
+
+/**
+ * 任意一点下面的地面（踩实步伐用，6.23.1）。结构转过、歪着放都算，斜到 60° 以上的不算。
+ * 只取能迈上去的面：更高的当成头顶或墙
+ */
+export function groundUnder(doc: ResolvedDoc, layer: string, ease: EaseEval, structures: ReadonlyMap<string, GroundStructure>): Ground | null {
+  const index = doc.layers.findIndex((l) => l.id === layer);
+  if (index < 0 || !doc.layers.some((l) => structures.has(l.id))) return null;
+  const outer = doc.layers.findIndex((l) => l.id === doc.layers[index]!.parent);
+  const cache = new Map<number, ReturnType<typeof layerPlanes>>();
+  return ([px, py, pz], t, up) => {
+    let all = cache.get(t);
+    if (!all) cache.set(t, (all = layerPlanes(doc, t, ease)));
+    // 不用 parents：它的原点已经挪到图层自己的 z 上
+    const parent = outer < 0 ? WORLD : all.planes[outer]!;
+    const world = (['x', 'y', 'z'] as const).map((k) => parent.origin[k] + px * parent.right[k] + py * parent.up[k] + pz * parent.back[k]);
+    let best: number | null = null;
+    doc.layers.forEach((l, i) => {
+      const s = structures.get(l.id);
+      if (l.type !== 'structure' || !s) return;
+      const at = all.planes[i]!;
+      const d = [world[0]! - at.origin.x, world[1]! - at.origin.y, world[2]! - at.origin.z] as const;
+      // 换进结构的格：原点在底面中心
+      const into = (v: Point, axis: 'right' | 'up' | 'back') => (v[0] * at[axis].x + v[1] * at[axis].y + v[2] * at[axis].z) / ((at[axis].x ** 2 + at[axis].y ** 2 + at[axis].z ** 2) * l.size);
+      const rise: Point = [parent.up.x, parent.up.y, parent.up.z];
+      const [from, step] = [(['right', 'up', 'back'] as const).map((a) => into(d, a)), (['right', 'up', 'back'] as const).map((a) => into(rise, a))];
+      const climb = step[1]!;
+      if (!(climb > 0.5 * Math.hypot(...step))) return;
+      const line = (h: number) => { const k = (h - from[1]!) / climb; return [from[0]! + k * step[0]! + s.data.size[0] / 2, from[2]! + k * step[2]! + s.data.size[2] / 2] as const; };
+      const limit = from[1]! + up * climb;
+      const top = surfaceAlong(s, line, limit + 1e-6);
+      if (top === null || top > limit + 1e-6) return;
+      best = Math.max(best ?? -Infinity, py + (top - from[1]!) / climb);
+    });
+    return best;
+  };
+}
 
 /** 场景里和这个角色在一起的结构：[图层 id, 结构 id] */
 export function groundStructures(doc: ResolvedDoc, layer: string): { layer: string; structure: string }[] {

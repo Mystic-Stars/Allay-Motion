@@ -4,14 +4,16 @@
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
-import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
+import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FileJs, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
+import { DEFAULT_BAKE_TOLERANCE } from '../../../shared/animation/bake';
+import { bakeCurrentScript } from './bakeCurrent';
 import { defaultShape } from '../../../shared/animation/path';
 import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType, isPartLayer } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
-import { docDuration, resolveDoc, resolveShared } from '../../../shared/animation/resolve';
+import { docDuration, resolveDoc, resolveShared, type ResolvedDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -26,6 +28,8 @@ import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
+import { openScript } from './ScriptMark';
+import { MAX_SCRIPT_CHARS, SCRIPT_PARAM_KEY_RE } from '../../../shared/animation/script';
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { applyBlockMotion, CELL_MOTIONS, withCell, type CellMotion } from '../../../shared/animation/cells';
@@ -251,6 +255,16 @@ export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene
   return id;
 }
 
+/** 角色脚下能踩的结构，按图层取；缓存过的直接给 */
+export async function structuresUnder(doc: ResolvedDoc, layer: string): Promise<Map<string, GroundStructure>> {
+  const loaded = new Map<string, GroundStructure>();
+  for (const s of groundStructures(doc, layer)) {
+    const structure = await loadStructureForEngine(s.structure);
+    if (structure) loaded.set(s.layer, structure);
+  }
+  return loaded;
+}
+
 /**
  * 把角色放到脚下的结构表面上（12.10）。path 为真时给整段路（自己的显示区间）都写上 y 的关键帧，否则只改当前时刻。
  * 结构要先读进来，所以是异步的：读的时候动画改过就不写。返回写了几个值，放不上去时为 null
@@ -260,11 +274,7 @@ export async function groundRole(layer: string, path = false): Promise<number | 
   if (!before) return null;
   const doc = resolveDoc(before);
   const role = doc.layers.find((l) => l.id === layer);
-  const loaded = new Map<string, GroundStructure>();
-  for (const s of groundStructures(doc, layer)) {
-    const structure = await loadStructureForEngine(s.structure);
-    if (structure) loaded.set(s.layer, structure);
-  }
+  const loaded = await structuresUnder(doc, layer);
   if (!role || currentAnimation()?.doc !== before) return null;
   const at = editTime();
   const keys = path ? groundPath(doc, layer, Math.max(0, role.from ?? 0), Math.min(editDuration(before), role.to ?? Infinity), easeEval, loaded) : null;
@@ -409,6 +419,52 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
       const issues = setAnimationText(text);
       return { ok: issues.length === 0, issues: [...issues] };
     },
+  }),
+  defineCommand({
+    id: 'animSetScript',
+    titleKey: 'anim.commands.setScript',
+    effect: 'write',
+    undoLabelKey: 'anim.history.script',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 空白的脚本就是没有脚本
+    input: z.strictObject({ code: z.string().max(MAX_SCRIPT_CHARS).nullable() }),
+    output: z.boolean(),
+    run: ({ code }) =>
+      editDoc((doc) => {
+        if (code === null || code.trim() === '') delete doc.script;
+        else doc.script = { ...doc.script, code };
+      }),
+  }),
+  defineCommand({
+    id: 'animBakeScript',
+    titleKey: 'anim.commands.bakeScript',
+    effect: 'write',
+    undoLabelKey: 'anim.history.bakeScript',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    /** 位置的误差上限（设计单位） */
+    input: z.strictObject({ tolerance: z.number().min(0.05).max(20).default(DEFAULT_BAKE_TOLERANCE) }),
+    output: z.union([z.strictObject({ ok: z.literal(true), keys: z.int(), layers: z.int() }), z.strictObject({ ok: z.literal(false), reason: z.string(), text: z.string() })]),
+    run: ({ tolerance }) => bakeCurrentScript(tolerance, { source: 'command' }),
+  }),
+  defineCommand({
+    id: 'animSetScriptValue',
+    titleKey: 'anim.commands.setScriptValue',
+    effect: 'write',
+    undoLabelKey: 'anim.history.scriptValue',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // null 是回到脚本里写的默认值
+    input: z.strictObject({ key: z.string().regex(SCRIPT_PARAM_KEY_RE), value: z.union([z.number().refine(Number.isFinite), z.boolean(), z.string().max(500)]).nullable() }),
+    output: z.boolean(),
+    run: ({ key, value }) =>
+      editDoc((doc) => {
+        if (!doc.script) return;
+        const { [key]: _old, ...values } = doc.script.values ?? {};
+        if (value !== null) values[key] = value;
+        doc.script = { code: doc.script.code, ...(Object.keys(values).length > 0 && { values }) };
+      }),
   }),
   defineCommand({
     id: 'animAddLayer',
@@ -792,6 +848,15 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     effect: 'read',
     enabled: isAnimationActive,
     run: () => useAnimationUi.getState().setCodeOpen(!useAnimationUi.getState().codeOpen),
+  }),
+  defineCommand({
+    id: 'animOpenScript',
+    titleKey: 'anim.commands.openScript',
+    category: 'view',
+    icon: FileJs,
+    effect: 'read',
+    enabled: isAnimationActive,
+    run: openScript,
   }),
 ];
 

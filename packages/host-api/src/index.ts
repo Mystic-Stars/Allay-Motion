@@ -146,6 +146,26 @@ export interface CodeViewOptions {
   onRedo?(): void;
   /** 用户点了文本里的某处（偏移量，UTF-16 码元）。代码窗口据此让主窗口跳到它生效的时刻 */
   onPick?(offset: number): void;
+  /** 补全和悬停用的名字（2026-12：动画脚本，只加）。旧的提供者可以不理会 */
+  names?: CodeViewNames;
+}
+
+/** 代码里能用的一个名字 */
+export interface CodeViewName {
+  name: string;
+  kind: 'function' | 'value';
+  signature: string;
+  doc: string;
+  /** 点号后面有什么 */
+  members?: readonly CodeViewName[];
+}
+
+export interface CodeViewNames {
+  globals: readonly CodeViewName[];
+  /** 不认识的变量，点号后面列这些 */
+  members: readonly CodeViewName[];
+  /** 这几个函数的第一个参数是字符串，从 list 里选 */
+  strings: { after: readonly string[]; list(): readonly { value: string; detail: string }[] };
 }
 
 /** 代码视图里标出的一段（实时预览：这一刻在生效的代码），行从 1 开始，endLine 含 */

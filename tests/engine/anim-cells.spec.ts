@@ -110,6 +110,23 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里', 
   });
 }
 
+test('T-ANIM-206 脚本写开合、裂纹，和打成关键帧的画面一样；没写到的门照自己原来的状态', async () => {
+  test.skip(!rt.stable, rt.summary);
+  const frames = async (layers: object[], script?: string) => {
+    const r = await call('compFrames', await call('animCode', layers, { ...extra, ...(script !== undefined && { script: { code: script } }) }), '', OUT, N1, [12, 3], grid);
+    expect(r.phase, r.message).toBe('ok');
+    return r.frames.map((f) => f.pixels);
+  };
+  const box = (props: object) => ({ id: 'box', name: 'box', type: 'block', block: 'minecraft:chest', state: { facing: 'south', type: 'single' }, size: 200, props: { x: 380, rotX: 20, rotY: 30, ...props } });
+  const line = { keys: [{ t: 0, v: 0, ease: 'linear' }, { t: 1, v: 1 }] };
+  const still = [porch(), cell('c', [0, 0, 1], {}), cell('d', [1, 0, 1], {}, { state: { open: 'true' } }), box({})];
+  const keyed = await frames([porch(), cell('c', [0, 0, 1], { open: line }), cell('d', [1, 0, 1], {}, { state: { open: 'true' } }), box({ open: line, crack: line })]);
+  const scripted = await frames(still, `onFrame((t) => { layer('c').open = t; layer('box').open = t; layer('box').crack = t; });`);
+  expect(changed(keyed[0]!, (await frames(still))[0]!)).toBeGreaterThan(80);
+  expect(changed(keyed[0]!, scripted[0]!, 2)).toBeLessThan(5);
+  expect(changed(keyed[1]!, scripted[1]!, 2)).toBeLessThan(5);
+});
+
 test('T-ANIM-CELL 光路追踪里画得出打开的箱子和门，和实时画面在同一个地方', async () => {
   test.setTimeout(120_000);
   const spots = grid.filter((_, i) => i % 7 === 0).map(([x, y]): [number, number] => [x / 2, y / 2]);

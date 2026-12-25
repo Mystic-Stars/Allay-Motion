@@ -36,6 +36,8 @@ interface AnimationUiState {
   /** 选中的音效 id */
   sound: string | null;
   codeOpen: boolean;
+  /** 代码面板显示哪一页：整份动画的文本，或者脚本 */
+  codeTab: 'doc' | 'script';
   expanded: Record<string, boolean>;
   /** 大纲里折起来的图层 */
   folded: Record<string, boolean>;
@@ -80,6 +82,7 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   keys: [],
   sound: null,
   codeOpen: false,
+  codeTab: 'doc',
   expanded: {},
   folded: {},
   view: 'keys',
