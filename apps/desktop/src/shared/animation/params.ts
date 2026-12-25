@@ -50,6 +50,7 @@ export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
     if (isKeyed(track) || layer.links?.[target.prop]) return undefined;
     // 新角色未写入姿势轨时，直接暴露为参数也要保留检查器里的默认值（例如步幅为 1）。
     if (isRoleProp(target.prop) && (layer.type === 'player' || layer.type === 'entity')) return track ?? PROP_DEFAULTS[target.prop];
+    if ((target.prop === 'open' || target.prop === 'crack') && (layer.type === 'block' || layer.type === 'cell')) return track ?? PROP_DEFAULTS[target.prop];
     if (layer.type === 'bone' && BONE_IK_PROPS.some((p) => p === target.prop)) return track ?? PROP_DEFAULTS[target.prop];
     return track;
   }

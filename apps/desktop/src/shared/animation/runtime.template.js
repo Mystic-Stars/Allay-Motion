@@ -86,8 +86,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -158,7 +158,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const unitM = new THREE.Matrix4();
   const disposables = [];
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
-  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone');
+  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone' && l.type !== 'cell');
 
   /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
   function paintable(def, object) {
@@ -861,9 +861,172 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     return { draws, commit, flush };
   }
+  /** 开合写在文档里才算：没写的照方块原来的状态 */
+  const writes = (def, prop) => def.props[prop] !== undefined || (def.links !== undefined && def.links[prop] !== undefined);
+  /** 方块格图层换成的样子：只换状态时写 [open=true]，引擎接到原来的方块上 */
+  const cellState = (def) => (def.block || '') + stateSuffix(def.state);
+  /** 十级裂纹的贴图，第一次用到时取 */
+  let cracks = null;
+  const crackStages = () => (cracks ??= Promise.all(Array.from({ length: 10 }, (_, i) => ctx.resources.texture(`minecraft:block/destroy_stage_${i}`))));
+  /**
+   * 方块表面的挖掘裂纹：照游戏的做法，按面的朝向把裂纹贴图平铺上去，颜色 × 裂纹 × 2。乘在画好的画面上，不改方块自己的贴图；
+   * 盖在每个网格下面，跟着它们显示、隐藏、转动。在 setup 里建，返回 (0–1, 不透明度) => void
+   */
+  async function crackOn(object, order) {
+    const maps = await crackStages();
+    const uniforms = { uCrack: { value: maps[0] }, uAlpha: { value: 1 } };
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: `
+    attribute vec2 crackUv;
+    varying vec2 vUv;
+    void main() {
+      vUv = crackUv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+      // 混合是 目标 × 写出的值 × 2。写进线性的画面时，先把倍数换算过去，看起来和在 sRGB 里乘一样
+      fragmentShader: `
+    uniform sampler2D uCrack;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = textureGrad(uCrack, fract(vUv), dFdx(vUv), dFdy(vUv));
+      if (c.a < 0.1) discard;
+      vec3 k = mix(vec3(1.0), sRGBTransferOETF(c).rgb * 2.0, uAlpha);
+      if (linearToOutputTexel(vec4(0.5)).r < 0.6) k = pow(k, vec3(2.2));
+      gl_FragColor = vec4(k * 0.5, 1.0);
+    }`,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -10,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.DstColorFactor,
+      blendDst: THREE.SrcColorFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    disposables.push(material);
+    const under = [];
+    object.traverse((o) => o.isMesh && under.push(o));
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const over = under.map((mesh) => {
+      const from = mesh.geometry;
+      const at = from.attributes.position;
+      const uv = new Float32Array(at.count * 2);
+      const n = from.index ? from.index.count : at.count;
+      for (let i = 0; i + 2 < n; i += 3) {
+        const [p, q, r] = [i, i + 1, i + 2].map((k) => (from.index ? from.index.getX(k) : k));
+        a.fromBufferAttribute(at, p);
+        b.fromBufferAttribute(at, q).sub(a);
+        c.fromBufferAttribute(at, r).sub(a);
+        b.cross(c);
+        const [x, y, z] = [Math.abs(b.x), Math.abs(b.y), Math.abs(b.z)];
+        for (const k of [p, q, r]) {
+          uv[k * 2] = x > y && x > z ? at.getZ(k) : at.getX(k);
+          uv[k * 2 + 1] = y >= x && y >= z ? at.getZ(k) : at.getY(k);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', at);
+      g.setAttribute('crackUv', new THREE.BufferAttribute(uv, 2));
+      if (from.index) g.setIndex(from.index);
+      disposables.push(g);
+      const cover = new THREE.Mesh(g, material);
+      cover.frustumCulled = false;
+      cover.renderOrder = order + 0.0005;
+      // 点选时点到的是下面的方块
+      cover.raycast = () => undefined;
+      cover.visible = false;
+      mesh.add(cover);
+      return cover;
+    });
+    return (value, opacity) => {
+      const stage = Math.min(10, Math.floor(value * 10 + 1e-6)) - 1;
+      const on = stage >= 0 && opacity > 0;
+      for (const m of over) m.visible = on;
+      if (!on) return;
+      uniforms.uCrack.value = maps[stage];
+      uniforms.uAlpha.value = opacity;
+    };
+  }
+  /**
+   * 结构里单独动的格子：把方块格图层的属性加到各自那一格上。同一格（门的上下两半算一个）可以有几个，按图层顺序叠加：
+   * 位置、旋转相加，缩放、不透明度相乘，换样子和开合以后面的为准。只在图层的可见区间里起作用，出了区间回到原样
+   */
+  async function cellPoser(def, defs, handle, mesh, index) {
+    const cells = new Map();
+    defs.forEach((d, i) => {
+      const cell = mesh.cells[i];
+      if (!cell) {
+        ctx.warn(`structure layer ${def.id} has no block at ${d.at.join(', ')}`);
+        return;
+      }
+      if (!cells.has(cell)) cells.set(cell, { cell, layers: [], ids: [] });
+      cells.get(cell).layers.push(d.id);
+    });
+    const groups = [...cells.values()];
+    // 碎裂时整个结构的网格里也有这些格子：没碎的时候藏起来
+    if (def.shatter)
+      for (const g of groups)
+        for (let i = 0; i < handle.blockCount; i++) {
+          const b = handle.block(i);
+          if (g.cell.cells.some(([x, y, z]) => b.x === x && b.y === y && b.z === z)) g.ids.push(i);
+        }
+    // 半透明要用的数据在 setup 里就建好，update 里不建对象
+    for (const g of groups)
+      if (def.shatter || defs.some((d) => g.layers.includes(d.id) && writes(d, 'opacity'))) {
+        g.cell.set({ opacity: 0.5 });
+        g.cell.set();
+      }
+    for (const g of groups) if (defs.some((d) => g.layers.includes(d.id) && writes(d, 'crack'))) g.crack = await crackOn(g.cell.object, index);
+    const own = new Map();
+    const still = [0, 0, 0];
+    return {
+      add: (layer) => own.set(layer.def.id, layer),
+      pose(flying) {
+        for (const g of groups) {
+          const o = g.cell.object;
+          o.position.set(0, 0, 0);
+          euler.set(0, 0, 0, 'YXZ');
+          o.scale.set(1, 1, 1);
+          const look = { state: '', open: null, opacity: 1 };
+          let crack = 0;
+          for (const id of g.layers) {
+            const b = own.get(id);
+            if (!b) continue;
+            const e = b.timed ? 1e-9 : 0;
+            if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
+            const v = (p) => sample(b.tracks[p], b.time);
+            o.position.x += v('x');
+            o.position.y += v('y');
+            o.position.z += v('z');
+            euler.x += v('rotX') * DEG;
+            euler.y += v('rotY') * DEG;
+            euler.z += v('rotZ') * DEG;
+            o.scale.multiply(stretched(v, scaleV));
+            look.opacity *= Math.min(1, Math.max(0, v('opacity')));
+            if (cellState(b.def)) look.state = cellState(b.def);
+            if (writes(b.def, 'open')) look.open = v('open');
+            if (writes(b.def, 'crack')) crack = v('crack');
+          }
+          o.quaternion.setFromEuler(euler);
+          for (const i of g.ids) if (!flying || look.opacity === 0) mesh.setBlock(i, still, 1, 0);
+          if (flying) look.opacity = 0;
+          g.cell.set(look);
+          if (g.crack) g.crack(crack, look.opacity);
+        }
+        if (def.shatter) mesh.commit();
+      },
+    };
+  }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}) }) : null;
+    const cellDefs = doc.layers.filter((d) => d.type === 'cell' && d.parent === def.id);
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}), ...(cellDefs.length > 0 ? { movable: cellDefs.map((d) => ({ at: d.at, ...(cellState(d) ? { states: [cellState(d)] } : {}) })) } : {}) }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
@@ -871,6 +1034,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
+    if (stage && !def.repeat && doc.layers.some((d) => d.type === 'fx' && (d.kind === 'rain' || d.kind === 'snow') && containerOf(d) === containerOf(def))) {
+      const [width, , depth] = handle.size;
+      const texture = new THREE.DataTexture(handle.tops(), width, depth, THREE.RedFormat, THREE.FloatType);
+      texture.needsUpdate = true;
+      disposables.push(texture);
+      roofs.set(def.id, { stage, texture, area: width * depth * def.size * def.size, layer: () => layers[index], offset: new THREE.Matrix4().makeTranslation(-width / 2, 0, -depth / 2) });
+    }
+    const cells = cellDefs.length > 0 ? await cellPoser(def, cellDefs, handle, mesh, index) : null;
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     holder.add(paintable(def, mesh.object));
@@ -888,13 +1059,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const apply = (visible, opacity, m, _draw, t) => {
       const flying = broken && visible ? broken(t, mesh.object.matrix) : null;
       if (flying && flying.gone) visible = false;
+      if (cells && visible) cells.pose(flying);
       holder.visible = visible;
       if (flying) holder.matrix.multiplyMatrices(fxBase(layers[index], holder.matrix), flying.frozen);
       else holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], ...(cells ? { addBone: cells.add } : {}) };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
   async function modelDraw(def, index, surface, stage, tracks, layerCopies, into) {
@@ -1081,6 +1253,47 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     for (const o of overlays) if (!o.add && o.touched.has(part)) share *= 1 - o.w;
     return share;
   }
+  const lensTurn = new THREE.Quaternion();
+  const lensAt = new THREE.Vector3();
+  const lensScale = new THREE.Vector3();
+  /** 每一帧都转过来正对镜头（投掷物、经验球）：镜头摆好以后再转。场景外的图层本来就正对着 */
+  function faceLens(holder, stage) {
+    if (!stage) return;
+    late.push(() => {
+      if (!holder.visible) return;
+      const { camera } = stage.comp;
+      camera.updateMatrixWorld();
+      holder.matrix.decompose(lensAt, lensTurn, lensScale);
+      holder.matrix.compose(lensAt, lensTurn.setFromRotationMatrix(camera.matrixWorld), lensScale);
+      holder.matrixWorldNeedsUpdate = true;
+    });
+  }
+  /** 掉在地上的物品：慢慢转、上下浮，多了叠成几份（ItemEntityRenderer）。给出每帧怎么动；不是掉落物时不动 */
+  function dropped(def, id, object, more) {
+    if (def.mode !== 'dropped') return { object, move: () => undefined };
+    const spin = new THREE.Object3D();
+    const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+    const thick = size.z > 0.25;
+    const rng = ctx.random(`drop:${id}`);
+    const start = rng.next() * Math.PI * 2;
+    const amount = def.amount || 1;
+    const pile = amount > 48 ? 5 : amount > 32 ? 4 : amount > 16 ? 3 : amount > 1 ? 2 : 1;
+    for (let i = 0; i < pile; i++) {
+      const o = i === 0 ? object : more();
+      const jitter = () => (i === 0 ? 0 : (rng.next() * 2 - 1) * (thick ? 0.5 : 0.15));
+      const part = new THREE.Object3D();
+      part.position.set(jitter(), jitter(), thick ? jitter() : (i - (pile - 1) / 2) * size.z * 1.5);
+      part.add(o);
+      spin.add(part);
+    }
+    return {
+      object: spin,
+      move(t) {
+        spin.position.y = Math.sin(t * 2 + start) * 0.2;
+        spin.rotation.y = t + start;
+      },
+    };
+  }
   async function roleDraw(def, surface, stage, tracks, into) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
@@ -1116,6 +1329,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     pivot.add(handle.object);
     holder.add(pivot);
     into.add(holder);
+    if (rig.billboard) faceLens(holder, stage);
     const present = presenter(def, surface, stage, tracks, holder);
     const parts = {};
     const joints = Object.entries(rig.parts).map(([name, part]) => {
@@ -1317,18 +1531,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const FX_ROWS = 4096;
   const FX_RANDOMS = 10;
   /** 位置 3、速度 3、大小的倍数、寿命、出生时刻；后面是第几批、第几张图、转角、明暗 */
-  const FX_BIRTH = 13;
+  const FX_BIRTH = 16;
   const fxTextures = (n) => Array.from({ length: n }, (_, i) => `uniform sampler2D uTex${i};`).join('\n');
   const fxSample = (n) => Array.from({ length: n }, (_, i) => `${i > 0 ? 'else ' : ''}if (vFrame == ${i}) c = textureGrad(uTex${i}, uv, dx, dy);`).join('\n  ');
-  const FX_VERTEX = `
+  const fxVertex = (n) => `
     attribute vec4 fxPlace;
     attribute vec4 fxColor;
-    attribute vec2 fxLook;
+    attribute vec4 fxLook;
+    uniform float uCrop[${n}];
     varying vec2 vUv;
     varying vec4 vColor;
     flat varying int vFrame;
     void main() {
-      vUv = position.xy + 0.5;
+      vUv = fxLook.zw + (position.xy + 0.5) * uCrop[int(fxLook.x + 0.5)];
       vColor = fxColor;
       vFrame = int(fxLook.x + 0.5);
       float c = cos(fxLook.y), s = sin(fxLook.y);
@@ -1385,7 +1600,59 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     disposables.push(geometry, material);
     return mesh;
   }
+  const ROPE_VERTEX = `
+    attribute vec4 fxColor;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main() {
+      vUv = uv;
+      vColor = fxColor;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const ropeFragment = (textured) => `
+    ${textured ? 'uniform sampler2D uTex;' : ''}
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main() {
+      vec4 c = ${textured ? 'textureGrad(uTex, vec2(vUv.x, fract(vUv.y)), dFdx(vUv), dFdy(vUv))' : 'vec4(1.0)'};
+      if (c.a < 0.5) discard;
+      gl_FragColor = vec4(c.rgb * vColor.rgb, vColor.a);
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 绳子分几段画 */
+  const ROPE_SEGMENTS = 48;
+  /**
+   * 挂在两点之间、长 length 的绳子（悬链线）。返回 (从起点数的长度, 位置) => void。
+   * 绷直时是直线；两头上下对齐时按几乎对齐的解，水平方向压扁
+   */
+  function hang(from, to, length) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const straight = Math.hypot(dx, dy, dz);
+    const level = Math.hypot(dx, dz);
+    const line = (s, out) => out.set(from.x + (dx * s) / length, from.y + (dy * s) / length, from.z + (dz * s) / length);
+    if (length <= straight * 1.00001 || length < 1e-6) return line;
+    const h = Math.max(level, length * 0.01);
+    const ratio = Math.sqrt(Math.max(0, length * length - dy * dy)) / h;
+    if (ratio < 1.00001) return line;
+    // sinh(x) / x = ratio
+    let x = ratio < 3 ? Math.sqrt(6 * (ratio - 1)) : Math.log(2 * ratio) + Math.log(Math.log(2 * ratio));
+    for (let i = 0; i < 8; i++) x -= (Math.sinh(x) - ratio * x) / (Math.cosh(x) - ratio);
+    const a = h / (2 * x);
+    const first = h / 2 - a * Math.asinh(dy / (2 * a * Math.sinh(x)));
+    const lowest = Math.sinh(-first / a);
+    const top = Math.sqrt(1 + lowest * lowest);
+    return (s, out) => {
+      const v = lowest + s / a;
+      const across = (first + a * Math.asinh(v)) / h;
+      return out.set(from.x + dx * across, from.y + a * (Math.sqrt(1 + v * v) - top), from.z + dz * across);
+    };
+  }
   const fxColor = new THREE.Color();
+  /** 有阻力时飞了 s 秒，等于没有阻力时飞了多少秒；往下掉了多少 */
+  const fxReach = (k, s) => (k > 1e-4 ? (1 - Math.exp(-k * s)) / k : s);
+  const fxFall = (v, s) => (v.drag > 1e-4 ? (v.gravity * (s - fxReach(v.drag, s))) / v.drag : 0.5 * v.gravity * s * s);
   const areaCorners = Array.from({ length: 4 }, () => new THREE.Vector3());
   const areaTo = new THREE.Vector3();
   const areaDir = new THREE.Vector3();
@@ -1451,6 +1718,153 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const box = containerOf(self.def);
     const surface = self.surface || (box === null ? null : surfaces.get(box));
     return surface ? surface.camera : lens || ctx.camera;
+  }
+
+  // ---- 天气（docs/animation-editor.md 13.5）----
+  /** 挡雨的结构最多认几个（大的优先） */
+  const MAX_ROOFS = 4;
+  /** 结构图层 → 每一柱多高。结构装好以后才有 */
+  const roofs = new Map();
+  /** 每个场景这一帧有多阴、闪得多亮；特效图层算完自己的时刻以后、画之前更新 */
+  const moods = [];
+  const WEATHER_HEAD = `
+    uniform vec3 uCentre, uBox, uOrigin, uFall;
+    uniform float uTime, uAmount, uCount, uBlock, uSpeed, uPixel;
+    uniform bool uFlat;
+    uniform int uSeed, uRoofs;
+    uniform mat4 uInto[${MAX_ROOFS}], uOut[${MAX_ROOFS}];
+    uniform highp sampler2D uTop0, uTop1, uTop2, uTop3;
+    varying vec2 vUv;
+    varying float vGain;
+    float rnd(int a, int b) {
+      uvec3 v = uvec3(uint(a), uint(b), uint(uSeed)) * 1664525u + 1013904223u;
+      v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+      v ^= v >> 16u;
+      v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+      return float(v.x >> 8u) / 16777216.0;
+    }
+    float wrap(float v, float centre, float size) { return centre + mod(v - centre + size * 0.5, size) - size * 0.5; }
+    float topAt(int i, vec2 at) {
+      ivec2 q = ivec2(floor(at));
+      ivec2 s = i == 0 ? textureSize(uTop0, 0) : i == 1 ? textureSize(uTop1, 0) : i == 2 ? textureSize(uTop2, 0) : textureSize(uTop3, 0);
+      if (q.x < 0 || q.y < 0 || q.x >= s.x || q.y >= s.y) return -1.0;
+      return i == 0 ? texelFetch(uTop0, q, 0).r : i == 1 ? texelFetch(uTop1, q, 0).r : i == 2 ? texelFetch(uTop2, q, 0).r : texelFetch(uTop3, q, 0).r;
+    }
+    // 雨点增减时一颗颗淡进淡出
+    float share(int id, float count) { return clamp((uAmount * 1.05 - float(id) / count) * 20.0, 0.0, 1.0); }
+    // 离镜头太近的、箱子边上的淡掉
+    float edge(vec3 p) {
+      if (uFlat) return 1.0;
+      vec3 rim = abs(p - uCentre) / (uBox * 0.5);
+      return (1.0 - smoothstep(0.8, 1.0, max(rim.x, max(rim.y, rim.z)))) * smoothstep(1.0, 3.5, distance(p, cameraPosition) / uBlock);
+    }
+    float pixels(vec4 clip) { return projectionMatrix[1][1] * uPixel * 0.5 / (projectionMatrix[3][3] > 0.5 ? 1.0 : max(clip.w, 1e-3)); }
+  `;
+  const dropVertex = (snow) => `${WEATHER_HEAD}
+    void main() {
+      int id = gl_InstanceID;
+      vUv = uv;
+      vec3 seat = vec3(rnd(id, 1), rnd(id, 2), rnd(id, 3));
+      float own = rnd(id, 4);
+      vec3 p;
+      p.y = wrap(seat.y * uBox.y - uSpeed * (${snow ? '0.6 + 0.8' : '0.85 + 0.3'} * own) * uTime, uCentre.y, uBox.y);
+      vec2 slide = uFall.xz * (uOrigin.y - p.y);
+      ${snow ? 'slide += uBlock * 0.35 * vec2(sin(uTime * (0.5 + seat.x) + 6.28 * seat.z), sin(uTime * (0.4 + seat.z) + 6.28 * own));' : ''}
+      p.x = wrap(seat.x * uBox.x + slide.x, uCentre.x, uBox.x);
+      p.z = uFlat ? uCentre.z : wrap(seat.z * uBox.z + slide.y, uCentre.z, uBox.z);
+      float size = uBlock * (uFlat ? 0.5 + 0.7 * seat.z : 1.0);
+      vGain = share(id, uCount) * edge(p);
+      for (int i = 0; i < uRoofs; i++) {
+        vec3 c = (uInto[i] * vec4(p, 1.0)).xyz;
+        if (c.y < topAt(i, c.xz)) vGain = 0.0;
+      }
+      vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      float px = pixels(clip);
+      ${snow ? `float w = size * (0.05 + 0.05 * own);
+      float thin = max(1.0, 1.2 / (w * px));
+      vGain /= thin * thin;
+      vec4 at = viewMatrix * vec4(p, 1.0);
+      at.xy += position.xy * w * thin;
+      gl_Position = projectionMatrix * at;` : `float w = size * 0.017;
+      float thin = max(1.0, 1.1 / (w * px));
+      vGain /= sqrt(thin);
+      vec3 along = normalize(uFall);
+      vec3 side = cross(along, uFlat ? vec3(0.0, 0.0, 1.0) : cameraPosition - p);
+      side = length(side) > 1e-4 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+      p += side * position.x * w * thin + along * (position.y - 0.5) * size * (0.45 + 0.35 * own);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);`}
+      if (vGain <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    }`;
+  const dropFragment = (snow) => `
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    varying float vGain;
+    void main() {
+      gl_FragColor = vec4(uColor, uAlpha * vGain * ${snow ? '0.95' : '0.75 * (1.0 - 0.75 * vUv.y)'});
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 落地的水花：每颗水珠在一处蹦一下，下一轮换个地方 */
+  const SPLASH_LIFE = 0.32;
+  const SPLASH_VERTEX = `${WEATHER_HEAD}
+    uniform float uSplashes;
+    uniform bool uGround;
+    flat varying int vFrame;
+    void main() {
+      int id = gl_InstanceID;
+      float turn = uTime / ${SPLASH_LIFE} + rnd(id, 21);
+      int n = int(floor(turn));
+      float age = fract(turn);
+      vec2 at = vec2(rnd(id, 100 + n * 4), rnd(id, 101 + n * 4)) * uBox.xz;
+      vec3 p = vec3(wrap(at.x, uCentre.x, uBox.x), -1e9, wrap(at.y, uCentre.z, uBox.z));
+      if (uGround) p.y = uOrigin.y;
+      for (int i = 0; i < uRoofs; i++) {
+        vec3 c = (uInto[i] * vec4(p.x, uOrigin.y, p.z, 1.0)).xyz;
+        float h = topAt(i, c.xz);
+        if (h >= 0.0) p.y = max(p.y, (uOut[i] * vec4(c.x, h, c.z, 1.0)).y);
+      }
+      float big = rnd(id, 102 + n * 4);
+      vFrame = int(rnd(id, 103 + n * 4) * 4.0);
+      vGain = p.y < -1e8 ? 0.0 : share(id, uSplashes) * edge(vec3(p.x, uCentre.y, p.z)) * (1.0 - smoothstep(0.7, 1.0, age));
+      p.y += uBlock * (0.05 + (0.35 + 0.5 * big) * age * (1.0 - age));
+      p.xz += uBlock * 0.25 * age * (vec2(rnd(id, 5), rnd(id, 6)) - 0.5);
+      vUv = uv;
+      vec4 seen = viewMatrix * vec4(p, 1.0);
+      seen.xy += position.xy * uBlock * (0.2 + 0.12 * big);
+      gl_Position = vGain > 0.0 ? projectionMatrix * seen : vec4(2.0, 2.0, 2.0, 1.0);
+    }`;
+  const SPLASH_FRAGMENT = `
+    ${fxTextures(4)}
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    varying float vGain;
+    flat varying int vFrame;
+    void main() {
+      vec2 uv = vUv, dx = dFdx(uv), dy = dFdy(uv);
+      vec4 c = vec4(0.0);
+      ${fxSample(4)}
+      if (c.a < 0.1) discard;
+      gl_FragColor = vec4(mix(c.rgb, vec3(1.0), 0.35) * uColor, c.a * uAlpha * vGain);
+      #include <premultiplied_alpha_fragment>
+    }`;
+  /** 闪电的亮度：一下最亮，暗下去再闪一两下。s 是打下来以后几秒（按寿命折到 0.6 秒），a、b 随机 */
+  function strikeGlow(s, a, b) {
+    if (s < 0 || s >= 0.6) return 0;
+    const pulse = (at, k) => (s < at ? 0 : k * Math.exp(-(s - at) / 0.06));
+    return Math.min(1, pulse(0, 1) + pulse(0.1 + 0.07 * a, 0.5 + 0.4 * b) + pulse(0.26 + 0.1 * b, 0.45 * a) + 0.2 * Math.exp(-s / 0.15)) * (1 - THREE.MathUtils.smoothstep(s, 0.45, 0.6));
+  }
+  const greyHsl = new THREE.Color();
+  /** 天气里的天色：阴天发灰变暗，闪电时一片白 */
+  function moody(hex, mood) {
+    if (!mood || (mood.grey <= 0 && mood.flash <= 0)) return hex;
+    greyHsl.setHex(hex, THREE.LinearSRGBColorSpace);
+    const l = (0.3 * greyHsl.r + 0.59 * greyHsl.g + 0.11 * greyHsl.b) * 0.72;
+    const mix = (v, grey, white) => {
+      const g = v + (grey - v) * Math.min(1, mood.grey * 1.4);
+      return Math.min(1, g + (white - g) * Math.min(1, mood.flash * 0.9));
+    };
+    return greyHsl.setRGB(mix(greyHsl.r, l * 0.93, 0.8), mix(greyHsl.g, l * 0.98, 0.84), mix(greyHsl.b, l * 1.06, 0.95), THREE.LinearSRGBColorSpace).getHex(THREE.LinearSRGBColorSpace);
   }
 
   async function fxDraw(def, index, destination, stage) {
@@ -1532,10 +1946,336 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       return { draws, commit: () => undefined, unit: 1 };
     }
 
+    if (def.kind === 'rope') {
+      const style = def.rope || 'lead';
+      const chain = style === 'chain';
+      const particle = chain && !def.texture ? await ctx.resources.blockParticle(def.block || 'minecraft:iron_chain') : null;
+      const tex = particle ? particle.texture : chain ? await ctx.resources.texture(def.texture) : null;
+      // 白色是原来的颜色：拴绳的棕、钓鱼线的黑
+      const plain = def.color.toUpperCase() === '#FFFFFF';
+      if (style === 'lead') color.multiply(new THREE.Color('#80664D'));
+      else if (style === 'line' && plain) color.set('#141414');
+      const geometry = new THREE.InstancedBufferGeometry();
+      const corners = ROPE_SEGMENTS * 8;
+      const dynamic = (name, n) => {
+        const attribute = new THREE.BufferAttribute(new Float32Array(corners * n), n);
+        attribute.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(name, attribute);
+        return attribute;
+      };
+      const place = dynamic('position', 3);
+      const uv = dynamic('uv', 2);
+      const tone = dynamic('fxColor', 4);
+      const quads = [];
+      for (let i = 0; i < corners; i += 4) quads.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      geometry.setIndex(quads);
+      const m = material(ROPE_VERTEX, ropeFragment(chain), chain ? { uTex: { value: tex } } : {}, true);
+      m.side = THREE.DoubleSide;
+      holder.add(fxMesh(geometry, m, () => 1, stage, index));
+      const width = { lead: 0.06, line: 0.02, chain: 3 / 16 }[style];
+      const lit = !!stage && stage.lit && def.lit !== false;
+      const from = new THREE.Vector3();
+      const to = new THREE.Vector3();
+      const sway = new THREE.Vector3();
+      const side = new THREE.Vector3();
+      const along = new THREE.Vector3();
+      const wide = [new THREE.Vector3(), new THREE.Vector3()];
+      const light = new THREE.Color();
+      const world = new THREE.Vector3();
+      const points = Array.from({ length: ROPE_SEGMENTS + 1 }, () => new THREE.Vector3());
+      /** 一头在 t 时刻的位置（所在合成的坐标）。另一头没接东西时返回 false */
+      const endAt = (last, t, out) => {
+        const id = last ? def.target : def.start;
+        const held = byId.has(id) ? layers[byId.get(id)] : null;
+        if (last && !held) return false;
+        if (held) chainAt(held, t, emitter);
+        if (!last && held) emitter.multiply(localThen(self(), t, own));
+        else if (!last) chainAt(self(), t, emitter);
+        out.setFromMatrixPosition(emitter);
+        return true;
+      };
+      late.push(() => {
+        if (!now.visible) return;
+        const t = now.t;
+        fxBase(self(), holder.matrix);
+        holder.matrixWorldNeedsUpdate = true;
+        const drawn = Math.min(1, Math.max(0, now.draw));
+        endAt(false, t, from);
+        const block = v.size * Math.hypot(emitter.elements[0], emitter.elements[1], emitter.elements[2]);
+        const tied = endAt(true, t, to);
+        if (!tied) to.set(from.x, from.y - (v.reach * block) / v.size, from.z);
+        const straight = from.distanceTo(to);
+        const length = straight * (tied ? 1 + Math.max(0, sample(self().tracks.slack, t)) : 1);
+        holder.visible = drawn > 0 && straight > 1e-6;
+        if (!holder.visible) return;
+        const at = hang(from, to, length);
+        // 两头动的时候，中间跟不上，过头再荡回来：当成一个挂在绳子中间的摆，取它在过去这段时间里的响应
+        at(length / 2, p);
+        const sag = tied ? Math.max(0, (from.y + to.y) / 2 - p.y) : length / 2;
+        sway.set(0, 0, 0);
+        if (sag > block * 0.02) {
+          const w = Math.sqrt(28 / Math.max(0.3, sag / block));
+          const step = 3 / (0.24 * w) / 32;
+          let total = 0;
+          for (let i = 1; i <= 32; i++) {
+            const k = Math.exp(-0.24 * w * i * step) * Math.sin(0.97 * w * i * step);
+            total += k;
+            endAt(false, t - i * step, p);
+            if (tied) p.add((endAt(true, t - i * step, q), q)).multiplyScalar(0.5);
+            sway.addScaledVector(p, k);
+          }
+          sway.divideScalar(total).sub(tied ? p.copy(from).add(to).multiplyScalar(0.5) : from).setY(0);
+          // 荡得越远越费劲，最多荡到和下垂的深度一样
+          const off = sway.length();
+          if (off > 1e-6) sway.multiplyScalar((sag * Math.tanh(off / sag)) / off);
+        }
+        for (let i = 0; i <= ROPE_SEGMENTS; i++) {
+          const u = (i / ROPE_SEGMENTS) * drawn;
+          at(length * u, points[i]).addScaledVector(sway, tied ? 4 * u * (1 - u) : u * u);
+        }
+        // 两片十字交叉的带子；侧面取和两头连线垂直的水平方向，整根绳子不打转
+        side.set(from.z - to.z, 0, to.x - from.x);
+        if (side.lengthSq() < 1e-6 * straight * straight) side.set(0, 0, 1);
+        side.normalize();
+        const emission = glow();
+        const half = (width * block) / 2;
+        for (let i = 0; i < ROPE_SEGMENTS; i++) {
+          const [a, b] = [points[i], points[i + 1]];
+          along.subVectors(b, a).normalize().cross(side).normalize();
+          wide[0].addVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
+          wide[1].subVectors(side, along).multiplyScalar(half * Math.SQRT1_2);
+          const shade = style === 'lead' && i % 2 === 1 ? 0.45 : 1;
+          // fxLight 自己要用 fxColor，先算灯光
+          if (lit) fxLight(stage.lighting, world.copy(a).applyMatrix4(holder.matrix), light);
+          else light.setRGB(1, 1, 1);
+          fxColor.setRGB(color.r * (light.r + emission), color.g * (light.g + emission), color.b * (light.b + emission));
+          for (let k = 0; k < 2; k++) {
+            const n = i * 8 + k * 4;
+            const w = wide[k];
+            place.setXYZ(n, a.x - w.x, a.y - w.y, a.z - w.z);
+            place.setXYZ(n + 1, a.x + w.x, a.y + w.y, a.z + w.z);
+            place.setXYZ(n + 2, b.x + w.x, b.y + w.y, b.z + w.z);
+            place.setXYZ(n + 3, b.x - w.x, b.y - w.y, b.z - w.z);
+            const [v0, v1] = [i, i + 1].map((j) => (length * drawn * j) / ROPE_SEGMENTS / block);
+            uv.setXY(n, (k * 3) / 16, v0);
+            uv.setXY(n + 1, (k * 3 + 3) / 16, v0);
+            uv.setXY(n + 2, (k * 3 + 3) / 16, v1);
+            uv.setXY(n + 3, (k * 3) / 16, v1);
+            for (let c = 0; c < 4; c++) tone.setXYZW(n + c, fxColor.r * shade, fxColor.g * shade, fxColor.b * shade, now.opacity);
+          }
+        }
+        place.needsUpdate = uv.needsUpdate = tone.needsUpdate = true;
+      });
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
+    if (def.kind === 'rain' || def.kind === 'snow') {
+      const snow = def.kind === 'snow';
+      const none = new THREE.DataTexture(new Float32Array([-1]), 1, 1, THREE.RedFormat, THREE.FloatType);
+      none.needsUpdate = true;
+      disposables.push(none);
+      const shared = {
+        uCentre: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(v.radius * 2, v.radius * 1.6, v.radius * 2) }, uOrigin: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -1, 0) },
+        uTime: { value: 0 }, uAmount: { value: 1 }, uCount: { value: v.count }, uBlock: { value: v.size }, uSpeed: { value: v.speed }, uPixel: { value: ctx.stage.height * ctx.stage.pixelScale }, uFlat: { value: !stage },
+        uSeed: { value: def.seed }, uRoofs: { value: 0 }, uInto: { value: Array.from({ length: MAX_ROOFS }, () => new THREE.Matrix4()) }, uOut: { value: Array.from({ length: MAX_ROOFS }, () => new THREE.Matrix4()) },
+        uTop0: { value: none }, uTop1: { value: none }, uTop2: { value: none }, uTop3: { value: none },
+        uColor: { value: new THREE.Color() }, uAlpha: { value: 1 },
+      };
+      if (!stage) shared.uBox.value.set(ctx.stage.width * 1.2, ctx.stage.height * 1.2, 1);
+      const quad = () => {
+        const g = new THREE.InstancedBufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        return g;
+      };
+      // 不透明度之外还有多少颗要画：一颗都看不见的不交给显卡
+      const alive = (n) => () => Math.min(n, Math.ceil(n * shared.uAmount.value * 1.05));
+      const drops = material(dropVertex(snow), dropFragment(snow), shared, false);
+      drops.side = THREE.DoubleSide;
+      holder.add(fxMesh(quad(), drops, alive(v.count), stage, index));
+      if (!snow && v.splash > 0 && stage) {
+        const drip = await Promise.all([0, 1, 2, 3].map((i) => ctx.resources.texture(`minecraft:particle/splash_${i}`)));
+        const u = { ...shared, uSplashes: { value: v.splash }, uGround: { value: def.ground === true } };
+        drip.forEach((tex, i) => (u[`uTex${i}`] = { value: tex }));
+        holder.add(fxMesh(quad(), material(SPLASH_VERTEX, SPLASH_FRAGMENT, u, false), alive(v.splash), stage, index + 0.001));
+      }
+      const size = v.size;
+      const covers = [];
+      const lit = !!stage && stage.lit && def.lit !== false;
+      const amountOf = () => (now.visible ? Math.min(1, Math.max(0, sample(self().tracks.amount, now.t))) : 0);
+      if (stage && v.overcast > 0) moods.push(() => (stage.mood.grey = Math.max(stage.mood.grey, v.overcast * amountOf() * now.opacity)));
+      late.push(() => {
+        const amount = amountOf();
+        shared.uAmount.value = amount;
+        holder.visible = amount > 0;
+        if (!holder.visible) return;
+        const e = now.matrix.elements;
+        shared.uTime.value = now.t;
+        shared.uAlpha.value = now.opacity;
+        shared.uOrigin.value.set(e[12], e[13], e[14]);
+        // 图层往哪边歪，雨就往哪边斜；最多斜到 75°
+        p.set(-e[4], -e[5], -e[6]).normalize();
+        const steep = Math.max(0.26, -p.y);
+        shared.uFall.value.set(p.x / steep, -1, p.z / steep);
+        const cam = fxCamera(self(), stage);
+        if (stage) {
+          cam.updateMatrixWorld();
+          cam.getWorldDirection(q);
+          shared.uCentre.value.setFromMatrixPosition(cam.matrixWorld).addScaledVector(q, v.radius * 0.7);
+        } else shared.uCentre.value.set(0, 0, 0);
+        shared.uBlock.value = size;
+        let n = 0;
+        if (stage) {
+          covers.length = 0;
+          for (const [id, roof] of roofs) {
+            const l = layers[byId.get(id)];
+            if (roof.stage === stage && l.visible) covers.push(roof);
+          }
+          covers.sort((a, b) => b.area - a.area);
+          for (; n < Math.min(MAX_ROOFS, covers.length); n++) {
+            const roof = covers[n];
+            const l = roof.layer();
+            shared.uOut.value[n].copy(l.world).scale(scaleV.setScalar(l.unit)).multiply(roof.offset);
+            shared.uInto.value[n].copy(shared.uOut.value[n]).invert();
+            shared[`uTop${n}`].value = roof.texture;
+          }
+          for (let i = n; i < MAX_ROOFS; i++) shared[`uTop${i}`].value = none;
+        }
+        shared.uRoofs.value = n;
+        const glowing = glow();
+        const tone = shared.uColor.value;
+        if (lit) {
+          fxLight(stage.lighting, shared.uCentre.value, tone);
+          tone.setRGB(color.r * (Math.min(1.6, tone.r) + glowing), color.g * (Math.min(1.6, tone.g) + glowing), color.b * (Math.min(1.6, tone.b) + glowing));
+        } else tone.copy(color).multiplyScalar(1 + glowing);
+      });
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
+    if (def.kind === 'lightning') {
+      const TRUNK = 14;
+      const FORKS = 3;
+      const TWIGS = 5;
+      const SHELLS = [[0.09, 1], [0.26, 0.35], [0.7, 0.12]];
+      const pieces = TRUNK + FORKS * TWIGS;
+      const vertices = pieces * SHELLS.length * 16;
+      const geometry = new THREE.InstancedBufferGeometry();
+      const place = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+      place.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('position', place);
+      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+      const tone = new THREE.BufferAttribute(new Float32Array(vertices * 4), 4);
+      tone.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('fxColor', tone);
+      const quads = [];
+      for (let i = 0; i < vertices; i += 4) quads.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      geometry.setIndex(quads);
+      const m = material(ROPE_VERTEX, ropeFragment(false), {}, false);
+      m.side = THREE.DoubleSide;
+      // 一层层光叠起来
+      m.userData.blend = 'add';
+      holder.add(fxMesh(geometry, m, () => 1, stage, index));
+      const rng = ctx.random(`lightning:${def.id}:${def.seed}`);
+      const table = Float32Array.from({ length: 4096 }, () => rng.next());
+      const r = (strike, i) => table[(((strike * 131 + i) % 4096) + 4096) % 4096];
+      const timeOf = (k) => start + (v.every > 0 ? (k + (k > 0 ? 0.6 * r(k, 0) : 0)) * v.every : 0);
+      /** 这一刻是第几道、有多亮 */
+      const state = { strike: 0, glow: 0 };
+      const flash = () => {
+        const last = v.every > 0 ? Math.max(0, Math.floor((now.t - start) / v.every)) : 0;
+        state.strike = last > 0 && now.t < timeOf(last) ? last - 1 : last;
+        const s = ((now.t - timeOf(state.strike)) * 0.6) / v.life;
+        state.glow = now.visible ? strikeGlow(s, r(state.strike, 1), r(state.strike, 2)) : 0;
+        return state.glow * now.opacity;
+      };
+      if (stage) {
+        const used = doc.layers.filter((l) => l.type === 'light' && l.kind === 'ambient' && containerOf(l) === containerOf(def)).length;
+        stage.flashes = (stage.flashes || 0) + 1;
+        const entry = stage.lit && v.flash > 0 && used + stage.flashes <= 8 ? { color: color.getHex(), intensity: 0 } : null;
+        if (entry) stage.lighting.ambient.push(entry);
+        moods.push(() => {
+          const k = flash() * v.flash;
+          stage.mood.flash = Math.max(stage.mood.flash, k);
+          if (entry) entry.intensity = Math.min(64, 1.8 * k);
+        });
+      } else moods.push(flash);
+      const points = [new THREE.Vector3(), new THREE.Vector3()];
+      late.push(() => {
+        holder.visible = now.visible && state.glow > 0;
+        if (!holder.visible) return;
+        fxBase(self(), base);
+        const target = byId.has(def.target) ? layers[byId.get(def.target)] : null;
+        if (target) p.setFromMatrixPosition(base.multiply(chainAt(target, now.t, own)));
+        else p.setFromMatrixPosition(now.matrix);
+        holder.matrix.makeTranslation(p);
+        holder.matrixWorldNeedsUpdate = true;
+        const k = state.strike;
+        const height = v.reach;
+        const angle = r(k, 3) * Math.PI * 2;
+        const away = v.radius * Math.sqrt(r(k, 4));
+        const foot = [Math.cos(angle) * away, Math.sin(angle) * away];
+        let at = 0;
+        const bright = Math.min(1, state.glow * 1.6) * now.opacity;
+        const lift = 1 + glow();
+        const strip = (a, b, thick) => {
+          for (const [width, alpha] of SHELLS) {
+            const w = (width * thick * v.size) / 2;
+            // 方形的截面，上下相接，同原版
+            for (const [x0, z0, x1, z1] of [[-w, -w, w, -w], [w, -w, w, w], [w, w, -w, w], [-w, w, -w, -w]]) {
+              place.setXYZ(at, a.x + x0, a.y, a.z + z0);
+              place.setXYZ(at + 1, a.x + x1, a.y, a.z + z1);
+              place.setXYZ(at + 2, b.x + x1, b.y, b.z + z1);
+              place.setXYZ(at + 3, b.x + x0, b.y, b.z + z0);
+              for (let c = 0; c < 4; c++) tone.setXYZW(at + c, color.r * lift, color.g * lift, color.b * lift, alpha * bright);
+              at += 4;
+            }
+          }
+        };
+        // 主干从落点往上左右乱拐，越往上偏得越远；岔枝从半空往下伸，没到地面就断了
+        const step = height / TRUNK;
+        const trunk = [];
+        let [x, z] = foot;
+        for (let i = 0; i <= TRUNK; i++) {
+          trunk.push([x, i * step, z]);
+          x += (r(k, 10 + i * 2) - 0.5) * step * 1.1;
+          z += (r(k, 11 + i * 2) - 0.5) * step * 1.1;
+        }
+        for (let i = 0; i < TRUNK; i++) strip(points[0].fromArray(trunk[i]), points[1].fromArray(trunk[i + 1]), 1);
+        for (let f = 0; f < FORKS; f++) {
+          const from = 4 + Math.floor(r(k, 60 + f) * (TRUNK - 5));
+          let [bx, by, bz] = trunk[from];
+          const lean = r(k, 70 + f) * Math.PI * 2;
+          for (let i = 0; i < TWIGS; i++) {
+            points[0].set(bx, by, bz);
+            bx += (Math.cos(lean) * 0.7 + (r(k, 80 + f * 20 + i * 2) - 0.5) * 1.2) * step * 0.7;
+            bz += (Math.sin(lean) * 0.7 + (r(k, 81 + f * 20 + i * 2) - 0.5) * 1.2) * step * 0.7;
+            by = Math.max(0, by - step * 0.7);
+            strip(points[0], points[1].set(bx, by, bz), 0.6 * (1 - i / (TWIGS + 1)));
+          }
+        }
+        place.needsUpdate = tone.needsUpdate = true;
+      });
+      return { draws, commit: () => undefined, unit: 1 };
+    }
+
     // 自己选了贴图时每批都用它，爆炸就不要中间那几团火光了
-    const parts = def.texture ? [{ ...fx.parts[def.kind].at(-1), share: 1, frames: [def.texture] }] : fx.parts[def.kind];
+    const debris = def.kind === 'debris';
+    const step = def.kind === 'step';
+    const chip = debris || step ? def.texture || (def.block || (step ? 'minecraft:grass_block' : 'minecraft:stone')) + stateSuffix(def.state) : null;
+    const parts = def.texture || debris ? [{ ...(debris ? fx.parts.debris[0] : fx.parts[def.kind].at(-1)), share: 1, frames: [chip || def.texture] }] : fx.parts[def.kind].map((part) => (part.bits ? { ...part, frames: [chip] } : part));
     const ids = [...new Set(parts.flatMap((part) => part.frames))];
-    const frames = await Promise.all(ids.map((id) => ctx.resources.texture(id)));
+    /** 方块贴图自己的颜色（草、树叶），只乘在碎屑上 */
+    const chipColor = new THREE.Color(1, 1, 1);
+    const frames = await Promise.all(
+      ids.map(async (id) => {
+        if (id !== chip || def.texture) return ctx.resources.texture(id);
+        const particle = await ctx.resources.blockParticle(id);
+        chipColor.set(particle.color);
+        return particle.texture;
+      }),
+    );
+    if (debris) color.multiply(chipColor);
     const cells = frames.map(() => new THREE.Vector4(0, 0, 1, 1));
     const strips = frames.map((tex) => ctx.resources.animation(tex));
     strips.forEach((a, i) => a && cells[i].set(...a.offset(0), a.repeat[0], a.repeat[1]));
@@ -1545,7 +2285,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     // 寿命最长的比 life 长三成，多留出这些位置
-    const room = def.kind === 'explosion' ? count : Math.ceil(count * 1.3) + 2;
+    const burst = fx.bursts.includes(def.kind) || (debris && v.emit === 0);
+    const room = burst ? count : Math.ceil(count * 1.3) + 2;
     const attribute = (name, n) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(room * n), n);
       a.setUsage(THREE.DynamicDrawUsage);
@@ -1554,15 +2295,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     const place = attribute('fxPlace', 4);
     const tone = attribute('fxColor', 4);
-    const looks = attribute('fxLook', 2);
+    const looks = attribute('fxLook', 4);
     let shown = 0;
-    const uniforms = { uCells: { value: cells } };
+    // 碎屑只取贴图上的一小块
+    const uniforms = { uCells: { value: cells }, uCrop: { value: ids.map((id) => (id === chip ? 0.25 : 1)) } };
     frames.forEach((tex, i) => (uniforms[`uTex${i}`] = { value: tex }));
-    holder.add(fxMesh(geometry, material(FX_VERTEX, fxFragment(frames.length), uniforms, true), () => shown, stage, index));
+    holder.add(fxMesh(geometry, material(fxVertex(frames.length), fxFragment(frames.length), uniforms, true), () => shown, stage, index));
 
     const rng = ctx.random(`fx:${def.id}:${def.seed}`);
     const table = Float32Array.from({ length: FX_ROWS * FX_RANDOMS }, () => rng.next());
-    const burst = def.kind === 'explosion';
     const rate = burst ? 0 : count / v.life;
     const first = !burst && def.prewarm ? -Math.ceil(v.life * 1.3 * rate) : 0;
     const total = burst ? count : v.emit > 0 ? Math.max(1, Math.round(v.emit * rate)) : Infinity;
@@ -1604,8 +2345,59 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       b[8] = at;
       b[9] = part;
       b[10] = ids.indexOf(P.frames[Math.min(P.frames.length - 1, Math.floor(r(6) * P.frames.length))]);
-      b[11] = P.by === 'pick' ? Math.floor(r(3) * 4) * (Math.PI / 2) : 0;
+      b[11] = P.by === 'pick' && !P.upright ? Math.floor(r(3) * 4) * (Math.PI / 2) : 0;
       b[12] = P.shade + (1 - P.shade) * r(9);
+      if (P.gather) {
+        // 记住往哪里聚（出生时的中心）和从哪里来
+        q.set(p.x, p.y, p.z);
+        p.setFromMatrixPosition(emitter);
+        q.sub(p).toArray(b, 3);
+        p.toArray(b, 0);
+      }
+      if (step) {
+        // 站着不动时脚下不扬尘
+        const back = byId.has(def.target) ? layers[byId.get(def.target)] : self();
+        chainAt(back, at - 0.05, emitter);
+        own.copy(emitter);
+        chainAt(back, at, emitter);
+        if (Math.hypot(emitter.elements[12] - own.elements[12], emitter.elements[14] - own.elements[14]) < v.size * scale * 0.1) b[7] = 0;
+        if (source) emitter.multiply(localThen(self(), at, own));
+      }
+      if (P.bits) {
+        // 按像素对齐地裁一小块
+        b[13] = Math.floor(((r(7) * 71) % 1) * 13) / 16;
+        b[14] = Math.floor(((r(8) * 67) % 1) * 13) / 16;
+        b[11] = 0;
+      }
+      if (debris) {
+        // 从方块里各处往外崩；边敲边掉的从表面出来
+        q.set(r(1) * 2 - 1, r(2) * 2 - 1, r(3) * 2 - 1);
+        if (!burst) q.divideScalar(Math.max(1e-6, Math.abs(q.x), Math.abs(q.y), Math.abs(q.z)));
+        p.copy(q).multiplyScalar(v.radius).applyMatrix4(emitter);
+        q.x += (r(4) - 0.5) * 0.8;
+        q.y += 0.25 + r(5) * 0.6;
+        q.z += ((r(4) * 61) % 1) * 0.8 - 0.4;
+        q.transformDirection(emitter).multiplyScalar(v.speed * scale * (0.35 + 0.65 * r(6)));
+        p.toArray(b, 0);
+        q.toArray(b, 3);
+      }
+      if (P.bits) {
+        // 落地的时刻：高度先升后降，落过地面以后不会再上来，二分就行
+        b[15] = Infinity;
+        if (v.rest > 0 && v.gravity > 0) {
+          const floor = emitter.elements[13] - v.rest * scale + b[6] / 2;
+          const above = (s) => b[1] + b[4] * fxReach(v.drag, s) - fxFall(v, s) > floor;
+          if (!above(b[7])) {
+            let [x, y] = [0, b[7]];
+            for (let n = 0; n < 40; n++) {
+              const mid = (x + y) / 2;
+              if (above(mid)) x = mid;
+              else y = mid;
+            }
+            b[15] = y;
+          }
+        }
+      }
       births.set(i, b);
       return b;
     }
@@ -1613,6 +2405,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const order = Array.from({ length: room }, () => ({ i: 0, x: 0, y: 0, z: 0, depth: 0 }));
     const alive = [];
     const light = new THREE.Color();
+    const tints = parts.map((part) => (part.tint ? new THREE.Color(part.tint) : null));
+    const hueTmp = new THREE.Color();
+    const hueOf = (hue, i) => {
+      const row = (((i % FX_ROWS) + FX_ROWS) % FX_ROWS) * FX_RANDOMS;
+      const [x, y] = [(table[row + 9] * 71) % 1, (table[row + 7] * 67) % 1];
+      if (hue === 'rainbow') return hueTmp.setHSL(x, 0.95, 0.55);
+      return x < 0.25 ? hueTmp.setRGB(0.6 + y * 0.2, 0.6 + y * 0.3, y * 0.2, THREE.SRGBColorSpace) : hueTmp.setRGB(0.1 + y * 0.2, 0.4 + y * 0.3, y * 0.2, THREE.SRGBColorSpace);
+    };
     const finish = () => {
       shown = 0;
       if (!now.visible) return;
@@ -1637,10 +2437,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const b = birth(i);
         const s = t - b[8];
         if (s < -1e-9 || s >= b[7]) continue;
-        const k = v.drag;
-        const e = k > 1e-4 ? (1 - Math.exp(-k * s)) / k : s;
-        const fall = k > 1e-4 ? (v.gravity * (s - e)) / k : 0.5 * v.gravity * s * s;
-        p.set(b[0] + b[3] * e, b[1] + b[4] * e - fall, b[2] + b[5] * e).applyMatrix4(base);
+        const P = parts[b[9]];
+        const flown = P.bits ? Math.min(s, b[15]) : s;
+        const e = fxReach(v.drag, flown);
+        const fall = fxFall(v, flown) * (P.fall === undefined ? 1 : P.fall);
+        if (P.gather) {
+          // 起步慢，越近越快，同原版
+          const k = 1 - (s / b[7]) ** 2;
+          p.set(b[0] + b[3] * k, b[1] + b[4] * k, b[2] + b[5] * k);
+        } else p.set(b[0] + b[3] * e, b[1] + b[4] * e - fall, b[2] + b[5] * e);
+        if (P.sway) {
+          const wide = b[6] * P.sway;
+          p.x += wide * (Math.sin(s * (1.3 + b[12]) + b[8] * 7) - Math.sin(b[8] * 7));
+          p.z += wide * (Math.cos(s * (1.1 + b[12]) + b[8] * 5) - Math.cos(b[8] * 5));
+        }
+        p.applyMatrix4(base);
         const o = order[alive.length];
         o.i = i;
         o.x = p.x;
@@ -1658,9 +2469,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const age = Math.min(1, Math.max(0, (t - b[8]) / b[7]));
         const f = frameIndex[b[9]];
         place.setXYZW(shown, o.x, o.y, o.z, b[6] * grown * (P.grow[0] + (P.grow[1] - P.grow[0]) * age));
-        looks.setXY(shown, P.by === 'age' ? f[Math.min(f.length - 1, Math.floor(age * f.length))] : b[10], b[11]);
+        looks.setXYZW(shown, P.by === 'age' ? f[Math.min(f.length - 1, Math.floor(age * f.length))] : b[10], b[11], b[13], b[14]);
         fxColor.copy(color);
         if (colorTo) fxColor.lerp(colorTo, age);
+        if (P.bits && step) fxColor.multiply(chipColor);
+        if (P.hue) fxColor.multiply(hueOf(P.hue, o.i));
+        if (tints[b[9]]) fxColor.multiply(tints[b[9]]);
         let { r, g, b: blue } = fxColor.multiplyScalar(b[12] ** 2.2);
         if (stage && stage.lit && (typeof def.lit === 'boolean' ? def.lit : P.lit)) {
           fxLight(stage.lighting, o, light);
@@ -2254,9 +3068,44 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
   }
 
+  /** 能开合、有裂纹的单独一个方块：每一份各画各的，晚开始的份跟着晚 */
+  async function openingDraw(def, index, ids, copies, destination, stage, tracks) {
+    const handles = await Promise.all(ids.map((id) => ctx.resources.buildStructure({ size: [1, 1, 1], palette: ['minecraft:air', id], blocks: [1] }, { shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, movable: [{ at: [0, 0, 0] }] })));
+    const surface = { opacity: 1, emission: 0 };
+    const draws = await Promise.all(copies.map(async (c) => {
+      const mesh = (handles[c.block] || handles[0]).mesh();
+      const holder = new THREE.Object3D();
+      holder.matrixAutoUpdate = false;
+      holder.renderOrder = index;
+      mesh.object.position.set(-0.5, -0.5, -0.5);
+      if (mesh.cells[0]) mesh.cells[0].set({ opacity: 0.5 });
+      holder.add(dye(def, mesh.object));
+      if (!stage) orderLayer(holder, index, false);
+      holder.userData.layer = def.id;
+      destination.add(holder);
+      const crack = writes(def, 'crack') && mesh.cells[0] ? await crackOn(mesh.cells[0].object, index) : null;
+      const look = { open: null, opacity: 1 };
+      return {
+        apply: (visible, opacity, m, _draw, t) => {
+          holder.visible = visible;
+          if (!visible) return;
+          holder.matrix.copy(m);
+          holder.matrixWorldNeedsUpdate = true;
+          if (writes(def, 'open')) look.open = sample(tracks.open, t);
+          look.opacity = opacity;
+          if (mesh.cells[0]) mesh.cells[0].set(look);
+          if (crack) crack(sample(tracks.crack, t), opacity);
+          surface.emission = Math.max(0, sample(tracks.emission, t));
+          if (stage) stage.setSurface(holder, surface);
+        },
+      };
+    }));
+    return { draws, commit: () => undefined, unit: def.size };
+  }
+
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
-    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone' || def.type === 'cell') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.shatter) return shatterDraw(def, index, destination, stage, tracks);
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
@@ -2267,6 +3116,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (!groups.has(id)) groups.set(id, []);
         groups.get(id).push(i);
       });
+      if (writes(def, 'open') || writes(def, 'crack')) return openingDraw(def, index, ids, copies, destination, stage, tracks);
       const draws = new Array(copies.length);
       const insts = [];
       const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
@@ -2315,13 +3165,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       holder.renderOrder = index;
       let setOpacity;
       let setDraw = () => undefined;
+      let move = () => undefined;
       let maskBox = null;
       if (def.type === 'text' && stage) {
         const char = copies[i].char;
         holder.add(solidText(def, char).object);
         if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
         else if (i === 0) content.push({ object: holder });
-      } else if (def.type === 'item' && stage) holder.add(paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }))));
+      } else if (def.type === 'item' && stage) {
+        const item = await ctx.resources.item(def.item, { textures: def.textures });
+        const one = () => paintable(def, dye(def, item.single({ shading: !stage.lit })));
+        const drop = dropped(def, `${def.id}:${i}`, one(), one);
+        holder.add(drop.object);
+        move = drop.move;
+        if (def.mode === 'thrown') faceLens(holder, stage);
+      }
       if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
@@ -2331,12 +3189,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             holder.visible = visible;
             holder.matrix.copy(m);
             holder.matrixWorldNeedsUpdate = true;
+            move(t);
             present(visible, opacity, t);
           },
         });
         continue;
       } else if (def.type === 'item') {
-        const obj = paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single()));
+        const item = await ctx.resources.item(def.item, { textures: def.textures });
+        const one = () => paintable(def, dye(def, item.single()));
+        const drop = dropped(def, `${def.id}:${i}`, one(), one);
+        const obj = drop.object;
+        move = drop.move;
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
         holder.add(obj);
@@ -2377,10 +3240,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       holder.matrixAutoUpdate = false;
       destination.add(holder);
       draws.push({
-        apply: (visible, opacity, m, draw) => {
+        apply: (visible, opacity, m, draw, t) => {
           holder.visible = visible;
           holder.matrix.copy(m);
           holder.matrixWorldNeedsUpdate = true;
+          move(t);
           setOpacity(opacity);
           setDraw(draw);
         },
@@ -2474,7 +3338,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
-      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
+      stages.set(def.id, { mood: { grey: 0, flash: 0 }, scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
     }
   }
   // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
@@ -2511,8 +3375,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** 场景的画面处理（字段 look）在这一帧的值。对焦目标的位置和镜头要先算好 */
   const focusAt = new THREE.Vector3();
-  function lookAt(l, comp) {
+  function lookAt(l, comp, mood) {
     const look = l.def.look;
+    const tone = (from, to, k) => moody(mixHex(from, to, k || 0), mood);
+    const dull = mood ? 1 - mood.grey : 1;
     const t = l.time;
     const v = (p) => sample(l.tracks[p], t);
     const k = Math.min(1, Math.max(0, v('skyMix')));
@@ -2520,12 +3386,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines } = look;
     if (sky) {
       out.sky = {
-        top: mixHex(sky.top, sky.topTo, k), horizon: mixHex(sky.horizon, sky.horizonTo, k), ground: mixHex(sky.ground, sky.groundTo, k),
-        opacity: v('sky'), sunSize: sky.sunSize, sunGlow: Math.min(4, sky.sunGlow * Math.max(0, v('halo'))), glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor, sky.glowColorTo, Math.min(1, Math.max(0, v('haloMix')))) } : {}), clouds: v('clouds'), cloudColor: mixHex(sky.cloudColor), cloudStyle: sky.cloudStyle,
+        top: tone(sky.top, sky.topTo, k), horizon: tone(sky.horizon, sky.horizonTo, k), ground: tone(sky.ground, sky.groundTo, k),
+        opacity: v('sky'), sunSize: sky.sunSize * Math.max(0, 2 * dull - 1), sunGlow: Math.min(4, sky.sunGlow * Math.max(0, v('halo'))) * dull, glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor, sky.glowColorTo, Math.min(1, Math.max(0, v('haloMix')))) } : {}), clouds: v('clouds') + (1 - dull) * 0.5, cloudColor: tone(sky.cloudColor), cloudStyle: sky.cloudStyle,
         cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
       };
     }
-    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: mixHex(fog.color, fog.colorTo, k) } : {}) };
+    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
     if (focus) {
       const target = focus.target ? layers[byId.get(focus.target)] : null;
       if (target) focusAt.setFromMatrixPosition(target.world);
@@ -2758,7 +3624,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
-  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0) layers[l.parent].bones.push(l);
+  for (const l of layers) if ((l.def.type === 'bone' || l.def.type === 'cell') && l.parent >= 0) layers[l.parent].bones.push(l);
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {
@@ -3013,6 +3879,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
+      if (moods.length > 0) {
+        for (const stage of stages.values()) stage.mood.grey = stage.mood.flash = 0;
+        for (const update of moods) update();
+        for (const { mood, lighting } of stages.values()) {
+          if (!lighting || mood.grey <= 0) continue;
+          for (const light of lighting.directional) light.intensity *= 1 - 0.75 * mood.grey;
+        }
+      }
       for (const l of layers) if (l.aim) l.aim(l, l.time);
       for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       for (const finish of late) finish();
@@ -3020,7 +3894,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       for (const [id, stage] of stages) {
         const l = layers[byId.get(id)];
-        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp));
+        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp, moods.length > 0 ? stage.mood : null));
       }
       started = true;
     },

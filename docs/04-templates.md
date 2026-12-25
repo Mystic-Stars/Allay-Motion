@@ -141,6 +141,7 @@ export interface SetupContext {
     texture(id: string, opts: { optional: true; filter?: 'nearest' | 'linear' }): Promise<THREE.Texture | null>;   // 没有时是 null、不记警告（按版本依次试路径）
     block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
     block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
+    blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<{ texture: THREE.Texture; color: string }>;  // 方块掉碎屑时用的贴图和要乘的颜色
     item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle | null>;
     item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>; // textures 换掉其中几张贴图：{ 原来的 ID: 换成的 ID }，block() 也有
     player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;

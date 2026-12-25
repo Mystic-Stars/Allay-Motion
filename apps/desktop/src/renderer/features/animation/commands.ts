@@ -8,10 +8,10 @@ import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, C
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType, isPartLayer } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
-import { docDuration, resolveDoc, type ResolvedDoc } from '../../../shared/animation/resolve';
+import { docDuration, resolveDoc, resolveShared, type ResolvedDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -28,9 +28,16 @@ import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
+import { applyBlockMotion, CELL_MOTIONS, withCell, type CellMotion } from '../../../shared/animation/cells';
+import { CREATURES } from '../../../shared/animation/creatures';
+import { seatLayer, throwLayer } from '../../../shared/animation/flight';
+import { creatureTitle } from './creatureLabels';
+import { blockDisplayName, blockName, isRegisteredBlock } from '../structure-editor/blocks';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
-import { FX_COLORS } from '../../../shared/animation/fx';
+import { FX_COLORS, FX_KINDS } from '../../../shared/animation/fx';
+import { addWeather, WEATHERS } from '../../../shared/animation/weather';
+import { compositionOf } from '../../../shared/animation/limbs';
 import { ModelIdSchema } from '../../../shared/models';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
@@ -106,6 +113,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
     case 'model':
       return LayerSchema.parse({ id, name, type, props: { y: -200, rotY: -25 } });
     case 'bone':
+      return LayerSchema.parse({ id, name, type, props: {} });
+    case 'cell':
       return LayerSchema.parse({ id, name, type, props: {} });
     case 'light':
       return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
@@ -191,6 +200,17 @@ export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | 
   return id;
 }
 
+/** 新绳子：选中了能接的图层就接在它身上，粗细跟着它的大小 */
+function ropeFields(parent?: string): Partial<Layer> {
+  const cur = currentAnimation();
+  const ui = useAnimationUi.getState();
+  const held = cur?.doc.layers.find((l) => l.id === ui.layer);
+  const home = parent ?? (cur && sceneForNew(cur.doc, 'fx', ui.inside, ui.layer)) ?? ui.inside;
+  const start = cur && held && held.type !== 'adjust' && !isPartLayer(held.type) && held.id !== home && compositionOf(cur.doc, held.id) === (home ?? null) ? held : null;
+  const size = start && (start.type === 'player' || start.type === 'entity' || start.type === 'block') && typeof start.size === 'number' ? { size: start.size } : {};
+  return { kind: 'rope', name: t('anim.fx.kinds.rope'), color: '#FFFFFF', props: {}, ...size, ...(start && { start: start.id }) } as Partial<Layer>;
+}
+
 /** 给模型的一块骨骼加骨骼图层；已经有了就用那一条 */
 export function withBoneLayer(doc: AnimationDoc, model: string, bone: string): { doc: AnimationDoc; id: string } {
   const old = doc.layers.find((l) => l.type === 'bone' && l.parent === model && l.bone === bone);
@@ -267,6 +287,34 @@ export async function groundRole(layer: string, path = false): Promise<number | 
       if (l.links) delete l.links.y;
     }) : setProp(layer, 'y', Math.round(y! * 100) / 100, at));
   return ok ? (keys?.length ?? 1) : null;
+}
+
+/** 图层所在（或就是）的那个结构的 ID；没选结构、不是这类图层时为 null */
+export function structureOfLayer(doc: AnimationDoc, layer: string): string | null {
+  const { layers } = resolveShared(doc);
+  const own = layers.find((l) => l.id === layer);
+  const home = own?.type === 'cell' ? layers.find((l) => l.id === own.parent) : own;
+  return home?.type === 'structure' && home.structure ? home.structure : null;
+}
+/** 方块的名字，给新图层用 */
+export const blockTitle = (state: string) => {
+  const id = state.replace(/\[.*$/, '');
+  return (isRegisteredBlock(id) ? blockDisplayName(id, i18next.language) : blockName(id, null, i18next.language.startsWith('zh') ? 'zh-CN' : 'en')).replace(/^.*:/, '');
+};
+
+/** 一键打开、关上、隐藏、出现（12.12）。结构要先读进来，读的时候动画改过就不写 */
+export async function moveBlock(layer: string, motion: CellMotion): Promise<boolean> {
+  const before = currentAnimation()?.doc;
+  if (!before) return false;
+  const id = structureOfLayer(before, layer);
+  const structure = id ? await loadStructureForEngine(id) : null;
+  if (currentAnimation()?.doc !== before) return false;
+  const moved = applyBlockMotion(before, layer, { motion, t: editTime() }, easeEval, structure?.data ?? null, blockTitle, t('anim.cells.debris'));
+  if ('error' in moved) {
+    notify('error', t(`anim.cells.errors.${moved.error}`));
+    return false;
+  }
+  return withOrigin({ labelKey: 'anim.history.blockMotion', source: 'command' }, () => replaceDoc(moved.doc));
 }
 
 function layerIndex(id: string): number {
@@ -377,9 +425,30 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     hideInPalette: true,
     enabled: isAnimationActive,
     // parent 不写时放进当前打开的合成；选中了三维场景时放进那个场景。light 是灯的种类，只用于灯光图层
-    input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
+    input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional(), entity: z.enum(CREATURES).optional(), fx: z.enum(FX_KINDS).optional() })
+      .refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"').refine((v) => v.entity === undefined || v.type === 'entity', 'entity needs type "entity"').refine((v) => v.fx === undefined || v.type === 'fx', 'fx needs type "fx"'),
     output: z.string().nullable(),
-    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) }),
+    run: ({ type, parent, light, entity, fx }) => addLayer(type, { ...(fx === 'rope' ? ropeFields(parent) : fx && { kind: fx, name: t(`anim.fx.kinds.${fx}`), ...FX_COLORS[fx] }), ...(parent !== undefined && { parent }), ...(entity !== undefined && { entity, name: creatureTitle(entity) }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) } as Partial<Layer>),
+  }),
+  defineCommand({
+    id: 'animAddWeather',
+    titleKey: 'anim.commands.weather',
+    effect: 'write',
+    undoLabelKey: 'anim.history.weather',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // parent 不写时放进选中的、打开着的场景；雷暴是一层大雨加一层远处的闪电
+    input: z.strictObject({ weather: z.enum(WEATHERS), parent: LayerIdInput.optional() }),
+    output: z.string().nullable(),
+    run: ({ weather, parent }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return null;
+      const ui = useAnimationUi.getState();
+      const r = addWeather(doc, weather, parent ?? sceneForNew(doc, 'fx', ui.inside, ui.layer) ?? ui.inside, { rain: t('anim.fx.kinds.rain'), snow: t('anim.fx.kinds.snow'), lightning: t('anim.fx.kinds.lightning') });
+      if (!r || !replaceDoc(r.doc)) return null;
+      useAnimationUi.getState().select({ layer: r.id, key: null });
+      return r.id;
+    },
   }),
   defineCommand({
     id: 'animAddModel',
@@ -413,6 +482,103 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
       useAnimationUi.getState().select({ layer: id, key: null });
       useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [id]: true } }));
       return id;
+    },
+  }),
+  defineCommand({
+    id: 'animAddCell',
+    titleKey: 'anim.commands.addCell',
+    effect: 'write',
+    undoLabelKey: 'anim.history.cell',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 结构图层的一格，加成它下面的方块格图层；已经有了就选中那一个。state 是那一格的方块状态，用来取名
+    input: z.strictObject({ layer: LayerIdInput, at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]), state: z.string().max(4096).optional() }),
+    output: z.string().nullable(),
+    run: ({ layer, at, state }) => {
+      useAnimationUi.setState({ picking: null });
+      const doc = currentAnimation()?.doc;
+      const home = doc?.layers.find((l) => l.id === layer);
+      if (!doc || home?.type !== 'structure' || home.locked) return null;
+      if (home.repeat) {
+        notify('error', t('anim.cells.errors.repeat'));
+        return null;
+      }
+      const made = withCell(doc, layer, at, state ? blockTitle(state) : t('anim.layerTypes.cell'));
+      if (!made || (made.doc !== doc && !replaceDoc(made.doc))) return null;
+      useAnimationUi.getState().select({ layer: made.id, key: null });
+      useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [made.id]: true } }));
+      return made.id;
+    },
+  }),
+  defineCommand({
+    id: 'animPickCell',
+    titleKey: 'anim.commands.pickCell',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'structure' && l.structure !== '' && !l.locked && !l.repeat) === true;
+    },
+    // 接下来在画面上点一格：给它加方块格图层。再来一次取消
+    input: z.strictObject({ layer: LayerIdInput }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const { picking, layer: selected } = useAnimationUi.getState();
+      const layer = input?.layer ?? selected;
+      const on = layer !== null && picking !== layer;
+      useAnimationUi.setState({ picking: on ? layer : null });
+      return on;
+    },
+  }),
+  defineCommand({
+    id: 'animBlockMotion',
+    titleKey: 'anim.commands.blockMotion',
+    effect: 'write',
+    undoLabelKey: 'anim.history.blockMotion',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, motion: z.enum(CELL_MOTIONS) }),
+    output: z.boolean(),
+    run: ({ layer, motion }) => moveBlock(layer, motion),
+  }),
+  defineCommand({
+    id: 'animThrowLayer',
+    titleKey: 'anim.commands.throw',
+    effect: 'write',
+    undoLabelKey: 'anim.history.throw',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, target: LayerIdInput, duration: z.number().min(0.05).max(60).optional(), height: z.number().min(0).max(100000).optional() }),
+    output: z.boolean(),
+    run: ({ layer, target, duration, height }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const r = throwLayer(doc, layer, { t: editTime(), to: { layer: target }, duration, height }, easeEval);
+      if ('error' in r) {
+        notify('error', t(`anim.flight.errors.${r.error}`));
+        return false;
+      }
+      return replaceDoc(r.doc);
+    },
+  }),
+  defineCommand({
+    id: 'animRideLayer',
+    titleKey: 'anim.commands.ride',
+    effect: 'write',
+    undoLabelKey: 'anim.history.ride',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, on: LayerIdInput }),
+    output: z.boolean(),
+    run: ({ layer, on }) => {
+      const doc = currentAnimation()?.doc;
+      if (!doc) return false;
+      const r = seatLayer(doc, layer, on);
+      if ('error' in r) {
+        notify('error', t(`anim.flight.errors.${r.error}`));
+        return false;
+      }
+      return replaceDoc(r.doc);
     },
   }),
   defineCommand({

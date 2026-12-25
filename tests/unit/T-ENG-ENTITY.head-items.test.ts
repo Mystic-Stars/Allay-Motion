@@ -38,7 +38,7 @@ function fakeResources(): EngineResources {
 describe('头上戴的物品（CustomHeadLayer）', () => {
   it('能戴的：人形怪几家（巨人除外）、灾厄村民、村民、流浪商人；Transforms 照各渲染器', () => {
     const heads = Object.fromEntries(Object.entries(ALL_ENTITY_MODELS).flatMap(([id, d]) => (d.head ? [[id.replace('minecraft:', ''), d.head]] : [])));
-    expect(Object.keys(heads).sort()).toEqual(['bogged', 'drowned', 'evoker', 'husk', 'illusioner', 'parched', 'piglin', 'piglin_brute', 'pillager', 'skeleton', 'stray', 'villager', 'vindicator', 'wandering_trader', 'wither_skeleton', 'zombie', 'zombie_villager', 'zombified_piglin']);
+    expect(Object.keys(heads).sort()).toEqual(['armor_stand', 'bogged', 'drowned', 'evoker', 'husk', 'illusioner', 'parched', 'piglin', 'piglin_brute', 'pillager', 'skeleton', 'stray', 'villager', 'vindicator', 'wandering_trader', 'wither_skeleton', 'zombie', 'zombie_villager', 'zombified_piglin']);
     expect(heads.zombie).toEqual(DEFAULT);
     expect(heads.villager).toEqual({ yOffset: -0.1171875, skullYOffset: -0.07421875, horizontalScale: 1 });
     expect(heads.zombie_villager).toEqual(heads.villager);

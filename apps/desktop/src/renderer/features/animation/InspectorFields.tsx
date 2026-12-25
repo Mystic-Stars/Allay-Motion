@@ -1,8 +1,10 @@
+import { isRainfall } from '../../../shared/animation/fx';
 import { isGrip, isIk, isOverlay, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
 import type { Joint } from '../../../shared/animation/creatures';
 import { ParamGroup } from '@allay/ui/editor';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, CELL_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { openingOfLayer } from '../../../shared/animation/cells';
 import { trigger } from '../../app/registry';
 import { lookProps } from '../../../shared/animation/scene3d';
 
@@ -74,8 +76,11 @@ export function patchLayer(id: string, patch: Record<string, unknown>): void {
 
 /** 描边绘制只对线和带描边的矩形、椭圆、自由形状有意义 */
 function drawable(layer: Layer): boolean {
-  return layer.type === 'line' || (layer.type === 'fx' && layer.kind === 'beam') || ((layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'shape') && layer.stroke !== undefined);
+  return layer.type === 'line' || (layer.type === 'fx' && (layer.kind === 'beam' || layer.kind === 'rope')) || ((layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'shape') && layer.stroke !== undefined);
 }
+
+/** 方块图层的开合：能开合的方块，或已经写了的 */
+const opens = (layer: Extract<Layer, { type: 'block' }>) => layer.props.open !== undefined || openingOfLayer(layer, null) !== null;
 
 /** 检查器里列出的属性：效果只给整组合成和调整层；调整层没有变换，只有不透明度和效果。
  * 灯只列对它起作用的；自发光只给三维场景里画出来的东西（inScene） */
@@ -83,6 +88,7 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const effects = layer.type === 'adjust' || (layer.type === 'group' && layer.composite === true);
   if (layer.type === 'adjust') return ['opacity', ...EFFECT_PROPS];
   if (layer.type === 'bone') return layer.ik ? [...BONE_PROPS, ...BONE_IK_PROPS] : [...BONE_PROPS];
+  if (layer.type === 'cell') return [...CELL_PROPS];
   if (layer.type === 'light') {
     const placed = placedLight(layer.kind);
     const place: AnimProp[] = [...(placed ? (['x', 'y', 'z'] as const) : []), ...(layer.kind !== 'ambient' && layer.kind !== 'point' ? (['rotX', 'rotY', 'rotZ'] as const) : [])];
@@ -96,6 +102,6 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const role = layer.type === 'player' || layer.type === 'entity' ? layer : null;
   const aims = role ? LIMB_NAMES.filter((l) => role.ik?.[l]) : [];
   const joints = role ? jointsOf(role) : [];
-  const base = ANIM_PROPS.filter((p) => !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isOverlay(p) || role?.overlays?.some((o) => p.endsWith(String(o.slot)))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  const base = ANIM_PROPS.filter((p) => (p !== 'open' || (layer.type === 'block' && opens(layer))) && (p !== 'crack' || layer.type === 'block') && (p !== 'amount' || (layer.type === 'fx' && isRainfall(layer.kind))) && (p !== 'slack' || (layer.type === 'fx' && layer.kind === 'rope')) && !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isOverlay(p) || role?.overlays?.some((o) => p.endsWith(String(o.slot)))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'facing' || ('face' in layer && layer.face)) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }
