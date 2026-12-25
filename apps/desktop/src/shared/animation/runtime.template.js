@@ -1194,7 +1194,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
       fill(t, now(t));
-      if (limbs.length === 0) handle.setPose(pose);
+      if (!waits) handle.setPose(pose);
     };
     const place = new THREE.Matrix4();
     /** 这几只手脚往哪儿够。at 不写时是这一帧；写了是角色所在合成的那个时刻 */
@@ -1210,10 +1210,88 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       });
       return out;
     };
-    /** 有手脚目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
+    // ---- 头看向目标（docs/animation-editor.md 6.28）----
+    const headPart = def.gaze && rig.parts.head;
+    const head = headPart && parts[headPart];
+    const turnKey = player ? 'bodyYaw' : 'yaw';
+    const eye = new THREE.Matrix4();
+    const faceM = new THREE.Matrix4();
+    const goalP = new THREE.Vector3();
+    const rayV = new THREE.Vector3();
+    /** 看着的点，在角色自己的坐标里（格，脚底是原点）。目标的位置取前一小段时间的平均，所以头跟得晚一点、起停都是软的 */
+    const gazeGoal = (l, v, at) => {
+      const time = at === undefined ? l.time : at;
+      const n = def.gaze.delay > 0 ? 12 : 1;
+      const sum = new THREE.Vector3();
+      const [x, y, z] = [v('gazeX'), v('gazeY'), v('gazeZ')];
+      for (let i = 0; i < n; i++) {
+        const back = n === 1 ? 0 : (2 * def.gaze.delay * (i + 0.5)) / n;
+        const base = goalBase(l, def.gaze, time - back);
+        goalP.set(x, y, z);
+        if (base) goalP.applyMatrix4(base);
+        sum.addScaledVector(goalP, n === 1 ? 1 : (2 / n) * Math.sin((Math.PI * (i + 0.5)) / n) ** 2);
+      }
+      chainAt(l, time, place);
+      place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, pivot.position.y, 0)).invert();
+      return sum.applyMatrix4(place);
+    };
+    /** 转到 a 度：快到限制时慢慢停住；转到身后就不看了，慢慢回正，不会从一边甩到另一边 */
+    const within = (a, limit) => {
+      const x = Math.abs(a);
+      const knee = limit * 0.6;
+      const soft = x <= knee || limit <= 0 ? Math.min(x, limit) : knee + (limit - knee) * (1 - Math.exp((knee - x) / (limit - knee)));
+      const k = Math.min(1, Math.max(0, (180 - x) / 50));
+      return Math.sign(a) * soft * k * k * (3 - 2 * k);
+    };
+    /** 改写 pose 里头（和身体）的转动。手打的头部转动、低头抬头叠加在上面 */
+    const gazeOn = (l, v, at) => {
+      const own = [head.x, head.y];
+      const w = Math.min(1, Math.max(0, v('gaze')));
+      pose[turnKey] = 0;
+      if (!(w > 0)) return;
+      const goal = gazeGoal(l, v, at);
+      head.x = 0;
+      head.y = 0;
+      const aimAt = () => {
+        handle.setPose(pose);
+        return handle.anchor(headPart, 'center', eye);
+      };
+      if (!aimAt()) return;
+      // 头不转时脸朝哪：转动从这里算起
+      faceM.copy(eye).setPosition(0, 0, 0).invert();
+      const angles = () => {
+        rayV.setFromMatrixPosition(eye);
+        rayV.subVectors(goal, rayV).applyMatrix4(faceM);
+        return [Math.atan2(rayV.x, rayV.z) / DEG, Math.atan2(rayV.y, Math.hypot(rayV.x, rayV.z)) / DEG];
+      };
+      let [yaw, pitch] = angles();
+      const body = gazeTurns(l) ? def.gaze.body * within(yaw, 90) : 0;
+      if (body) pose[turnKey] = -body * w;
+      const down = Math.min(def.gaze.limit, 70);
+      const set = () => {
+        head.y = -within(yaw - body, def.gaze.limit);
+        head.x = -within(pitch, down);
+      };
+      set();
+      // 头一转，眼睛的位置也动了：按转过之后的位置再算一次
+      aimAt();
+      const near = angles();
+      yaw = near[0];
+      pitch = near[1];
+      set();
+      head.x = own[0] + head.x * w;
+      head.y = own[1] + head.y * w;
+    };
+    const waits = limbs.length > 0 || !!head;
+    /** 有手脚目标、看着目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
     const aim = (l, t) => {
-      if (limbs.length === 0 || !holder.visible) return;
-      pose.reach = reach(l, limbs, now(t));
+      if (!waits || !holder.visible) return;
+      if (head) {
+        fill(t, now(t));
+        if (limbs.length > 0) pose.reach = {};
+        gazeOn(l, now(t));
+      }
+      if (limbs.length > 0) pose.reach = reach(l, limbs, now(t));
       handle.setPose(pose);
     };
     /** 部位在哪里（docs/animation-editor.md 6.27）。at 不写时是这一帧；needs 是要先够到的手脚 */
@@ -1222,8 +1300,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const name = rig.parts[joint];
       if (!name) return null;
       const v = at === undefined ? now(l.time) : (p) => linkAt(l, p, at);
-      const goals = needs.length > 0 ? reach(l, needs, v, at) : undefined;
+      const hands = needs.filter((n) => n !== 'gaze');
+      const goals = hands.length > 0 ? reach(l, hands, v, at) : undefined;
       fill(at === undefined ? l.time : at, v);
+      if (limbs.length > 0) pose.reach = {};
+      if (head) {
+        if (needs.includes('gaze')) gazeOn(l, v, at);
+        else pose[turnKey] = 0;
+      }
       if (limbs.length > 0) pose.reach = goals || {};
       handle.setPose(pose);
       const m = handle.anchor(name, where, out);
@@ -1234,7 +1318,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const restore = (l) => {
       if (!holder.visible) return;
       fill(l.time, now(l.time));
-      if (limbs.length > 0) aim(l, l.time);
+      if (waits) aim(l, l.time);
       else handle.setPose(pose);
     };
     return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)), aim, anchor, restore, pivot };
@@ -1348,8 +1432,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   function aimsOf(on, part) {
     const ik = on.def.ik;
     if (on.def.type === 'model') return on.bones.filter((b) => b.def.ik).map((b) => ({ name: b.def.id, target: targetOf(b.def.ik) }));
-    if (!ik) return [];
-    return ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((n) => ik[n] && (n === part || (ik.settle === true && n.endsWith('Foot')))).map((name) => ({ name, target: targetOf(ik[name]) }));
+    const out = !ik ? [] : ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((n) => ik[n] && (n === part || (ik.settle === true && n.endsWith('Foot')))).map((name) => ({ name, target: targetOf(ik[name]) }));
+    // 头看着目标时，头要转；身体也分担的话，全身都跟着转
+    if (on.def.gaze && (part === 'head' || gazeTurns(on))) out.push({ name: 'gaze', target: targetOf(on.def.gaze) });
+    return out;
+  }
+  const turning = new Map();
+  /** 看目标时身体要不要跟着转。目标自己挂在这个角色身上时不转：转了目标又跑，没有头 */
+  function gazeTurns(on) {
+    if (!turning.has(on)) {
+      turning.set(on, on.def.gaze.body > 0);
+      const target = targetOf(on.def.gaze);
+      if (target && uses(target, on, 'gaze', new Set())) turning.set(on, false);
+    }
+    return turning.get(on);
   }
   /** 算 l 的位置要不要先知道 host 的目标 name */
   function uses(l, host, name, seen) {
@@ -2904,8 +3000,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return l.parent >= 0 ? m.premultiply(baseOf(l).clone().invert()) : m;
   }
   for (const l of layers) {
-    if (!l.def.ik) continue;
-    for (const goal of l.def.type === 'bone' ? [l.def.ik] : Object.values(l.def.ik)) if (goal && byId.has(goal.target)) layers[byId.get(goal.target)].anchored = true;
+    if (!l.def.ik && !l.def.gaze) continue;
+    for (const goal of l.def.type === 'bone' ? [l.def.ik] : [...Object.values(l.def.ik || {}), l.def.gaze]) if (goal && byId.has(goal.target)) layers[byId.get(goal.target)].anchored = true;
   }
   for (const l of layers) if (l.def.look && l.def.look.focus && byId.has(l.def.look.focus.target)) layers[byId.get(l.def.look.focus.target)].anchored = true;
   for (let k = order.length - 1; k >= 0; k--) {

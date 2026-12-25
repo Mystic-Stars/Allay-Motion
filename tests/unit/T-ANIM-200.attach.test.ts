@@ -2,10 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ModelData } from '../../packages/assets/src';
-import { createAnchors } from '../../packages/engine/src/anchor';
-import { addLimbBends } from '../../packages/engine/src/limb-bend';
 import { createModelHandle } from '../../packages/engine/src/model-object';
-import { createPlayerModel } from '../../packages/engine/src/player-model';
 import { attachLayer, hostsFor, type AttachOptions } from '../../apps/desktop/src/shared/animation/attach';
 import { updateLayer } from '../../apps/desktop/src/renderer/features/animation/commands-edit';
 import type { EaseEval } from '../../apps/desktop/src/shared/animation/edit';
@@ -14,6 +11,7 @@ import { SOCKETS, socketsOf } from '../../apps/desktop/src/shared/animation/role
 import { AnimationDocSchema, newAnimationDoc, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { easingFn } from '../../packages/ui/src/editor/easing';
 import { runAnimation, THREE } from './helpers/anim-runtime';
+import { playerRig } from './helpers/player-rig';
 
 const ease: EaseEval = (e) => (e === undefined || e === 'hold' ? (x) => x : easingFn(e));
 const player = (props: object = {}, more: object = {}) => ({ id: 'p', name: 'P', type: 'player', size: 100, action: 'still', props, ...more });
@@ -22,32 +20,14 @@ const make = (layers: object[]) => AnimationDocSchema.parse({ ...newAnimationDoc
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(...a.map((v, i) => v - b[i]!));
 type Matrix = InstanceType<typeof THREE.Matrix4>;
 
-function worldOf(object: InstanceType<typeof THREE.Object3D>): Matrix {
-  const m = new THREE.Matrix4();
-  for (let o: typeof object | null = object; o; o = o.parent) {
-    if (o.matrixAutoUpdate) o.updateMatrix();
-    m.premultiply(o.matrix);
-  }
-  return m;
-}
-
 /** 跑一份动画：方块的世界矩阵、右手掌在舞台上的位置（直接量几何，不经过 anchor）、部位矩阵 */
 async function play(doc: AnimationDoc, roles: object = {}) {
   const palms: (() => number[])[] = [];
   const run = await runAnimation(doc, {}, undefined, {
     player: (async () => {
-      const model = createPlayerModel(new THREE.Texture());
-      const anchor = createAnchors(model.object, Object.entries(model.parts), true);
-      const bend = addLimbBends(model.parts, model.object);
-      const mesh = model.parts.rightArm.children.find((o) => 'geometry' in o) as InstanceType<typeof THREE.Mesh>;
-      const P = mesh.geometry.getAttribute('position');
-      const ends = Array.from({ length: P.count }, (_, i) => i).filter((i) => Math.abs(P.getY(i) - 10) < 1e-4);
-      palms.push(() => {
-        const sum = new THREE.Vector3();
-        for (const i of ends) sum.add(new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position'), i));
-        return sum.divideScalar(ends.length).applyMatrix4(worldOf(mesh)).toArray();
-      });
-      return { object: model.object, anchor, setPose: (p: Parameters<typeof model.setPose>[0]) => { model.setPose(p); bend(p.bends, p.reach); }, idleArms: () => ({ rightArm: [0, 0, 0], leftArm: [0, 0, 0] }) };
+      const rig = playerRig();
+      palms.push(rig.palm);
+      return rig.handle;
     }) as never,
     ...roles,
   });

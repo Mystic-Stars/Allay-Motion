@@ -199,7 +199,7 @@ export interface EditorHost {
 | `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
 | `set_animation` | 换整份文档 | 带修订号 |
 | `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
-| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`、`attach`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`、`attach`、`setGaze`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
 | `set_canvas` | 改画布 | 宽、高、帧率 |
 | `create_model` | 用方块拼一个小模型，加成图层；`insert: false` 时只存，返回的编号自己放进图层 | 最多 256 个方块，整面一种颜色或逐像素画，颜色可以带透明度。坐标和画面一致：右、上、朝观众。模型存进本机的模型库，加图层是一步撤销。没写进动画的、被换下来的旧版本，动画和撤销记录里都没有了就删掉；别的即使没有图层用也留到退出；存进过文件或模板的不删 |
 | `update_model` | 换掉一个模型图层的方块 | 要给整份方块；图层的位置、大小、关键帧不变 |

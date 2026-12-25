@@ -5,7 +5,7 @@
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
-import { holdLimb, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
 import { LIMB_NAMES } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
 import i18next from 'i18next';
@@ -397,6 +397,18 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
       const settings = { ...set, ...(create && { create: i18next.t('anim.limbs.targetName', { name: l?.name ?? '' }) }) };
       return limb ? setLimb(doc, layer, limb, settings, editTime(), easeEval) : setBoneAim(doc, layer, settings);
     }),
+  }),
+  defineCommand({
+    id: 'animSetGaze',
+    titleKey: 'anim.gaze.on',
+    effect: 'write',
+    undoLabelKey: 'anim.history.gaze',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // target 是图层，null 是固定的点；create 在脸前面新建空对象当目标；on: false 去掉
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), on: z.boolean().optional(), target: z.string().regex(LAYER_ID_RE).nullable().optional(), create: z.boolean().optional(), limit: z.number().min(0).max(180).optional(), body: z.number().min(0).max(1).optional(), delay: z.number().min(0).max(2).optional() }),
+    output: z.boolean(),
+    run: ({ layer, create, ...set }) => limbWrite((doc) => setGaze(doc, layer, { ...set, ...(create && { create: i18next.t('anim.limbs.targetName', { name: doc.layers.find((x) => x.id === layer)?.name ?? '' }) }) }, editTime(), easeEval)),
   }),
   defineCommand({
     id: 'animHoldLimb',

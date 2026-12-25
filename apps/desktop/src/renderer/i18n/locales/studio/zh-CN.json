@@ -141,6 +141,12 @@
         "linked": "位置、旋转或缩放链接着别的图层，先解除链接。"
       }
     },
+    "gaze": {
+      "on": "看向目标",
+      "limit": "最多转",
+      "body": "身体分担",
+      "delay": "跟上要"
+    },
     "limbs": {
       "on": "够到目标",
       "target": "目标",
@@ -474,6 +480,7 @@
       "toggleHidden": "隐藏或显示选中的图层"
     },
     "history": {
+      "gaze": "看向目标",
       "attach": "挂接",
       "limb": "手脚目标",
       "plantFeet": "踩实步伐",
@@ -750,6 +757,10 @@
       "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧"
     },
     "propNames": {
+      "gaze": "看向强度",
+      "gazeX": "看向 X",
+      "gazeY": "看向 Y",
+      "gazeZ": "看向 Z",
       "headX": "头部 X",
       "headY": "头部 Y",
       "headZ": "头部 Z",

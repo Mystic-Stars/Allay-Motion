@@ -141,6 +141,12 @@
         "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
       }
     },
+    "gaze": {
+      "on": "Look at target",
+      "limit": "Max turn",
+      "body": "Body share",
+      "delay": "Lag"
+    },
     "limbs": {
       "on": "Reach a goal",
       "target": "Target",
@@ -475,6 +481,7 @@
       "toggleHidden": "Hide or show selected layers"
     },
     "history": {
+      "gaze": "Look at target",
       "attach": "Attach",
       "limb": "Limb goal",
       "plantFeet": "Plant steps",
@@ -752,6 +759,10 @@
       "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
     },
     "propNames": {
+      "gaze": "Look strength",
+      "gazeX": "Look at X",
+      "gazeY": "Look at Y",
+      "gazeZ": "Look at Z",
       "headX": "Head X",
       "headY": "Head Y",
       "headZ": "Head Z",
