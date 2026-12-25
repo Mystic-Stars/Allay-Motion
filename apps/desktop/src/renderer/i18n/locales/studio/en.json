@@ -134,7 +134,7 @@
       "walk": "Plant steps",
       "holdHint": "Keep it where it is from the playhead on, however the character moves",
       "releaseHint": "Let go from the playhead on and return to the pose",
-      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. Run it again after changing the movement or speed",
+      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. On stairs or slopes of a structure each foot steps on its own level and the body rises with it (writes Y). Run it again after changing the movement or speed",
       "names": {
         "rightHand": "Right hand",
         "leftHand": "Left hand",

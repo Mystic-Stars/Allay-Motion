@@ -4,7 +4,7 @@ import type { LayerOperation } from '../local-animation';
 import { clipRange, placeClip, saveClip, type ClipContent, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
-import { groundPath, groundStructures, groundY, type GroundStructure } from './ground';
+import { groundPath, groundStructures, groundUnder, groundY, type GroundStructure } from './ground';
 import { fieldIssues, type FieldIssue } from './issues';
 import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
@@ -195,7 +195,10 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       case 'plantFeet': {
         if (op.op === 'setIk' && layer.type !== 'bone' && !op.limb) return fail(['limb'], 'name the limb: rightHand, leftHand, rightFoot or leftFoot');
         if (op.op !== 'setIk' && !hasLimbs(layer)) return fail(['id'], LIMB_ERRORS.layer[1]);
-        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease)
+        const resolved = resolveDoc(doc);
+        const under = op.op === 'plantFeet' ? groundStructures(resolved, op.id) : [];
+        if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for plantFeet');
+        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease, groundUnder(resolved, op.id, opts.ease, new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]))))
           : op.op === 'holdLimb' ? holdLimb(doc, op.id, op.limb, op.at, op.to, opts.ease)
             : layer.type === 'bone' ? setBoneAim(doc, op.id, op)
               : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);

@@ -39,7 +39,10 @@ import {
   updateParam,
   updateSound,
 } from '../../../shared/animation/params';
-import { docDuration } from '../../../shared/animation/resolve';
+import { groundUnder } from '../../../shared/animation/ground';
+import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
+import { withOrigin } from '../../stores/projectStore';
+import { structuresUnder } from './commands';
 import { descendants, removeLayer } from '../../../shared/animation/layers';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -437,7 +440,15 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     enabled: isAnimationActive,
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), from: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
     output: z.boolean(),
-    run: ({ layer, ...range }) => limbWrite((doc) => plantFeet(doc, layer, range, easeEval)),
+    // 脚下有结构时按它的高低踩；结构要先读进来，读的时候动画改过就不写
+    run: async ({ layer, ...range }) => {
+      const before = currentAnimation()?.doc;
+      if (!before) return false;
+      const under = resolveDoc(before);
+      const structures = await structuresUnder(under, layer);
+      if (currentAnimation()?.doc !== before) return false;
+      return withOrigin({ labelKey: 'anim.history.plantFeet', source: 'command' }, () => limbWrite((doc) => plantFeet(doc, layer, range, easeEval, groundUnder(under, layer, easeEval, structures))));
+    },
   }),
   defineCommand({
     id: 'animPlaceClip',

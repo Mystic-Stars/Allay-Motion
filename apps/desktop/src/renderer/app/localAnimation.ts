@@ -141,7 +141,7 @@ const NO_STRUCTURES: ReadonlyMap<string, GroundStructure> = new Map();
 
 /** 落地要踩的结构先读进来：写入本身是同步的 */
 async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
-  const ids = operations.flatMap((op) => (op.op === 'ground' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : []));
+  const ids = operations.flatMap((op) => (op.op === 'ground' || op.op === 'plantFeet' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : []));
   const out = new Map<string, GroundStructure>();
   for (const id of new Set(ids)) {
     const structure = await loadStructureForEngine(id);
