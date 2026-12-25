@@ -73,6 +73,9 @@ function reader(doc: ResolvedDoc, outer: number, ease: EaseEval, localClocks: bo
   return value;
 }
 
+/** 一条属性在图层自己时钟的 t 时刻的值，链接也算进去；所有图层取同一个时刻 */
+export const linkedValue = (doc: ResolvedDoc, l: ResolvedLayer, prop: AnimProp, t: number, ease: EaseEval): number => reader(doc, t, ease, false)(l, prop);
+
 /** 一次求出这一帧的链接值，源文档和未链接轨道保持原样。 */
 export function linkedFrame(doc: ResolvedDoc, outer: number, ease: EaseEval, localClocks = true): ResolvedDoc {
   if (!doc.layers.some((l) => l.links)) return doc;
