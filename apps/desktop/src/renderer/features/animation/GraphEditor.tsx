@@ -49,6 +49,7 @@ const COLORS: Record<AnimProp, string> = {
   opacity: 'var(--fg-muted)',
   open: 'var(--stage-enter)',
   progress: 'var(--stage-hold)',
+  facing: 'var(--stage-hold)',
   draw: 'var(--primary-text)',
   blur: 'var(--fg-subtle)',
   glow: 'var(--mark)',

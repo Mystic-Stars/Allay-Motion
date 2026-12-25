@@ -39,6 +39,9 @@ export function PathSection({ doc, layer }: { doc: AnimationDoc; layer: Layer })
           <Row label={t('anim.path.orient')}>
             <BooleanField value={p.orient} onChange={(v) => set({ ...p, orient: v })} label={t('anim.path.orient')} testId="anim-path-orient" />
           </Row>
+          <Row label={t('anim.path.flat')}>
+            <BooleanField value={p.flat === true} onChange={(v) => set({ ...p, flat: v })} label={t('anim.path.flat')} testId="anim-path-flat" />
+          </Row>
           <div className="flex gap-[5px] py-1">
             <Button variant="secondary" size="sm" onClick={addPoint} disabled={p.points.length >= 64} data-testid="anim-path-add">
               {t('anim.path.addPoint')}
