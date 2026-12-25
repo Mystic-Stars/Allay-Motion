@@ -1192,6 +1192,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
+    const hits = has('hurt') || has('fall');
+    const fallTo = def.fallTo || 'right';
+    // 侧着躺时身体的一半宽；仰着、趴着时是一半厚
+    const fall = { amount: 0, to: fallTo, half: player ? (fallTo === 'left' || fallTo === 'right' ? 0.47 : 0.22) : (fallTo === 'left' || fallTo === 'right' ? box[0] : Math.min(box[2], box[1])) / 2 };
     const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}), ...(face ? { face } : {}) };
     // 坐下、睡觉这类姿势完全不动，动作和速度也不起作用（检查器同时禁用这两项）；吃草、打滚这类只是不走
     const action = mode.mode === 'hold' ? 'still' : def.action;
@@ -1221,7 +1225,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const age = action === 'still' ? 0 : seconds * 20;
       const phase = seconds * (run ? 1.65 : 1) * Math.PI * 2;
       phaseAt = phase;
-      const stride = moving ? Math.min(1, Math.max(0, v('stride'))) * (run ? 0.9 : 0.55) : 0;
+      if (hits) {
+        pose.hurt = Math.min(1, Math.max(0, v('hurt')));
+        fall.amount = Math.min(1.2, Math.max(0, v('fall')));
+        pose.fall = fall;
+      }
+      // 倒下的时候腿不再走
+      const stride = moving ? Math.min(1, Math.max(0, v('stride'))) * (run ? 0.9 : 0.55) * Math.max(0, 1 - 2 * fall.amount) : 0;
       for (const j of joints) {
         j.rotation.x = v(j.x);
         j.rotation.y = v(j.y);

@@ -156,6 +156,20 @@
       "color": "披风颜色",
       "amount": "飘动幅度"
     },
+    "hit": {
+      "to": "往哪边倒",
+      "sides": {
+        "right": "右边",
+        "left": "左边",
+        "back": "后面",
+        "front": "前面"
+      },
+      "quick": "受击动作",
+      "hit": "受击",
+      "hitHint": "从播放头起红半秒",
+      "death": "死亡",
+      "deathHint": "从播放头起变红倒下，之后一直躺着"
+    },
     "face": {
       "title": "表情",
       "on": "会动的脸",
@@ -532,6 +546,7 @@
       "toggleHidden": "隐藏或显示选中的图层"
     },
     "history": {
+      "strike": "受击动作",
       "gaze": "看向目标",
       "attach": "挂接",
       "limb": "手脚目标",
@@ -809,6 +824,8 @@
       "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧"
     },
     "propNames": {
+      "hurt": "受伤变红",
+      "fall": "倒下",
       "eyeX": "眼珠左右",
       "eyeY": "眼珠上下",
       "lidRight": "右眼皮",

@@ -9,7 +9,7 @@ import { groundPath, groundStructures, groundY, type GroundStructure } from './g
 import { fieldIssues, type FieldIssue } from './issues';
 import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
-import { hasLimbs, holdLimb, plantFeet, setBoneAim, setGaze, setLimb, type LimbError } from './limbs';
+import { hasLimbs, holdLimb, plantFeet, setBoneAim, setGaze, setLimb, strike, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
@@ -202,6 +202,12 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         const set = setGaze(doc, op.id, settings, when ?? 0, opts.ease);
         if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], set.error === 'layer' ? 'only players and entities with a head can look at something' : LIMB_ERRORS[set.error][1]);
         ids.push(...set.added);
+        next = set.doc;
+        break;
+      }
+      case 'strike': {
+        const set = strike(doc, op.id, op.kind, op.at, opts.ease);
+        if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], set.error === 'layer' ? 'only players and entities can be struck' : LIMB_ERRORS[set.error][1]);
         next = set.doc;
         break;
       }

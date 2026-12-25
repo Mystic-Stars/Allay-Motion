@@ -302,6 +302,9 @@ export interface PlayerPose {
   cape?: CapePose;
   /** 部件再转一点 */
   swing?: PartSwings;
+  /** 受伤的红色（0–1）：皮肤和五官变红，盔甲、披风和手里的东西不变，和游戏一样 */
+  hurt?: number;
+  fall?: FallPose;
 }
 
 /**
@@ -319,6 +322,14 @@ export interface PlayerCape {
 export interface CapePose {
   top?: readonly [number, number];
   bottom?: readonly [number, number];
+}
+/** 倒下：绕脚底转到躺平。朝向是角色自己的前后左右 */
+export interface FallPose {
+  /** 0 站着，1 躺平；可以稍微过头 */
+  amount: number;
+  to?: 'left' | 'right' | 'front' | 'back';
+  /** 身体中线到着地那一面多远（格）：倒下时抬起这么多，不陷进地里。默认 0 */
+  half?: number;
 }
 /** 脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看 */
 export type FaceRect = readonly [number, number, number, number];
@@ -516,6 +527,7 @@ export interface EntityPose {
   reach?: LimbGoals;
   /** 部件再转一点，同 PlayerPose.swing */
   swing?: PartSwings;
+  fall?: FallPose;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */

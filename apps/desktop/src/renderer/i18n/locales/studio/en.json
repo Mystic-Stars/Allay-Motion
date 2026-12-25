@@ -156,6 +156,20 @@
       "color": "Cape color",
       "amount": "Cape motion"
     },
+    "hit": {
+      "to": "Fall toward",
+      "sides": {
+        "right": "Right",
+        "left": "Left",
+        "back": "Back",
+        "front": "Front"
+      },
+      "quick": "Damage",
+      "hit": "Hit",
+      "hitHint": "Red for half a second from the playhead",
+      "death": "Death",
+      "deathHint": "Turns red and falls over from the playhead, then stays down"
+    },
     "face": {
       "title": "Face",
       "on": "Animated face",
@@ -533,6 +547,7 @@
       "toggleHidden": "Hide or show selected layers"
     },
     "history": {
+      "strike": "Damage",
       "gaze": "Look at target",
       "attach": "Attach",
       "limb": "Limb goal",
@@ -811,6 +826,8 @@
       "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
     },
     "propNames": {
+      "hurt": "Hurt tint",
+      "fall": "Fall over",
       "eyeX": "Eyes sideways",
       "eyeY": "Eyes up/down",
       "lidRight": "Right eyelid",

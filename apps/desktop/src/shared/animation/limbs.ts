@@ -71,6 +71,34 @@ function placer(l: Role, t: number, solve: EaseEval): (p: Vec) => Vec {
   const half = base + height / 2;
   return (p) => apply(m, [p[0] * k[0], (p[1] - half) * k[1], p[2] * k[2]]).map((n, i) => n + at[i]!) as unknown as Vec;
 }
+/** 受击、死亡：从 at 起写上关键帧，别处的不动。受击红半秒；死亡变红，加速倒下，落地轻轻弹一下，之后一直躺着 */
+export function strike(source: AnimationDoc, id: string, kind: 'hit' | 'death', at: number, solve: EaseEval): LimbResult {
+  const resolved = resolveDoc(source).layers.find((l) => l.id === id);
+  if (resolved?.type !== 'player' && resolved?.type !== 'entity') return { error: 'layer' };
+  if (resolved.locked) return { error: 'locked' };
+  const doc = structuredClone(source);
+  const layer = doc.layers.find((l) => l.id === id) as EditableRole;
+  const t = (d: number) => round(at + d);
+  const write = (prop: 'hurt' | 'fall', keys: ClipKey[], end: number): boolean => {
+    if (layer.links?.[prop]) return false;
+    // 前一刻还是原来的值：不会从上一个关键帧慢慢红过来
+    const before = at > 0 ? [{ t: at, v: round(propValue(resolved, prop, Math.max(0, at - KEY_EPSILON), solve), 3), ease: 'linear' as const }] : [];
+    const [first, ...rest] = keys;
+    const all = [...before, { ...first!, t: before.length > 0 ? t(0.03) : first!.t }, ...rest];
+    const next = splice(resolved.props[prop] ?? 0, all, at, end, solve);
+    if (!next) return false;
+    layer.props[prop] = next;
+    return true;
+  };
+  const red: ClipKey[] = [{ t: t(0), v: 1, ease: kind === 'hit' ? 'hold' : 'linear' }, ...(kind === 'hit' ? [{ t: t(0.35), v: 1, ease: 'quadOut' as const }, { t: t(0.5), v: 0 }] : [])];
+  if (!write('hurt', red, kind === 'hit' ? t(0.5) : Infinity)) return { error: layer.links?.hurt ? 'linked' : 'tooMany' };
+  if (kind === 'death') {
+    const down: ClipKey[] = [{ t: t(0), v: 0, ease: 'quadIn' }, { t: t(0.55), v: 1, ease: 'quadOut' }, { t: t(0.65), v: 0.94, ease: 'quadIn' }, { t: t(0.76), v: 1 }];
+    if (!write('fall', down, Infinity)) return { error: layer.links?.fall ? 'linked' : 'tooMany' };
+  }
+  return { doc, added: [] };
+}
+
 /** 模型像素 → 格 */
 const blocks = (l: Role, p: Vec): Vec => [p[0] * pixel(l), (24 - p[1]) * pixel(l), -p[2] * pixel(l)];
 

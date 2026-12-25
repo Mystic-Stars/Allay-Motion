@@ -52,6 +52,7 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('saveClip'), id, name: z.string().trim().min(1).max(60), from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setIk'), id, limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional() }),
   z.strictObject({ op: z.literal('setGaze'), id, on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional(), limit: z.number().min(0).max(180).optional(), body: z.number().min(0).max(1).optional(), delay: z.number().min(0).max(2).optional() }),
+  z.strictObject({ op: z.literal('strike'), id, kind: z.enum(['hit', 'death']), at: time }),
   z.strictObject({ op: z.literal('holdLimb'), id, limb: z.enum(LIMB_NAMES), at: time, to: time.optional() }),
   z.strictObject({ op: z.literal('attach'), id, to: id.nullable(), part: z.string().min(1).max(256).optional(), at: time.optional(), split: z.boolean().optional(), snap: z.boolean().optional() }),
   z.strictObject({ op: z.literal('plantFeet'), id, from: time.optional(), to: time.optional() }),

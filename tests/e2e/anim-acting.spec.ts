@@ -265,3 +265,22 @@ test('T-ANIM-203 披风和延迟跟随：检查器里打开，改幅度，能撤
   await keys(page, wolf, 'x', [[0.2, -500], [0.8, 200]]);
   await film(page, 'tail', steps(0.1, 1.9, 16));
 });
+
+test('T-ANIM-204 受击和死亡：按钮从播放头起写关键帧，能撤销', async () => {
+  const page = await start();
+  const me = await actor(page, { size: 260 }, { rotY: 25 });
+  await dispatch(page, 'animUpdateLayer', { layer: me, fields: { armor: { chest: 'iron' }, items: { mainHand: 'minecraft:iron_sword' } } });
+  await seek(page, 0.2);
+  await ready(page);
+  await page.getByTestId('anim-strike-hit').click();
+  await expect.poll(async () => ((await near(page, me)).props.hurt as { keys: { t: number; v: number }[] } | undefined)?.keys.filter((k) => k.t >= 0.2).map((k) => [k.t, k.v])).toEqual([[0.2, 0], [0.23, 1], [0.55, 1], [0.7, 0]]);
+  await seek(page, 1);
+  await ready(page);
+  await page.getByTestId('anim-strike-death').click();
+  await expect.poll(async () => ((await near(page, me)).props.fall as { keys: { t: number }[] } | undefined)?.keys.at(-1)).toMatchObject({ t: 1.76, v: 1 });
+  await page.getByTestId('anim-fall-to').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('strike-panel.png') });
+  await film(page, 'strike', [0.15, 0.25, 0.4, 0.6, 0.75, ...steps(0.98, 1.9, 13)]);
+  await dispatch(page, 'undo');
+  expect((await near(page, me)).props).not.toHaveProperty('fall');
+});

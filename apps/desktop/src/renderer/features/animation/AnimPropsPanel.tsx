@@ -92,6 +92,8 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   ...Object.fromEntries(GRIPS.map((prop) => [prop, prop.endsWith('Scale') ? { step: 0.01, min: 0, max: 20 } : prop.includes('Rot') ? { step: 1, unit: '°' } : { step: 0.1 }])) as Record<typeof GRIPS[number], { step: number }>,
   ...Object.fromEntries(IK_PROPS.map((prop) => [prop, prop.endsWith('Ik') ? { step: 0.01, min: 0, max: 1 } : prop.endsWith('Pole') ? { step: 1, unit: '°' } : { step: 1 }])) as Record<typeof IK_PROPS[number], { step: number }>,
   ...Object.fromEntries(FACE_PROPS.map((prop) => [prop, { step: 0.01, min: faceMin(prop), max: 1 }])) as unknown as Record<FaceProp, { step: number; min: number; max: number }>,
+  hurt: { step: 0.01, min: 0, max: 1 },
+  fall: { step: 0.01, min: 0, max: 1.2 },
   gaze: { step: 0.01, min: 0, max: 1 },
   gazeX: { step: 1 },
   gazeY: { step: 1 },

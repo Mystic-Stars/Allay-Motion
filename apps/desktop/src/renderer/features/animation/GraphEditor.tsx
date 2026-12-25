@@ -85,6 +85,8 @@ const COLORS: Record<AnimProp, string> = {
   ...Object.fromEntries(GRIPS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : p.endsWith('Z') ? 'var(--danger)' : 'var(--primary-text)'])) as Record<typeof GRIPS[number], string>,
   ...Object.fromEntries(IK_PROPS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : p.endsWith('Z') ? 'var(--danger)' : 'var(--cue)'])) as Record<typeof IK_PROPS[number], string>,
   ...Object.fromEntries(FACE_PROPS.map((p) => [p, p.startsWith('eye') ? 'var(--mark)' : p.startsWith('lid') ? 'var(--stage-enter)' : p.startsWith('brow') ? 'var(--cue)' : 'var(--danger)'])) as Record<FaceProp, string>,
+  hurt: 'var(--danger)',
+  fall: 'var(--stage-enter)',
   gaze: 'var(--cue)',
   gazeX: 'var(--mark)',
   gazeY: 'var(--stage-enter)',

@@ -11,6 +11,7 @@
 // - 整个人：缩放 0.9375，模型空间往上挪 1.501 格后翻转到 y 朝上（脚底在原点），身体朝向 0 时正面朝 +z（南）。
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
 import { createAnchors } from './anchor';
+import { fallMatrix, hurtAlpha } from './fall';
 import { markLayer } from './shaders/scene';
 import type { PartRotation, PlayerHandle, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import { registerLit } from './lighting';
@@ -288,6 +289,10 @@ function buildPlayerRig(texture: THREE.Texture | null, slim: boolean): PlayerMod
         // 整个人往下 2 像素（世界里的格，在模型的缩放之外）
         model.matrix.premultiply(new THREE.Matrix4().makeTranslation(0, -CROUCH.drop, 0));
       }
+      const fallen = fallMatrix(pose.fall);
+      if (fallen) model.matrix.premultiply(fallen);
+      model.matrixWorldNeedsUpdate = true;
+      if (material) (material.uniforms.overlay!.value as THREE.Vector4).w = hurtAlpha(pose.hurt);
       // 头：模型空间里低头是 x 正（y 朝下的坐标系里）
       parts.head.rotation.x += rad(pose.headPitch ?? 0);
       parts.head.rotation.y += rad(pose.headYaw ?? 0);
@@ -464,6 +469,7 @@ export async function createPlayerHandle(
     bend?.(p.bends, p.reach);
     cape?.(p.cape);
     face?.setPose(p.face);
+    for (const m of face?.materials ?? []) (m.uniforms.overlay!.value as THREE.Vector4).w = hurtAlpha(p.hurt);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});

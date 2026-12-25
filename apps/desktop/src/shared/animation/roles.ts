@@ -68,17 +68,22 @@ export const EXPRESSIONS = {
 /** 皮肤上五官的默认位置（史蒂夫的脸），和引擎的 FACE_DEFAULTS 一样 */
 export const FACE_RECTS = { rightEye: [1, 4, 2, 1], leftEye: [5, 4, 2, 1], mouth: [3, 6, 2, 1] } as const;
 export const FACE_COLORS = ['iris', 'white', 'lid', 'brow', 'mouth'] as const;
+/** 受击变红、倒下（6.31），都是 0–1；倒下可以稍微过头 */
+export const HIT_PROPS = ['hurt', 'fall'] as const;
+export const isHit = (p: string): p is typeof HIT_PROPS[number] => HIT_PROPS.some((k) => k === p);
+export const FALLS = ['right', 'left', 'back', 'front'] as const;
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
+  hurt: 0, fall: 0,
   gaze: 1, gazeX: 0, gazeY: 0, gazeZ: 0,
   ...Object.fromEntries(FACE_PROPS.map((key) => [key, 0])) as Record<FaceProp, number>,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS, ...HIT_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
