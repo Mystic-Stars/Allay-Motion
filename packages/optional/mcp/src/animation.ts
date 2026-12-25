@@ -41,6 +41,7 @@ const operation = z.discriminatedUnion('op', [
     create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to look at, placed in front of the face'), at: t.optional(),
     limit: z.number().min(0).max(180).optional().describe('How far the head may turn, degrees, default 75'), body: z.number().min(0).max(1).optional().describe('Share of the turn taken by the whole body, default 0.2'), delay: z.number().min(0).max(2).optional().describe('Seconds the head lags behind the target, default 0.15'),
   }).describe('Make the head of a character keep looking at a layer or point'),
+  z.strictObject({ op: z.literal('strike'), id: layer, kind: z.enum(['hit', 'death']), at: t }).describe('Keyframe a red flash (hit), or a red flash and falling over for good (death), on a player or entity'),
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
   z.strictObject({
     op: z.literal('attach'), id: layer, to: layer.nullable().describe('Player, entity or model layer. null takes it off'), part: z.string().min(1).max(256).optional().describe('Part of the character (head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing, jaw) or bone name of the model'),

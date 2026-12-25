@@ -688,6 +688,17 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 测试：T-ANIM-203。
 
+### 6.31 受击变红和倒下
+
+玩家和生物都有两条属性，都能打关键帧：
+
+- `hurt`（0–1）：皮肤混进红色，1 是游戏里受伤的样子。盔甲、披风、手里的东西不变，和游戏一样。
+- `fall`（0–1.2）：绕脚底倒下，1 是躺平。`fallTo` 是往哪边：`right`（默认，同游戏）、`left`、`back`、`front`，角色自己的方向。倒下时同时抬起半个身子，不陷进地里；腿不再走。手上、头上挂着的东西跟着倒。
+
+检查器的“受击”“死亡”按钮从播放头起写好关键帧（命令 `animStrike { layer, kind, at? }`，MCP 是 `edit_layers` 的 `strike`）：受击红 0.35 秒再退掉；死亡变红，0.55 秒加速倒下，落地轻弹一下，之后一直躺着。已有的关键帧只换掉那一段。
+
+测试：T-ANIM-204。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -697,7 +708,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath`、`animSetFacing { layer, face }`（6.21.1，null 关掉） |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`（6.28）、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animStrike { layer, kind, at? }`（6.31）、`animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`（6.28）、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -789,6 +800,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 整条轨道自动平滑，首尾停稳或不减速 | T-ANIM-166（单元、端到端） | 是 | 没有 |
 | 整幅合成的上限按画布算，满了时新图层有地方放 | T-ANIM-167（`tests/unit/T-ANIM-167.composition-limit.test.ts`、`tests/engine/anim-scene3d.spec.ts`） | 是（1080p 14 份） | 没有 |
 | 挂在部位上：跟着手掌、骨骼的最后位置，挂上和取下不跳，双手握，乱序一致 | T-ANIM-200（`tests/unit/T-ANIM-200.attach.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
+| 受击变红和倒下：玩家和生物一样，躺平时贴着地，按钮写的关键帧不影响别处 | T-ANIM-204（`tests/unit/T-ANIM-204.strike.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 披风和延迟跟随：静止时不动，会落后、过头、停住，单独一帧和乱序一致，剪接不甩 | T-ANIM-203（`tests/unit/T-ANIM-203.sway.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 表情：不动时是原来的脸，眼珠不出眼眶，眨眼由种子和时间定，眼睛先于头 | T-ANIM-202（`tests/unit/T-ANIM-202.face.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |
 | 头看向目标：强度、限制、身体分担、晚一点跟上，绕到身后不甩头，乱序一致 | T-ANIM-201（`tests/unit/T-ANIM-201.gaze.test.ts`、`tests/e2e/anim-acting.spec.ts`） | 是 | 没有 |

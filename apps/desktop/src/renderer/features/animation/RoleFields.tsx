@@ -5,7 +5,7 @@ import { CaretDown, Plus, X } from '@phosphor-icons/react';
 import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FLAGS, joinVariant, PICKS, splitVariant, type Joint } from '../../../shared/animation/creatures';
-import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
+import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, FALLS, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
 import { hasLimbs } from '../../../shared/animation/limbs';
 import { trigger } from '../../app/registry';
 import { CreaturePicker } from './CreaturePicker';
@@ -112,6 +112,16 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       {layer.type === 'player' && <Row label={t('anim.role.crouch')} lead={<KeySpacer />}>
         <BooleanField value={layer.crouch} label={t('anim.role.crouch')} testId="anim-role-crouch" onChange={(crouch) => set({ crouch })} />
       </Row>}
+      {track('hurt')}
+      {track('fall')}
+      <Row label={t('anim.hit.to')} lead={<KeySpacer />}>
+        <EnumField value={layer.fallTo ?? 'right'} label={t('anim.hit.to')} testId="anim-fall-to" options={FALLS.map((value) => ({ value, label: t(`anim.hit.sides.${value}`) }))} onChange={(v) => set({ fallTo: v === 'right' ? undefined : v })} />
+      </Row>
+      <Row label={t('anim.hit.quick')} lead={<KeySpacer />}>
+        <div className="flex gap-1">
+          {(['hit', 'death'] as const).map((kind) => <Button key={kind} size="sm" variant="secondary" className="min-w-0 flex-1" title={t(`anim.hit.${kind}Hint`)} data-testid={`anim-strike-${kind}`} onClick={() => trigger('animStrike', { layer: layer.id, kind })}>{t(`anim.hit.${kind}`)}</Button>)}
+        </div>
+      </Row>
       {inScene && <Row label={t('anim.role.ground')} lead={<KeySpacer />}>
         <div className="flex gap-1">
           <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundHint')} data-testid="anim-role-ground" onClick={() => trigger('animGroundLayer', { layer: layer.id })}>{t('anim.role.groundNow')}</Button>

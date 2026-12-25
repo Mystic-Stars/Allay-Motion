@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, JOINTS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, FACE_PROPS, hasGaze, hasVariant, isWoolColor, jointsOf, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, FACE_PROPS, FALLS, hasGaze, hasVariant, isWoolColor, jointsOf, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -579,6 +579,8 @@ const roleFields = {
    * delay 目标动了以后头大约晚多少秒跟上
    */
   gaze: LimbAimSchema.extend({ limit: finite.min(0).max(180).default(75), body: finite.min(0).max(1).default(0.2), delay: finite.min(0).max(2).default(0.15) }).optional(),
+  /** 往哪边倒（6.31）：角色自己的左右前后，不写是右边，和游戏一样；倒多少是属性 fall */
+  fallTo: z.enum(FALLS).optional(),
   /** 哪些部件晚一点跟上（6.30） */
   sway: z.partialRecord(z.enum(JOINTS), SwaySchema).optional(),
 };

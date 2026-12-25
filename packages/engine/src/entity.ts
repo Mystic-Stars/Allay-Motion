@@ -1,6 +1,7 @@
 // ctx.resources.entity()（F5，docs/decisions.md“生物和方块实体模型的接口”）：按 entity-models.ts 的数据建模型，
 // 贴图运行时从资源栈取，明暗和玩家模型一样（游戏世界里实体的两盏光）。画面只由模板给的姿势决定。
 import { createAnchors } from './anchor';
+import { fallMatrix, hurtAlpha } from './fall';
 import { applySwings } from './swing';
 import { markLayer } from './shaders/scene';
 import type { ItemModelPart } from '@allay/assets';
@@ -49,9 +50,6 @@ export function rootOpsMatrix(ops: readonly RootOp[]): THREE.Matrix4 {
   }
   return half.clone().multiply(m).multiply(half);
 }
-
-/** 受伤时叠的红色：在乘完明暗的颜色上按 0.3 的比例混进纯红（游戏实体受伤的样子） */
-export const HURT_OVERLAY = 0.3;
 
 /** 模型空间（像素）→ 实体坐标（格，底面中心在原点，y 朝上，正面朝 +z） */
 export function modelMatrix(space: ModelSpace): THREE.Matrix4 {
@@ -193,7 +191,8 @@ export function createEntityModel(
   }
   const model = new THREE.Group();
   model.matrixAutoUpdate = false;
-  model.matrix.copy(opts.matrix ?? modelMatrix(def.space));
+  const upright = (opts.matrix ?? modelMatrix(def.space)).clone();
+  model.matrix.copy(upright);
   model.matrixWorldNeedsUpdate = true;
   model.add(built.root);
   const object = new THREE.Group();
@@ -253,6 +252,11 @@ export function createEntityModel(
       rootGroup.matrix.copy(rootOpsMatrix(rootPose(controls)));
       rootGroup.matrixWorldNeedsUpdate = true;
     }
+    // 倒下：在朝向之内、渲染器的整体变换之外
+    const fallen = fallMatrix(pose.fall);
+    if (!rootGroup) model.matrix.copy(upright);
+    if (fallen) body.matrix.premultiply(fallen);
+    body.matrixWorldNeedsUpdate = true;
     for (const s of scrolled) {
       const t = controls[s.scroll.control] ?? 0;
       // 游戏的 v 朝下，three 的 uv 在 boxesGeometry 里是 1 − v，所以 v 取反
@@ -302,7 +306,7 @@ export function createEntityModel(
         }
       }
     }
-    for (const o of overlays) o.w = Math.min(1, Math.max(0, pose.hurt ?? 0)) * HURT_OVERLAY;
+    for (const o of overlays) o.w = hurtAlpha(pose.hurt);
     opts.onPose?.(controls);
   };
   setPose({});

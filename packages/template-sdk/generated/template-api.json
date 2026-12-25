@@ -783,6 +783,20 @@
           "optional": true,
           "signature": "swing?: PartSwings;",
           "doc": "部件再转一点"
+        },
+        {
+          "name": "hurt",
+          "kind": "property",
+          "optional": true,
+          "signature": "hurt?: number;",
+          "doc": "受伤的红色（0–1）：皮肤和五官变红，盔甲、披风和手里的东西不变，和游戏一样"
+        },
+        {
+          "name": "fall",
+          "kind": "property",
+          "optional": true,
+          "signature": "fall?: FallPose;",
+          "doc": ""
         }
       ]
     },
@@ -821,6 +835,32 @@
           "optional": true,
           "signature": "bottom?: readonly [number, number];",
           "doc": ""
+        }
+      ]
+    },
+    "FallPose": {
+      "doc": "倒下：绕脚底转到躺平。朝向是角色自己的前后左右",
+      "members": [
+        {
+          "name": "amount",
+          "kind": "property",
+          "optional": false,
+          "signature": "amount: number;",
+          "doc": "0 站着，1 躺平；可以稍微过头"
+        },
+        {
+          "name": "to",
+          "kind": "property",
+          "optional": true,
+          "signature": "to?: 'left' | 'right' | 'front' | 'back';",
+          "doc": ""
+        },
+        {
+          "name": "half",
+          "kind": "property",
+          "optional": true,
+          "signature": "half?: number;",
+          "doc": "身体中线到着地那一面多远（格）：倒下时抬起这么多，不陷进地里。默认 0"
         }
       ]
     },
@@ -1469,6 +1509,13 @@
           "optional": true,
           "signature": "swing?: PartSwings;",
           "doc": "部件再转一点，同 PlayerPose.swing"
+        },
+        {
+          "name": "fall",
+          "kind": "property",
+          "optional": true,
+          "signature": "fall?: FallPose;",
+          "doc": ""
         }
       ]
     },

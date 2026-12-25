@@ -5,7 +5,7 @@
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
-import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, strike, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
 import { LIMB_NAMES } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
 import i18next from 'i18next';
@@ -409,6 +409,18 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), on: z.boolean().optional(), target: z.string().regex(LAYER_ID_RE).nullable().optional(), create: z.boolean().optional(), limit: z.number().min(0).max(180).optional(), body: z.number().min(0).max(1).optional(), delay: z.number().min(0).max(2).optional() }),
     output: z.boolean(),
     run: ({ layer, create, ...set }) => limbWrite((doc) => setGaze(doc, layer, { ...set, ...(create && { create: i18next.t('anim.limbs.targetName', { name: doc.layers.find((x) => x.id === layer)?.name ?? '' }) }) }, editTime(), easeEval)),
+  }),
+  defineCommand({
+    id: 'animStrike',
+    titleKey: 'anim.hit.quick',
+    effect: 'write',
+    undoLabelKey: 'anim.history.strike',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // at 不给是播放头
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), kind: z.enum(['hit', 'death']), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
+    output: z.boolean(),
+    run: ({ layer, kind, at = editTime() }) => limbWrite((doc) => strike(doc, layer, kind, at, easeEval)),
   }),
   defineCommand({
     id: 'animHoldLimb',
