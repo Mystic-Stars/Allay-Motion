@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { KEY_EPSILON, keyIndexAt, round, setValueAt } from './edit';
 import { resolveDoc, timeShifts } from './resolve';
-import { isRoleProp } from './roles';
+import { FACE_PROPS, isRoleProp } from './roles';
 import { MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, BONE_IK_PROPS, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
 
 /** 能绑定到参数的地方 */
@@ -38,6 +38,9 @@ export function compatibleTypes(target: BindTarget): readonly AnimParamType[] {
   return BINDABLE_TYPES[targetKind(target)];
 }
 
+/** 表情只有玩家有：写到别的图层上文档不合法 */
+const misplaced = (layer: { type: string }, prop: AnimProp) => layer.type !== 'player' && FACE_PROPS.some((p) => p === prop);
+
 /** 目标处现在的值（原样：可能是参数引用）；目标不存在时为 undefined */
 export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
   if (target.kind === 'duration') return doc.duration;
@@ -47,7 +50,7 @@ export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
   if (target.kind === 'field') return (layer as Record<string, unknown>)[target.field];
   const track = layer.props[target.prop];
   if (target.kind === 'prop') {
-    if (isKeyed(track) || layer.links?.[target.prop]) return undefined;
+    if (isKeyed(track) || layer.links?.[target.prop] || misplaced(layer, target.prop)) return undefined;
     // 新角色未写入姿势轨时，直接暴露为参数也要保留检查器里的默认值（例如步幅为 1）。
     if (isRoleProp(target.prop) && (layer.type === 'player' || layer.type === 'entity')) return track ?? PROP_DEFAULTS[target.prop];
     if (layer.type === 'bone' && BONE_IK_PROPS.some((p) => p === target.prop)) return track ?? PROP_DEFAULTS[target.prop];
@@ -79,7 +82,7 @@ export function writeTarget(doc: AnimationDoc, target: BindTarget, value: unknow
   }
   const track = layer.props[target.prop];
   if (target.kind === 'prop') {
-    if (isKeyed(track)) return null;
+    if (isKeyed(track) || misplaced(layer, target.prop)) return null;
     (layer.props as Record<string, unknown>)[target.prop] = value;
     return next;
   }
