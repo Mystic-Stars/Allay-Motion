@@ -141,6 +141,43 @@
         "linked": "位置、旋转或缩放链接着别的图层，先解除链接。"
       }
     },
+    "face": {
+      "title": "表情",
+      "on": "会动的脸",
+      "quick": "快速表情",
+      "quickHint": "设到播放头这一刻；已经有关键帧的打关键帧",
+      "map": "五官位置",
+      "mapHint": "在脸上拖出方框，或用方向键移动、按住 Shift 改大小",
+      "reset": "恢复默认位置",
+      "brows": "画眉毛",
+      "over": "画在外层前面",
+      "overHint": "眼睛画在外套层上的皮肤用",
+      "blink": "自动眨眼",
+      "every": "眨眼间隔",
+      "fromSkin": "从皮肤取",
+      "clear": "改回从皮肤取",
+      "default": "默认颜色",
+      "parts": {
+        "rightEye": "右眼",
+        "leftEye": "左眼",
+        "mouth": "嘴"
+      },
+      "colors": {
+        "iris": "眼珠颜色",
+        "white": "眼白颜色",
+        "lid": "眼皮颜色",
+        "brow": "眉毛颜色",
+        "mouth": "嘴的颜色"
+      },
+      "expressions": {
+        "neutral": "平静",
+        "happy": "微笑",
+        "laugh": "大笑",
+        "surprised": "惊讶",
+        "angry": "生气",
+        "sad": "难过"
+      }
+    },
     "gaze": {
       "on": "看向目标",
       "limit": "最多转",
@@ -757,6 +794,16 @@
       "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧"
     },
     "propNames": {
+      "eyeX": "眼珠左右",
+      "eyeY": "眼珠上下",
+      "lidRight": "右眼皮",
+      "lidLeft": "左眼皮",
+      "browRight": "右眉",
+      "browLeft": "左眉",
+      "browTilt": "皱眉",
+      "mouthOpen": "张嘴",
+      "mouthWide": "嘴宽",
+      "smile": "嘴角",
       "gaze": "看向强度",
       "gazeX": "看向 X",
       "gazeY": "看向 Y",

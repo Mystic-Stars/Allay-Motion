@@ -51,16 +51,34 @@ export const isIk = (p: string): p is typeof IK_PROPS[number] => IK_PROPS.some((
 export const GAZE_PROPS = ['gaze', 'gazeX', 'gazeY', 'gazeZ'] as const;
 export const isGaze = (p: string): p is typeof GAZE_PROPS[number] => GAZE_PROPS.some((k) => k === p);
 export const hasGaze = (layer: RoleLayer): boolean => jointsOf(layer).includes('head');
+/** 玩家的表情（6.29）：眼珠、眼皮、眉毛、嘴 */
+export const FACE_PROPS = ['eyeX', 'eyeY', 'lidRight', 'lidLeft', 'browRight', 'browLeft', 'browTilt', 'mouthOpen', 'mouthWide', 'smile'] as const;
+export type FaceProp = (typeof FACE_PROPS)[number];
+export const isFace = (p: string): p is FaceProp => FACE_PROPS.some((k) => k === p);
+/** 眼皮和张嘴是 0–1，其余 −1–1 */
+export const faceMin = (p: FaceProp) => (p === 'mouthOpen' || p.startsWith('lid') ? 0 : -1);
+export const EXPRESSIONS = {
+  neutral: {},
+  happy: { smile: 1, mouthWide: 0.3, browRight: 0.35, browLeft: 0.35, lidRight: 0.2, lidLeft: 0.2 },
+  laugh: { smile: 0.9, mouthOpen: 0.75, mouthWide: 0.4, browRight: 0.6, browLeft: 0.6, lidRight: 0.45, lidLeft: 0.45 },
+  surprised: { mouthOpen: 0.7, mouthWide: -0.5, browRight: 1, browLeft: 1 },
+  angry: { browTilt: 1, browRight: -0.4, browLeft: -0.4, smile: -0.7, mouthWide: 0.1, lidRight: 0.25, lidLeft: 0.25 },
+  sad: { browTilt: -1, browRight: 0.2, browLeft: 0.2, smile: -0.9, eyeY: -0.6, lidRight: 0.3, lidLeft: 0.3 },
+} as const satisfies Record<string, Partial<Record<FaceProp, number>>>;
+/** 皮肤上五官的默认位置（史蒂夫的脸），和引擎的 FACE_DEFAULTS 一样 */
+export const FACE_RECTS = { rightEye: [1, 4, 2, 1], leftEye: [5, 4, 2, 1], mouth: [3, 6, 2, 1] } as const;
+export const FACE_COLORS = ['iris', 'white', 'lid', 'brow', 'mouth'] as const;
 export const ROLE_DEFAULTS = {
   ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
   gaze: 1, gazeX: 0, gazeY: 0, gazeZ: 0,
+  ...Object.fromEntries(FACE_PROPS.map((key) => [key, 0])) as Record<FaceProp, number>,
 };
 /** 姿势：动作片段存、放的是这些 */
 export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
-export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS, ...GAZE_PROPS, ...FACE_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);

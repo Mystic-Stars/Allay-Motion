@@ -1073,6 +1073,31 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
   }
+  const FACE = ['eyeX', 'eyeY', 'lidRight', 'lidLeft', 'browRight', 'browLeft', 'browTilt', 'mouthOpen', 'mouthWide', 'smile'];
+  /** 几个整数混成一个 32 位整数 */
+  function mix(...values) {
+    let h = 0x9e3779b9;
+    for (const v of values) {
+      h = Math.imul(h ^ v, 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+      h ^= h >>> 16;
+    }
+    return h >>> 0;
+  }
+  /** 自动眨眼：把时间切成一段段，每段里在种子定的时刻眨一次，偶尔连眨两下。闭得快、睁得慢 */
+  function blinkAt(seed, every, t) {
+    let shut = 0;
+    const slot = Math.floor(t / every);
+    for (let k = slot - 1; k <= slot; k++) {
+      const start = (k + 0.15 + (0.7 * mix(seed, k)) / 2 ** 32) * every;
+      for (const again of every > 1 && mix(seed, k, 1) < 0.15 * 2 ** 32 ? [0, 0.32] : [0]) {
+        const u = t - start - again;
+        const w = u <= 0 || u >= 0.26 ? 0 : u < 0.08 ? u / 0.08 : u < 0.11 ? 1 : (0.26 - u) / 0.15;
+        shut = Math.max(shut, w * w * (3 - 2 * w));
+      }
+    }
+    return shut;
+  }
   async function roleDraw(def, surface, stage, tracks, into) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
@@ -1091,7 +1116,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
     }
     const limbs = (player || rig.reach) && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
-    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const { blink, ...looks } = (player && def.expression) || {};
+    const face = player && def.expression ? {} : null;
+    const blinkSeed = blink ? (blink.seed !== undefined ? blink.seed : mix(0, ...[...def.id].map((c) => c.charCodeAt(0)))) : 0;
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
@@ -1115,7 +1143,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
-    const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}) };
+    const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}), ...(face ? { face } : {}) };
     // 坐下、睡觉这类姿势完全不动，动作和速度也不起作用（检查器同时禁用这两项）；吃草、打滚这类只是不走
     const action = mode.mode === 'hold' ? 'still' : def.action;
     const walks = player || (rig.gait && mode.mode !== 'act');
@@ -1150,6 +1178,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
       for (const name of bendTracks) bends[name] = v(name);
       for (const g of gripTracks) g.to[g.key] = v(g.name);
+      if (face) {
+        for (const name of FACE) face[name] = v(name);
+        const shut = blink ? blinkAt(blinkSeed, blink.every, t) : 0;
+        face.lidRight = Math.max(face.lidRight, shut);
+        face.lidLeft = Math.max(face.lidLeft, shut);
+      }
       if (player) {
         if (action !== 'still') {
           const idle = handle.idleArms(age);
@@ -1219,13 +1253,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const goalP = new THREE.Vector3();
     const rayV = new THREE.Vector3();
     /** 看着的点，在角色自己的坐标里（格，脚底是原点）。目标的位置取前一小段时间的平均，所以头跟得晚一点、起停都是软的 */
-    const gazeGoal = (l, v, at) => {
+    const gazeGoal = (l, v, at, delay) => {
       const time = at === undefined ? l.time : at;
-      const n = def.gaze.delay > 0 ? 12 : 1;
+      const n = delay > 0 ? 12 : 1;
       const sum = new THREE.Vector3();
       const [x, y, z] = [v('gazeX'), v('gazeY'), v('gazeZ')];
       for (let i = 0; i < n; i++) {
-        const back = n === 1 ? 0 : (2 * def.gaze.delay * (i + 0.5)) / n;
+        const back = n === 1 ? 0 : (2 * delay * (i + 0.5)) / n;
         const base = goalBase(l, def.gaze, time - back);
         goalP.set(x, y, z);
         if (base) goalP.applyMatrix4(base);
@@ -1249,7 +1283,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const w = Math.min(1, Math.max(0, v('gaze')));
       pose[turnKey] = 0;
       if (!(w > 0)) return;
-      const goal = gazeGoal(l, v, at);
+      let goal = gazeGoal(l, v, at, def.gaze.delay);
       head.x = 0;
       head.y = 0;
       const aimAt = () => {
@@ -1279,6 +1313,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       yaw = near[0];
       pitch = near[1];
       set();
+      if (face) {
+        // 头晚一点才到，眼睛先看过去；头转不动的那一截也由眼珠补
+        aimAt();
+        goal = gazeGoal(l, v, at, 0);
+        const [side, up] = angles();
+        const turned = [body + -head.y, -head.x];
+        const near1 = (x) => Math.max(-1, Math.min(1, x));
+        const seen = Math.min(1, Math.max(0, (150 - Math.abs(side)) / 40));
+        face.eyeX = near1(face.eyeX + near1((side - turned[0]) / 35) * w * seen);
+        face.eyeY = near1(face.eyeY + near1((up - turned[1]) / 30) * w * seen);
+      }
       head.x = own[0] + head.x * w;
       head.y = own[1] + head.y * w;
     };

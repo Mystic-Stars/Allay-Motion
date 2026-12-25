@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasGaze, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, FACE_PROPS, hasGaze, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -568,6 +568,21 @@ const roleFields = {
   gaze: LimbAimSchema.extend({ limit: finite.min(0).max(180).default(75), body: finite.min(0).max(1).default(0.2), delay: finite.min(0).max(2).default(0.15) }).optional(),
 };
 
+/** 脸上的一块：[x, y, 宽, 高]，左上角 (0, 0)，一共 8 × 8 */
+const FaceRectSchema = z.tuple([z.int().min(0).max(7), z.int().min(0).max(7), z.int().min(1).max(8), z.int().min(1).max(8)])
+  .refine(([x, y, w, h]) => x + w <= 8 && y + h <= 8, 'the rectangle must stay inside the 8 x 8 face');
+const FaceSchema = z.strictObject({
+  rightEye: FaceRectSchema.optional(), leftEye: FaceRectSchema.optional(), mouth: FaceRectSchema.optional(),
+  /** false：不画眉毛 */
+  brows: z.boolean().optional(),
+  /** 画在头的外套层前面 */
+  over: z.boolean().optional(),
+  /** 不写的从皮肤上取 */
+  colors: z.strictObject({ iris: hex.optional(), white: hex.optional(), lid: hex.optional(), brow: hex.optional(), mouth: hex.optional() }).optional(),
+  /** 自动眨眼：平均几秒一次；不写不眨。seed 不写时按图层 ID 来，几个角色不会一起眨 */
+  blink: z.strictObject({ every: finite.min(0.5).max(60).default(3.5), seed: z.int().min(0).max(2 ** 31 - 1).optional() }).optional(),
+});
+
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
 const effectFields = {
   /** 发光的模糊半径（设计单位），缺省 24 */
@@ -663,6 +678,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
     crouch: z.boolean().default(false),
     elytraSpread: finite.min(0).max(1).default(0),
+    /** 表情（docs/animation-editor.md 6.29）：五官在皮肤的哪里、什么颜色；动的是 eyeX、mouthOpen… 属性 */
+    expression: FaceSchema.optional(),
   }),
   z.strictObject({
     ...roleFields, type: z.literal('entity'), entity: z.enum(CREATURES),
@@ -1150,6 +1167,7 @@ export const AnimationDocShape = z
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      if (l.type !== 'player' && FACE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'face tracks require a player' });
       if (l.type === 'entity' && l.gaze && !hasGaze(l)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'gaze'], message: `unsupported gaze for ${l.entity}: it has no head to turn` });
       for (const { path, aim } of limbAims(l)) {
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);

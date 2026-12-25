@@ -321,6 +321,8 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 
 **部位在哪里**（`anchor.ts`，2026-12-25）：`PlayerHandle`、`EntityHandle`、`ModelHandle` 的 `anchor(part, at?, out?)` 返回部件（模型是骨骼）在 `object` 父坐标里的矩阵，按最近一次 `setPose` 算，弯肘弯膝和 `reach` 都在里面。`at` 是量哪一点：`pivot` 关节，`center` 正中，`end` 离关节最远那一面的中心（手掌、脚底；弯起来的四肢取下半截的）。朝向从静止姿势算起。只读，不改姿势。
 
+**会动的五官**（`player-face.ts`，2026-12-25）：`player()` 的选项 `face` 给头加几块小方块，每帧用 `pose.face` 摆。方块之间不重叠，都在脸前面 0.1 个像素（`over` 时在外套层前面），不靠画的先后；颜色从皮肤贴图取，写了颜色的从一条小调色板取。什么表情都没有时只画眉毛。
+
 ### 2.12.4 遮蔽、边缘亮边和高光
 
 `setLook` 的 `occlusion`、`edge`、`shine`，都缺省关。前两样在 `packages/engine/src/look-surface.ts`，只看深度，排在雾之前；高光在 `lighting.ts` 的 `litGloss`，画物体时就算。

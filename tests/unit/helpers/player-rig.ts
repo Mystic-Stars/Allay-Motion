@@ -18,6 +18,7 @@ export function worldOf(object: Object3D) {
 }
 
 export function playerRig() {
+  let last: Parameters<typeof model.setPose>[0] = {};
   const model = createPlayerModel(new THREE.Texture());
   const anchor = createAnchors(model.object, Object.entries(model.parts), true);
   const bend = addLimbBends(model.parts, model.object);
@@ -25,7 +26,7 @@ export function playerRig() {
   const P = mesh.geometry.getAttribute('position');
   const ends = Array.from({ length: P.count }, (_, i) => i).filter((i) => Math.abs(P.getY(i) - 10) < 1e-4);
   return {
-    handle: { object: model.object, anchor, setPose: (p: Parameters<typeof model.setPose>[0]) => { model.setPose(p); bend(p.bends, p.reach); }, idleArms: () => ({ rightArm: [0, 0, 0], leftArm: [0, 0, 0] }) },
+    handle: { object: model.object, anchor, setPose: (p: Parameters<typeof model.setPose>[0]) => { last = structuredClone(p); model.setPose(p); bend(p.bends, p.reach); }, idleArms: () => ({ rightArm: [0, 0, 0], leftArm: [0, 0, 0] }) },
     /** 右手掌的中心 */
     palm: () => {
       const sum = new THREE.Vector3();
@@ -38,6 +39,8 @@ export function playerRig() {
       const at = new THREE.Vector3(0, -4, 0).applyMatrix4(m);
       return { at, to: new THREE.Vector3(0, -4, -1).applyMatrix4(m).sub(at).normalize() };
     },
+    /** 最近一次的姿势 */
+    pose: () => last,
     foot: () => new THREE.Vector3(0, 12, 0).applyMatrix4(worldOf(model.parts.leftLeg)).toArray(),
   };
 }

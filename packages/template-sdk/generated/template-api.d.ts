@@ -296,6 +296,42 @@ export interface PlayerPose {
   grip?: HeldGrip;
   /** 手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用 */
   reach?: LimbGoals;
+  /** 表情；创建时要写 face，否则不起作用 */
+  face?: FacePose;
+}
+
+/** 脸上的一块（皮肤像素）：[x, y, 宽, 高]，脸的左上角是 (0, 0)、一共 8 × 8，从正面看 */
+export type FaceRect = readonly [number, number, number, number];
+/** 会动的五官：在脸前面贴小方块盖住皮肤上画的眼睛和嘴。不做表情时除了眉毛什么都不画，还是皮肤原来的脸 */
+export interface PlayerFace {
+  /** 皮肤上右眼（画面左边）、左眼、嘴在哪里；默认是史蒂夫的位置 */
+  rightEye?: FaceRect;
+  leftEye?: FaceRect;
+  mouth?: FaceRect;
+  /** false：不画眉毛（皮肤自己画了的时候）。默认画，颜色是头发 */
+  brows?: boolean;
+  /** 五官画在头的外套层（帽子）前面：眼睛画在外套上的皮肤用 */
+  over?: boolean;
+  /** 颜色（#RRGGBB）；不写的从皮肤上取，嘴、牙齿、舌头有固定的默认色 */
+  colors?: { white?: string; iris?: string; lid?: string; lash?: string; brow?: string; mouth?: string; teeth?: string; tongue?: string };
+}
+/** 这一刻的表情；都不写就是皮肤原来的脸。左右是角色自己的左右 */
+export interface FacePose {
+  /** 眼珠：x −1 往角色的右边（画面左边）、1 往左边；y 1 往上 */
+  eyeX?: number;
+  eyeY?: number;
+  /** 眼皮：0 睁着，1 闭上 */
+  lidRight?: number;
+  lidLeft?: number;
+  /** 眉毛：1 抬起，−1 压低 */
+  browRight?: number;
+  browLeft?: number;
+  /** 1 皱眉（生气），−1 八字眉（难过） */
+  browTilt?: number;
+  /** 嘴：张开 0–1；宽 −1（嘟嘴）到 1（咧开）；嘴角 −1（往下）到 1（笑） */
+  mouthOpen?: number;
+  mouthWide?: number;
+  smile?: number;
 }
 
 /** 手（手臂末端的中心）或脚（脚底的中心）要够到的一点 */
@@ -355,6 +391,8 @@ export interface PlayerOptions {
   items?: HeldItems;
   /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
   bend?: boolean;
+  /** 会动的五官（pose.face）；没有身体网格时不起作用 */
+  face?: PlayerFace;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
   textures?: TextureSwaps;
 }

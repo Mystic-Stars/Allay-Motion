@@ -7,8 +7,9 @@
 // 能暴露为参数的每一行右边有一个链接按钮：暴露为新参数、绑定到已有参数、解除绑定。绑定了的值显示参数的默认值，
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
+import { FaceFields } from './FaceFields';
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
-import { BENDS, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
+import { BENDS, FACE_PROPS, faceMin, type FaceProp, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
@@ -90,6 +91,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   ...Object.fromEntries(BENDS.map((prop) => [prop, { step: 1, unit: '°', min: 0, max: 150 }])) as Record<typeof BENDS[number], { step: number; unit: string; min: number; max: number }>,
   ...Object.fromEntries(GRIPS.map((prop) => [prop, prop.endsWith('Scale') ? { step: 0.01, min: 0, max: 20 } : prop.includes('Rot') ? { step: 1, unit: '°' } : { step: 0.1 }])) as Record<typeof GRIPS[number], { step: number }>,
   ...Object.fromEntries(IK_PROPS.map((prop) => [prop, prop.endsWith('Ik') ? { step: 0.01, min: 0, max: 1 } : prop.endsWith('Pole') ? { step: 1, unit: '°' } : { step: 1 }])) as Record<typeof IK_PROPS[number], { step: number }>,
+  ...Object.fromEntries(FACE_PROPS.map((prop) => [prop, { step: 0.01, min: faceMin(prop), max: 1 }])) as unknown as Record<FaceProp, { step: number; min: number; max: number }>,
   gaze: { step: 0.01, min: 0, max: 1 },
   gazeX: { step: 1 },
   gazeY: { step: 1 },
@@ -1099,6 +1101,7 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
         {tab === 'content' && light.length > 0 && <Group id="light" title={t('anim.tabs.look')}>{light.map(row)}</Group>}
         {on('action') && role && <>
           <PoseFields key={layer.id} layer={role} inScene={inScene} track={row} />
+          {role.type === 'player' && <FaceFields key={`face-${layer.id}`} layer={role} track={row} />}
           {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
           <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
         </>}
