@@ -9,6 +9,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brandMessages } from '../packages/ui/src/brand/messages';
+import studioEn from '../apps/desktop/src/renderer/i18n/locales/studio/en.json' with { type: 'json' };
+import studioZh from '../apps/desktop/src/renderer/i18n/locales/studio/zh-CN.json' with { type: 'json' };
 import { INSTALL_TEMP_SPACE_MB } from '../apps/desktop/src/shared/updates';
 import { renderNotices, THIRD_PARTY_JSON, type NoticesTarget, type ThirdPartyFile } from './third-party';
 
@@ -85,7 +87,8 @@ export function noticesText(file: ThirdPartyFile, target: NoticesTarget = 'win32
   const entries = file.entries.filter((e) => target === 'win32-x64' || !e.name.endsWith('-win32-x64'));
   return renderNotices(
     { ...file, entries },
-    `${brandMessages.en.name} / ${brandMessages['zh-CN'].name}\n\n${brandMessages['zh-CN'].disclaimer}\n\n${PROJECT_LICENSE}\n\n${brandMessages.en.licenseScope}\n\n${brandMessages['zh-CN'].licenseScope}`,
+    [`${brandMessages.en.name} / ${brandMessages['zh-CN'].name}`, brandMessages['zh-CN'].disclaimer, PROJECT_LICENSE,
+      brandMessages.en.licenseScope, brandMessages['zh-CN'].licenseScope, studioEn.cover.skinCredit, studioZh.cover.skinCredit].join('\n\n'),
     target,
   );
 }

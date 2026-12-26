@@ -30,10 +30,14 @@ test('T-COVER-14 新建、分组搜索、键盘导航、预览、保留背景和
     await el('project-menu').click();
     await el('menu-cover-new').click();
     const dialog = el('cover-new');
-    await expect(dialog.getByTestId('cover-count')).toContainText('24');
+    await expect(dialog.getByTestId('cover-count')).toContainText('42');
+    await dialog.getByTestId('cover-group').click();
+    await el('cover-group-popular').click();
+    await expect(dialog.getByTestId('cover-count')).toContainText('18');
+    await expect(el('cover-card-end-prison')).toBeVisible();
     await dialog.getByTestId('cover-group').click();
     await el('cover-group-battle').click();
-    await expect(dialog.getByTestId('cover-count')).toContainText('4');
+    await expect(dialog.getByTestId('cover-count')).toContainText('7');
     const search = dialog.getByTestId('cover-search');
     await search.fill('ＤＵＥＬ　１ｖ１');
     await expect(dialog.getByTestId('cover-count')).toContainText('1');
@@ -49,7 +53,7 @@ test('T-COVER-14 新建、分组搜索、键盘导航、预览、保留背景和
     await expect(el('left-tab-covers')).toBeVisible();
     await expect(el('cover-library')).toBeVisible();
     await expect(el('cover-assets')).toBeVisible();
-    await expect(el('cover-count')).toContainText('24');
+    await expect(el('cover-count')).toContainText('42');
     const original = await current(page);
     expect(original.layers.find((l) => l.id === 'background')).toMatchObject({ image: 'cover:scene/clash' });
     await page.keyboard.press('Control+b');
@@ -59,7 +63,7 @@ test('T-COVER-14 新建、分组搜索、键盘导航、预览、保留背景和
     await el('cover-search').fill('不存在的构图');
     await expect(el('cover-count')).toContainText('0');
     await page.keyboard.press('Escape');
-    await expect(el('cover-count')).toContainText('24');
+    await expect(el('cover-count')).toContainText('42');
     await el('cover-search').fill('diamond_pickaxe');
     await expect(el('cover-card-hundred-days')).toBeVisible();
     await el('cover-search').fill('盾牌');
@@ -189,6 +193,50 @@ test('T-COVER-15 快速换图、换皮肤、镜像动作、预览自定义文案
     await dispatch(page, 'undo');
     expect(await current(page)).toEqual(styled);
     await ready(page);
+  } finally {
+    await app.close().catch(() => {});
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-COVER-24 从热门构图建竖版封面，快速编辑切换原版 Steve 和 Mystic_Stars，手臂与渲染同步', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    const el = (key: string) => page.getByTestId(key);
+    const hero = async () => (await current(page)).layers.filter((l) => l.type === 'player').find((l) => l.id === 'hero');
+    await ready(page);
+    await dispatch(page, 'coverNew', { layout: 'parkour', width: 540, height: 960 });
+    await ready(page);
+    await el('cover-group').click();
+    await el('cover-group-popular').click();
+    await el('cover-search').fill('sky chest 单箱');
+    await expect(el('cover-list').getByRole('button')).toHaveCount(1);
+    await el('cover-card-sky-chest').click();
+    await expect(el('cover-apply')).toBeEnabled({ timeout: 40_000 });
+    await el('cover-apply').click();
+    await ready(page);
+    const original = await hero();
+    expect(original?.skin).toEqual({ source: 'preset', texture: 'cover:skin/mystic_stars', model: 'slim' });
+    const hash = await page.evaluate(() => window.__allayTest!.previewHash(0));
+    const select = el('cover-skin-hero-select');
+    await select.click();
+    await page.getByRole('option', { name: /史蒂夫|Steve/ }).click();
+    await ready(page);
+    expect(await hero()).toMatchObject({ skin: { source: 'preset', texture: 'cover:skin/steve', model: 'wide' }, props: original?.props });
+    await expect(el('cover-skin-hero-arms-wide')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => window.__allayTest!.previewHash(0))).not.toBe(hash);
+    const result = await page.evaluate(() => window.__allayTest!.reviewFrames([0], 480));
+    expect(result.warnings).toEqual([]);
+    expect(result.resources).toContainEqual(expect.objectContaining({ id: 'cover:skin/steve', found: true }));
+    expect([result.width, result.height]).toEqual([270, 480]);
+    await select.click();
+    await page.getByRole('option', { name: 'Mystic_Stars' }).click();
+    await ready(page);
+    await expect(el('cover-skin-hero-arms-slim')).toHaveAttribute('aria-pressed', 'true');
+    expect(await hero()).toEqual(original);
+    expect(await page.evaluate(() => window.__allayTest!.previewHash(0))).toBe(hash);
   } finally {
     await app.close().catch(() => {});
     removeUserDataDir(dir);

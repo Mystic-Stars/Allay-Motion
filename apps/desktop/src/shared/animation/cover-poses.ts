@@ -3,8 +3,11 @@ import { mirrorTracks } from './clips';
 import { AXES, BENDS, jointsOf } from './roles';
 import type { AnimProp, ClipTracks, Layer } from './schema';
 
-export const COVER_SKINS = ['scout', 'azure', 'ember', 'fern', 'gear', 'dusk'] as const;
+export const COVER_SKINS = ['mystic_stars', 'steve', 'scout', 'azure', 'ember', 'fern', 'gear', 'dusk'] as const;
 export type CoverSkin = (typeof COVER_SKINS)[number];
+export function coverSkin(id: CoverSkin) {
+  return { source: 'preset', texture: `cover:skin/${id}`, model: id === 'mystic_stars' ? 'slim' : 'wide' } as const;
+}
 
 export const POSES = {
   wonder: { headX: -12, headY: 16, headZ: 6, leftArmX: -34, leftArmZ: -23, leftElbow: 64, rightArmX: 18, rightArmZ: 15, rightLegZ: 8, leftLegZ: -8 },

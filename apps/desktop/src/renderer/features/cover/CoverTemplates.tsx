@@ -9,7 +9,7 @@ import { cn } from '@allay/ui/lib/utils';
 import { CaretLeft, CaretRight, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { coverSearchKeys, type CoverLayout } from '../../../shared/animation/cover-catalog';
+import { coverSearchKeys, isPopularCover, type CoverLayout } from '../../../shared/animation/cover-catalog';
 import { COVER_GROUPS, COVER_IDS, COVER_LAYOUTS, personalParts, type CoverLayoutId } from '../../../shared/animation/cover-layouts';
 import { hasCoverBackground, type CoverPlacement } from '../../../shared/animation/cover-merge';
 import type { AnimationDoc } from '../../../shared/animation/schema';
@@ -119,7 +119,7 @@ export function CoverBrowser({ width, height, selected, onChoose, dialog = false
   const words = normalizeText(query).replaceAll('_', ' ').split(/\s+/).filter(Boolean);
   const visible = COVER_IDS.filter((id) => {
     const layout = COVER_LAYOUTS[id];
-    if (group !== 'all' && group !== layout.group) return false;
+    if (group === 'popular' ? !isPopularCover(id) : group !== 'all' && group !== layout.group) return false;
     if (!words.length) return true;
     return words.every((word) => index.get(id)!.includes(word));
   });
@@ -145,7 +145,7 @@ export function CoverBrowser({ width, height, selected, onChoose, dialog = false
               <SelectValue>{t(`cover.library.groups.${group}`)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {['all', ...COVER_GROUPS].map((g) => (
+              {['all', 'popular', ...COVER_GROUPS].map((g) => (
                 <SelectItem key={g} value={g} data-testid={`cover-group-${g}`}>{t(`cover.library.groups.${g}`)}</SelectItem>
               ))}
             </SelectContent>

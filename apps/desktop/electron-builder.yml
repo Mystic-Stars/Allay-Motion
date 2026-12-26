@@ -37,7 +37,7 @@ extraResources:
       - barlowcondensed/OFL.txt
       - russoone/OFL.txt
       - bangers/OFL.txt
-  # 内置层（docs/03-assets.md 3.3）含地下城与封面素材，分别由 pnpm dungeons:gen 和 pnpm covers:gen 生成
+  # 内置层含地下城与封面素材。Steve 的原图单独按哈希校验，其余由 dungeons:gen / covers:gen 生成（docs/03-assets.md 3.3）
   # （用户 2026-11-30 批准的 M2a 破例，docs/decisions.md“地下城模板的素材：自建 + Java 原版替代”）
   - from: ../../resources/builtin-pack
     to: builtin-pack

@@ -13,6 +13,8 @@ import { coverPart, coverParts } from '../../apps/desktop/src/shared/animation/c
 import { AnimationDocSchema, MAX_ANIMATION_CHARS, parseAnimation, serializeAnimation } from '../../apps/desktop/src/shared/animation/schema';
 import { stageSize } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { coverArt, coverModels, COVER_ART_ROOT } from '../../scripts/cover-art';
+import { COVER_STEVE } from '../../scripts/check-provenance';
+import { decodePng } from '../../scripts/mascot-bake/png';
 
 function translator(messages: object) {
   return (key: string) => {
@@ -25,9 +27,9 @@ const cn = translator(zh);
 const output = DEFAULT_COVER_SIZE;
 
 describe('T-COVER-9 封面模板是普通、可编辑且能保存的动画文档', () => {
-  it('六组各四张，文案和标签两种语言都齐，不能以任意文件名载入', () => {
-    expect(COVER_IDS).toHaveLength(24);
-    for (const g of COVER_GROUPS) expect(COVER_IDS.filter((id) => COVER_LAYOUTS[id].group === g)).toHaveLength(4);
+  it('六组各七张，文案和标签两种语言都齐，不能以任意文件名载入', () => {
+    expect(COVER_IDS).toHaveLength(42);
+    for (const g of COVER_GROUPS) expect(COVER_IDS.filter((id) => COVER_LAYOUTS[id].group === g)).toHaveLength(7);
     expect(CoverLayoutIdSchema.safeParse('../template').success).toBe(false);
     for (const lang of [en, zh]) {
       const t = translator(lang);
@@ -80,8 +82,9 @@ describe('T-COVER-10 皮肤、原版物品和离线素材', () => {
     }
   });
 
-  it('内置图像均由已登记的生成器提供，未启用原版层也有可操作的角色', () => {
+  it('离线图片都在生成清单或单独登记的原图中，未启用原版层也有可操作的角色', () => {
     const files = coverArt();
+    const available = new Set([...files.keys(), COVER_STEVE]);
     for (const key of BACKDROPS) {
       expect(files.has(COVER_ART_ROOT + '/scene/' + key + '.png')).toBe(true);
       expect(zh.cover.backdrops[key] && en.cover.backdrops[key]).toBeTruthy();
@@ -93,11 +96,11 @@ describe('T-COVER-10 皮肤、原版物品和离线素材', () => {
       expect(doc.layers.some((l) => (l.type === 'player' || l.type === 'block') && !l.hidden)).toBe(true);
       for (const l of doc.layers) {
         const key = l.type === 'image' ? l.image : l.type === 'player' && 'source' in l.skin && l.skin.source === 'preset' ? l.skin.texture : null;
-        if (key != null) expect(files.has(String(key).replace('cover:', COVER_ART_ROOT + '/') + '.png'), String(key)).toBe(true);
+        if (key != null) expect(available.has(String(key).replace('cover:', COVER_ART_ROOT + '/') + '.png'), String(key)).toBe(true);
       }
     }
     for (const id of COVER_SKINS) {
-      const skin = files.get(COVER_ART_ROOT + '/skin/' + id + '.png')!();
+      const skin = id === 'steve' ? decodePng(readFileSync(COVER_STEVE)) : files.get(COVER_ART_ROOT + '/skin/' + id + '.png')!();
       expect(skin).toMatchObject({ width: 64, height: 64 });
     }
     expect(SkinValueSchema.safeParse({ source: 'preset', texture: 'cover:skin/../../secret', model: 'wide' }).success).toBe(false);

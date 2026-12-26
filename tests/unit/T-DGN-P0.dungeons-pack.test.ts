@@ -1,6 +1,6 @@
 // T-DGN-P0、T-DGN-P6：地下城模板的自建素材管线（docs/template-catalog-dungeons.md P-D0、P-D6）。
 // 生成脚本的确定性、产物与仓库里的文件逐字节相同、产物的格式、内置层能读到、音效的分类、模板引用的 allay: 资源都在内置层里。
-// 内置层的素材是项目自有的（生成脚本产出），测试直接读仓库里的真文件（规划 6.3）。
+// 核对生成清单与单独登记的封面皮肤，直接读仓库里的文件（规划 6.3）。
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -12,6 +12,7 @@ import { SettingsStore } from '../../apps/desktop/src/main/settings-store';
 import { expandSoundEvent, mergeSoundDefinitions, parseGuiNineSlice, parseSoundsJson, readPngHeader, soundCategory } from '../../packages/assets/src/index';
 import { ASSETS_ROOT, buildDungeonsPack, CONTACT_SHEET, PACK_ROOT, packResourceIds } from '../../scripts/dungeons-pack/index';
 import { coverArt, coverModels } from '../../scripts/cover-art/index';
+import { COVER_STEVE } from '../../scripts/check-provenance';
 import { ITEM_NAMES, itemId, itemLangKey } from '../../scripts/dungeons-pack/items';
 import { SOUNDS } from '../../scripts/dungeons-pack/sounds';
 import { loadFrameTable, TEXTURES } from '../../scripts/dungeons-pack/textures';
@@ -35,7 +36,7 @@ describe('T-DGN-P0 地下城自建素材管线', () => {
     for (const [k, v] of pack) expect(Buffer.from(again.get(k)!).equals(Buffer.from(v)), k).toBe(true);
     for (const [k, v] of pack) expect(readFileSync(join(ROOT, k)).equals(Buffer.from(v)), `${k} 和 pnpm dungeons:gen 的产物不同，重新生成后提交`).toBe(true);
     const inRepo = [...walk(join(ROOT, PACK_ROOT)), ...walk(join(ROOT, 'docs/review/dungeons')).filter((f) => f.endsWith('.png'))].sort();
-    expect(inRepo).toEqual([...pack.keys(), ...coverArt().keys(), ...coverModels().keys()].sort());
+    expect(inRepo).toEqual([...pack.keys(), ...coverArt().keys(), ...coverModels().keys(), COVER_STEVE].sort());
   });
 
   it('T-DGN-P0-2 产物的格式：PNG 尺寸与定义一致、九宫格 .mcmeta 能解析、WAV 是 16 位单声道 44.1 kHz、sounds.json 能解析', () => {

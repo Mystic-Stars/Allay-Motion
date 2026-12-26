@@ -84,7 +84,32 @@
     "note": "【占位】地下城模板自建贴图的联络图（H-DART，给人看画质；docs/template-catalog-dungeons.md 6.4）。还有占位的件时文件名带 placeholder，占位的格子四周画红白斜纹，等用户给的参考截图照着重画（docs/templates/batch-D0.md“占位”）。由 scripts/gen-dungeons-pack.ts 用同一批贴图拼成，不含任何原版或地下城的贴图；不进安装包。必须排在 docs/review/**/*.png 那条前面（按第一条匹配的记录判定）"
   },
   {
-    "path": "resources/builtin-pack/assets/cover/**",
+    "path": "scripts/cover-art/sources/mystic_stars.png",
+    "origin": "third-party",
+    "source": "https://textures.minecraft.net/texture/505728326b1cda785bfd0f1ebd9cc78582624f59c57c184b522c6cd39724e80f",
+    "author": "Mystic_Stars（玩家自定义皮肤）",
+    "license": "2026-12-26 项目所有者确认拥有或已取得分发权，授权内置并随应用分发",
+    "note": "64×64，细手臂。玩家档案 93aeb143b3764adc9fbd525facdde3c8。SHA-256 505728326b1cda785bfd0f1ebd9cc78582624f59c57c184b522c6cd39724e80f。玩家上传的作品，非游戏内置贴图。"
+  },
+  {
+    "path": "resources/builtin-pack/assets/cover/textures/skin/mystic_stars.png",
+    "origin": "generated",
+    "generator": "pnpm covers:gen",
+    "license": "Mystic_Stars 玩家皮肤，获授权内置并随应用分发（2026-12-26）",
+    "note": "由上条登记的 scripts/cover-art/sources/mystic_stars.png 解码后以直通 RGBA8 重新编码，像素不变。"
+  },
+  {
+    "path": "resources/builtin-pack/assets/cover/textures/skin/steve.png",
+    "origin": "vanilla-steve",
+    "source": "assets/minecraft/textures/entity/player/wide/steve.png",
+    "gameVersion": "26.3",
+    "sha256": "06628f9cef88520da742ab280a01677ce17c99717f964ed89ed791673121094c",
+    "approvedBy": "项目所有者",
+    "approvedOn": "2026-12-26",
+    "license": "© Mojang AB。项目所有者仅就这张原图批准内置例外，未核实权利人的分发授权。"
+  },
+  {
+    "path": "resources/builtin-pack/assets/cover/textures/{art/**,block/**,scene/**,skin/{scout,azure,ember,fern,gear,dusk}.png}",
     "origin": "generated",
     "generator": "pnpm covers:gen",
     "license": "项目自有",

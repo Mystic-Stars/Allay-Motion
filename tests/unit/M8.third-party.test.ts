@@ -44,6 +44,8 @@ describe('M8 第三方许可清单', () => {
   it('纯文本版带声明、FFmpeg 的源码去处和每一项', () => {
     const text = noticesText(file);
     expect(text).toContain(brandMessages.en.disclaimer);
+    expect(text).toContain('Mystic_Stars');
+    expect(text).toContain('Original Steve skin © Mojang AB');
     expect(text).toContain(`commit ${FFMPEG_BUILD.commit}`);
     expect(text).toContain('resources/ffmpeg/win32-x64/ffmpeg.exe');
     expect(text).toContain('resources/ffmpeg/win32-x64/ffprobe.exe');

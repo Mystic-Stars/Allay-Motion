@@ -1,6 +1,7 @@
 // 可整张换成用户截图的布景。远近山脊用不同步长，近景留出给玩家、建筑和标题的位置。
 import { clamp, clouds, rgb, shade } from './blocks';
 import { Light, mix, packed } from './light';
+import { PANORAMAS } from './panoramas';
 
 const SKY = {
   valley: [0x0358bc, 0x54caff, 0xffefac, 0x277645],
@@ -139,12 +140,13 @@ function workshop(p: Light) {
   p.glow(585, 237, 510, 513, 0xff900a, 0.61);
 }
 
-export const SCENES = ['valley', 'sunset', 'clash', 'workshop', 'cavern', 'clouds', 'ice', 'forest', 'volcano'] as const;
+export const SCENES = ['valley', 'sunset', 'clash', 'workshop', 'cavern', 'clouds', 'ice', 'forest', 'volcano', 'highlands', 'lagoon', 'midnight', 'spectrum'] as const;
 export function scene(id: typeof SCENES[number], height: number) {
   const p = new Light(height, 256 + id.charCodeAt(1));
   if (id === 'clash') clash(p);
   else if (id === 'workshop') workshop(p);
   else if (id === 'cavern' || id === 'volcano') cave(p, id === 'volcano');
+  else if (id === 'highlands' || id === 'lagoon' || id === 'midnight' || id === 'spectrum') PANORAMAS[id](p);
   else daylight(p, id);
   p.vignette(0.53);
   return p.img;

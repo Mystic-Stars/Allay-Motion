@@ -5,13 +5,13 @@ import { COVER_DURATION } from './cover';
 import { COVER_IDS, COVER_LAYOUTS, type Caption, type CoverLayout, type CoverLayoutId, type Placement, type Subject } from './cover-catalog';
 import { frameImage, type FrameSize } from './cover-framing';
 import { studioSet } from './cover-materials';
-import { POSES } from './cover-poses';
+import { coverSkin, POSES } from './cover-poses';
 import { setFor } from './cover-scenes';
 import { lettering } from './cover-type';
-import { EXPRESSIONS } from './roles';
 import { ANIMATION_FORMAT_VERSION, ANIMATION_KIND, AnimationDocSchema, type AnimationDoc, type LayerSchema } from './schema';
 import { stageSize } from './stage-geometry';
 import { arrow, heartRow } from './cover-marks';
+import { addCoverProps } from './cover-props';
 
 export { COVER_GROUPS, COVER_IDS, COVER_LAYOUTS, type CoverLayoutId, type CoverGroup } from './cover-catalog';
 export const CoverLayoutIdSchema = z.enum(COVER_IDS);
@@ -32,26 +32,28 @@ export function personalParts(doc: AnimationDoc): Options {
   return {};
 }
 
-function actorLayer(actor: Subject, index: number, place: (wide: Placement, tall: Placement) => { x: number; y: number; size: number },
+type Positions = { wide: Placement; tall: Placement; square?: Placement };
+function actorLayer(actor: Subject, index: number, place: (positions: Positions) => { x: number; y: number; size: number },
   id: CoverLayoutId, label: Label, { vanilla, skin }: Options): Part {
-  const { x, y, size } = place(actor.wide, actor.tall);
-  const outfit = !vanilla || actor.costume;
-  const wearer: SkinValue = outfit ? { source: 'preset', texture: `cover:skin/${actor.skin}`, model: 'wide' }
-    : { source: 'default', model: actor.skin === 'fern' || actor.skin === 'dusk' || actor.skin === 'ember' ? 'slim' : 'wide' };
+  const { x, y, size } = place(actor);
+  // 单方块两侧是同一人。Steve 优先用已启用的原版资源，离线时用随包的同款原图。
+  const hero = !index || id === 'one-block';
+  const layout: CoverLayout = COVER_LAYOUTS[id];
+  const preset = hero ? layout.lead ?? 'mystic_stars' : 'steve';
+  const wearer: SkinValue = vanilla && preset === 'steve' ? { source: 'default', model: 'wide' } : coverSkin(preset);
   const gear = actor.armor;
   const held = (key: string) => actor.enchanted ? { id: 'minecraft:' + key, enchanted: true } : 'minecraft:' + key;
   return {
     id: !index ? 'hero' : 'rival-' + index, name: !index ? label('cover.library.layers.hero') : label('cover.library.layers.rival') + ' ' + index,
     parent: 'cast', type: 'player', action: 'still', hidden: !!actor.hide,
-    skin: skin && (!index || id === 'one-block') ? skin : wearer, size: Math.round(size * 10.8 / 1.875),
-    cape: { color: CAPE[actor.skin], amount: 1.4 },
-    ...(actor.mood && { expression: {} }),
+    skin: hero && skin ? skin : wearer, size: Math.round(size * 10.8 / 1.875),
+    cape: { color: CAPE[actor.cape], amount: 1.4 },
     ...(vanilla && (actor.main || actor.off) && { items: {
       ...(actor.main && { mainHand: held(actor.main) }), ...(actor.off && { offHand: 'minecraft:' + actor.off }),
     } }),
     ...(vanilla && gear && { armor: { head: gear, chest: gear, legs: gear, feet: gear } }),
     props: {
-      x, y, rotY: actor.yaw, rotZ: actor.roll ?? 0, ...POSES[actor.pose], ...(actor.mood && EXPRESSIONS[actor.mood]),
+      x, y, rotY: actor.yaw, rotZ: actor.roll ?? 0, ...POSES[actor.pose],
       ...(actor.main && { mainHandRotY: 68, mainHandScale: 1.14 }), ...actor.props,
     },
   };
@@ -63,12 +65,16 @@ export function layoutDoc(id: CoverLayoutId, name: string, output: FrameSize, la
   const layout: CoverLayout = COVER_LAYOUTS[id];
   const vanilla = !!options.vanilla;
   const text = (key: string) => label('cover.library.layers.' + key);
-  // 宽屏与竖屏之间连续过渡，方形恰好取中间值。前景始终等比。
+  // 宽屏与竖屏连续过渡。多人、长标题在正方形用独立站位，避免过渡时互相遮挡。
   const aspect = Math.max(0, Math.min(1, (1 - Math.log(width / height) / Math.log(16 / 9)) / 2));
   const mix = (w: number, h: number) => w + (h - w) * aspect;
   const X = (x: number) => Math.round((x / 100 - 0.5) * width);
   const Y = (y: number) => Math.round((0.5 - y / 100) * height);
-  const place = (a: Placement, b: Placement) => ({ x: X(mix(a[0], b[0])), y: Y(mix(a[1], b[1])), size: mix(a[2], b[2]) });
+  const place = ({ wide, tall, square }: Positions) => {
+    const value = (i: 0 | 1 | 2) => !square ? mix(wide[i], tall[i]) : aspect < 0.5
+      ? wide[i] + (square[i] - wide[i]) * aspect * 2 : square[i] + (tall[i] - square[i]) * (aspect * 2 - 1);
+    return { x: X(value(0)), y: Y(value(1)), size: value(2) };
+  };
   const photo = (scene: string, right = false): Part => ({
     id: right ? 'background-b' : 'background', type: 'image', name: label('cover.layers.background') + (layout.second ? (right ? ' B' : ' A') : ''),
     image: 'cover:scene/' + scene, width: 1920, height: 1080,
@@ -84,17 +90,18 @@ export function layoutDoc(id: CoverLayoutId, name: string, output: FrameSize, la
 
   const cave = id === 'hundred-days';
   const cool = ['clash', 'cavern', 'ice'].includes(layout.scene);
+  const lighting = layout.lighting;
   const cast: Part[] = [
     { id: 'cast', name: text('cast'), type: 'group', composite: true, scene3d: true,
       camera: { type: 'perspective', fov: id === 'one-block' ? 11 : 20 },
       look: { ao: {}, edge: { width: 3 }, shine: {}, bloom: { threshold: 1, radius: 0.49 } },
       props: { ao: 1.2, edge: 0.8, bloom: 0.32, shine: 1.1, exposure: 0.05, saturation: 0.1 } },
     { id: 'fill', parent: 'cast', type: 'light', kind: 'ambient', name: label('anim.scene3d.kinds.ambient'),
-      color: cool ? '#C3CBFF' : '#DBEAFF', props: { intensity: cave ? 0.48 : 0.64 } },
+      color: lighting?.fill ?? (cool ? '#C3CBFF' : '#DBEAFF'), props: { intensity: cave ? 0.48 : 0.64 } },
     { id: 'rim', parent: 'cast', type: 'light', kind: 'directional', name: label('anim.scene3d.presetLights.rim'),
-      color: cool ? '#60EFFF' : '#FFB14C', props: { intensity: 2.6, rotX: -76, rotY: -29 } },
+      color: lighting?.rim ?? (cool ? '#60EFFF' : '#FFB14C'), props: { intensity: 2.6, rotX: -76, rotY: -29 } },
     { id: 'key', parent: 'cast', type: 'light', kind: 'directional', name: label('anim.scene3d.presetLights.key'),
-      color: '#FFF3E5', props: { intensity: cave ? 0.72 : 1.09, rotX: 57, rotY: cave ? -31 : 8 } },
+      color: lighting?.key ?? '#FFF3E5', props: { intensity: lighting?.intensity ?? (cave ? 0.72 : 1.09), rotX: 57, rotY: cave ? -31 : 8 } },
   ];
   const under: Part[] = [], over: Part[] = [];
   const prop = (material: string, x: number, y: number, size: number, turn: number): Part => ({
@@ -148,14 +155,18 @@ export function layoutDoc(id: CoverLayoutId, name: string, output: FrameSize, la
       ...(vanilla ? { block: 'minecraft:grass_block' } : { block: 'cover:stage', state: { finish: 'turf' } }),
       size: mix(214, 155), parent: 'cast', props: { x: X(x), y: Y(mix(84, 61)), rotY: 7 } });
   }
+  addCoverProps(id, { frame, text, X, Y, mix, vanilla, cast, under, over });
   layout.actors.forEach((actor, i) => cast.push(actorLayer(actor, i, place, id, label, options)));
 
   // 无字构图也有一个可打开的标题层。字体、文案与每一行最终的位置都写回文档。
   const fallback: Caption = { wide: [50, 15, 20], tall: [50, 13, 20], style: 'treasure', span: 81, turn: 0 };
   const titles = (layout.captions ?? [fallback]).map((p, i): Part => {
-    const { x, y, size } = place(p.wide, p.tall);
+    // 并排双标题跨到竖版时一次换行，中间画幅不让两行文字交叉。
+    const stack = layout.stackInPortrait && width < height;
+    const { x, y, size } = stack ? { x: X(p.tall[0]), y: Y(p.tall[1]), size: p.tall[2] * Math.min(1, height / 1920) } : place(p);
     const content = label(`cover.library.${layout.captions ? 'copy' : 'names'}.${p.copy ?? id}`);
-    const fit = Math.round(Math.min(7200, (width - Math.abs(x) * 2) * 0.94, width * mix(p.span, Math.min(92, p.span * 1.75)) / 100));
+    const span = stack ? Math.min(92, p.span * 1.75) : p.square ? p.span * (1 + 0.75 * Math.max(0, 2 * aspect - 1)) : mix(p.span, Math.min(92, p.span * 1.75));
+    const fit = Math.round(Math.min(7200, (width - Math.abs(x) * 2) * 0.94, width * span / 100));
     return { id: i ? 'title-' + i : 'title', type: 'text', name: i ? text('caption') + ' ' + i : label('cover.layers.title'),
       text: content, hidden: !layout.captions, size, ...lettering(p.style, fit), props: { x, y, rotZ: p.turn } };
   });

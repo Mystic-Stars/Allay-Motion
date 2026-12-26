@@ -2463,6 +2463,7 @@
       "blocked": "The project changed or an edit is in progress. Finish editing and reopen this template.",
       "groups": {
         "all": "All topics",
+        "popular": "Popular layouts",
         "survival": "Survival",
         "build": "Builds",
         "battle": "PvP",
@@ -2510,7 +2511,18 @@
         "water": "Water",
         "gate": "Gate",
         "crystal": "Crystal",
-        "bridge": "Bridge"
+        "bridge": "Bridge",
+        "formation": "Army ranks",
+        "portal": "Prison ring",
+        "blueprint": "Blueprint",
+        "planet": "Planet terrain",
+        "slot": "Slot",
+        "ingredient": "Ingredient",
+        "result": "Crafting result",
+        "lightRay": "Window light",
+        "prize": "Loot",
+        "lucky": "Lucky blocks",
+        "petals": "Blossoms"
       },
       "names": {
         "hundred-days": "100 days",
@@ -2536,7 +2548,25 @@
         "mansion": "Royal expansion",
         "starter": "Starter house",
         "rich-poor": "Rags to riches",
-        "beacon": "Maxed beacon"
+        "beacon": "Maxed beacon",
+        "sky-chest": "One Chest Survival",
+        "blossom-cottage": "Cherry Blossom Cottage",
+        "six-hunters": "Speedrunner vs 6 Hunters",
+        "secret-recipe": "Secret Crafting Recipe",
+        "end-prison": "End Prison",
+        "last-stand": "One vs a Thousand",
+        "castaway": "Desert Island",
+        "tiny-planet": "Block Planet",
+        "crystal-fight": "Crystal Clash",
+        "nested-vault": "Vault Within a Vault",
+        "lucky-chunk": "Lucky Block Chunk",
+        "squad": "Squad of Five",
+        "heart-wall": "Infinite Hearts",
+        "ocean-factory": "Offshore Factory",
+        "jailbreak": "Prison Break",
+        "heart-press": "Heart Machine",
+        "loot-stash": "Inventory Jackpot",
+        "parkour": "Parkour Civilization"
       },
       "copy": {
         "hundred-days": "100 DAYS",
@@ -2562,7 +2592,17 @@
         "rich": "RICH",
         "peace": "PEACE",
         "war": "WAR",
-        "farm-tag": "AUTO FARM"
+        "farm-tag": "AUTO FARM",
+        "sky-chest": "DAY 67",
+        "secret-recipe": "CRAFTING",
+        "castaway": "DAY 97",
+        "tiny-planet": "13",
+        "nested-vault": "!!!",
+        "heart-wall": "IMMORTAL",
+        "ocean-factory": "#73",
+        "loot-stash": "INVENTORY",
+        "parkour": "PARKOUR",
+        "civilization": "CIVILIZATION"
       },
       "tags": {
         "hundred-days": "hardcore survival days mine cave challenge mobs lava",
@@ -2588,7 +2628,25 @@
         "mansion": "mega castle estate episodes",
         "starter": "starter house episode",
         "rich-poor": "rich poor money upgrade",
-        "beacon": "full netherite beacon discovery"
+        "beacon": "full netherite beacon discovery",
+        "sky-chest": "hardcore sky chest 100 days sit challenge cloud",
+        "blossom-cottage": "cherry blossom cottage house sakura spring survival tutorial",
+        "six-hunters": "speedrunner hunters manhunt 1v6 chase fight",
+        "secret-recipe": "crafting grid recipe table secret base chest",
+        "end-prison": "end prison portal abyss vortex purple void shaft",
+        "last-stand": "army thousand players war legion 1v1000 army ranks siege smp",
+        "castaway": "deserted island ocean survival wolf beach chest day",
+        "tiny-planet": "planet world globe terraforming sphere episode",
+        "crystal-fight": "crystal pvp fight obsidian clash explosive end",
+        "nested-vault": "doors security piston vault secure bunker layers",
+        "lucky-chunk": "lucky block rainbow chunk random mystery tnt",
+        "squad": "team group lineup five squad rainbow friends smp",
+        "heart-wall": "lifesteal hearts health wall immortal lives hp",
+        "ocean-factory": "blueprint before after ocean megabuild factory offshore",
+        "jailbreak": "escape jailbreak light bars prison cell smp",
+        "heart-press": "automatic hearts machine redstone life infinite piston lifesteal",
+        "loot-stash": "inventory stash stacks gold diamond loot rare full",
+        "parkour": "parkour civilization movie jump floating blocks"
       },
       "keepSkin": "Keep my hero skin",
       "placement": "Apply as",
@@ -2686,7 +2744,10 @@
       "write": "The file could not be written. Check the folder and try again."
     },
     "create": "Create cover",
+    "skinCredit": "Cover artwork · Original Steve skin © Mojang AB. The Mystic_Stars player skin is included and distributed with this app by permission. Rights remain with the respective rights holders.",
     "skins": {
+      "mystic_stars": "Mystic_Stars",
+      "steve": "Steve (original)",
       "scout": "Gold explorer",
       "azure": "Azure ranger",
       "ember": "Ember ranger",
@@ -2892,7 +2953,11 @@
       "clouds": "Clouds",
       "ice": "Snowy night",
       "forest": "Forest",
-      "volcano": "Lava"
+      "volcano": "Lava",
+      "highlands": "Above the clouds",
+      "lagoon": "Lagoon",
+      "midnight": "Midnight",
+      "spectrum": "Spectrum"
     }
   },
   "worldImport": {

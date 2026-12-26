@@ -5,7 +5,7 @@ import { COVER_FONT_FAMILIES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, E
 import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption, type SkinServices, type StructureServices } from '@allay/ui/editor';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserFontInfo } from '../../../shared/resources';
-import { COVER_SKINS } from '../../../shared/animation/cover-poses';
+import { COVER_SKINS, coverSkin } from '../../../shared/animation/cover-poses';
 import type { ImportStructureResult, StructureList } from '../../../shared/structures';
 import { importSkin, refreshSkins, removeSkin, renameSkin, skinFace, useSkinLibrary } from '../skins/skinLibrary';
 import { reportStructure } from '../../engine-host/structure-client';
@@ -188,7 +188,7 @@ function useSkinServices(): SkinServices {
   return useMemo<SkinServices>(
     () => ({
       library: list.map((s) => ({ id: s.id, name: s.name })),
-      presets: cover ? COVER_SKINS.map((id) => ({ texture: `cover:skin/${id}`, name: t(`cover.skins.${id}`) })) : [],
+      presets: cover ? COVER_SKINS.map((id) => ({ ...coverSkin(id), name: t(`cover.skins.${id}`) })) : [],
       importSkin: async () => {
         const r = await importSkin();
         if (r && 'error' in r) notify('error', t(`editor.skin.importError.${r.error}`));

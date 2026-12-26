@@ -1,84 +1,10 @@
-// 封面里的三维布景。一个景是一组普通图层，相同的方块用网格复制器铺开。只记录资源 ID，
-// 实际材质由用户已启用的原版层、资源包提供。摄像机、灯、矿脉、地板等均可独立调整。
-import type { z } from 'zod';
-import type { LayerSchema, SceneLookSchema } from './schema';
-import type { CoverLayoutId } from './cover-layouts';
+// 由模板标识选择布景，前景和背景可各自替换。
+import type { CoverLayoutId } from './cover-catalog';
 import type { FrameSize } from './cover-framing';
-
-type Part = z.input<typeof LayerSchema>;
-type Look = z.input<typeof SceneLookSchema>;
-type Point = [x: number, y: number, z: number];
-type Count = [columns: number, rows: number, depth: number];
-type Numbers = Record<string, number>;
-interface Options {
-  fov: number;
-  unit: number;
-  look?: Look;
-  props?: Numbers;
-  right?: boolean;
-  aim?: Numbers;
-}
-
-class SetBuilder {
-  readonly layers: Part[] = [];
-  readonly id: string;
-  readonly span: number;
-  readonly scale: number;
-  readonly root: string;
-
-  constructor(readonly frame: FrameSize, readonly label: (key: string) => string, options: Options) {
-    this.id = options.right ? 'environment-b' : 'environment';
-    this.root = this.id + '-blocks';
-    this.scale = Math.min(options.unit, 1024);
-    this.span = frame.width / this.scale;
-    // 竖构图的相机按长边退后，雾的起止位置要同步退，避免中景和主体一起变灰。
-    const fog = options.look?.fog;
-    const shift = Math.min(80_000, (frame.height - 1080) / (2 * Math.tan(options.fov * Math.PI / 360)));
-    this.layers.push({
-      id: this.id, name: this.text(options.right ? 'room' : 'environment'), type: 'group', composite: true, scene3d: true,
-      camera: { type: 'perspective', fov: options.fov },
-      look: { ao: { radius: 90 }, bloom: { threshold: 0.88, radius: 0.55 }, ...options.look,
-        ...(fog && { fog: { ...fog, near: (fog.near ?? 600) + shift, far: (fog.far ?? 8000) + shift } }) },
-      props: { ao: 1.2, bloom: 0.3, ...options.props },
-    });
-    this.layers.push({ id: this.root, name: this.text('environment'), parent: this.id, type: 'group', props: options.aim ?? {} });
-  }
-
-  text(key: string) { return this.label('cover.library.layers.' + key); }
-  next() { return this.id + '-' + this.layers.length; }
-  pos([x, y, z]: Point) { return { x: x * this.scale, y: y * this.scale, z: z * this.scale }; }
-
-  grid(material: string, point: Point, count: Count = [1, 1, 1], role = 'rocks', props: Numbers = {}, size = 1, state?: Record<string, string>) {
-    const [cols, rows, layers] = count;
-    const k = size * this.scale;
-    const repeat = cols * rows * layers > 1 ? { mode: 'grid' as const, cols, rows, layers, spacing: { x: k, y: k, z: k } } : undefined;
-    this.layers.push({
-      id: this.next(), parent: this.root, name: this.text(role) + ' ' + this.layers.length, type: 'block',
-      block: 'minecraft:' + material, size: k, repeat, ...(state && { state }), props: { ...this.pos(point), ...props },
-    });
-  }
-
-  item(item: string, point: Point, size: number, props: Numbers = {}) {
-    this.layers.push({ id: this.next(), name: this.text('prop') + ' ' + this.layers.length, parent: this.root, type: 'item',
-      item: 'minecraft:' + item, size: this.scale * size, props: { ...this.pos(point), ...props } });
-  }
-
-  ambient(color: string, intensity: number) {
-    this.layers.push({ id: this.next(), parent: this.id, name: this.label('anim.scene3d.kinds.ambient'), type: 'light', kind: 'ambient', color, props: { intensity } });
-  }
-
-  sun(color: string, intensity: number, rotX: number, rotY: number, castShadow = false) {
-    this.layers.push({ id: this.next(), parent: this.id, name: this.label('anim.scene3d.kinds.directional'), type: 'light', kind: 'directional',
-      castShadow, shadowDistance: 5200, color, props: { intensity, rotX, rotY } });
-  }
-
-  lamp(color: string, intensity: number, point: Point, radius: number) {
-    this.layers.push({ id: this.next(), parent: this.root, name: this.text('shine') + ' ' + this.layers.length, type: 'light',
-      kind: 'point', color, range: radius * this.scale, props: { ...this.pos(point), intensity } });
-  }
-}
-
-type MakeSet = (frame: FrameSize, label: (key: string) => string) => SetBuilder;
+import { SetBuilder, outdoors, type MakeSet, type Part } from './cover-set';
+import { blossomCottage, castaway, oceanFactory, tinyPlanet } from './cover-landmarks';
+import { crystalArena, endPrison, jailbreak, lastStand, parkour } from './cover-arenas';
+import { heartPress, luckyChunk, nestedVault } from './cover-machines';
 
 // 左侧留空看天空。木屋从 X=0 开始，后墙、右墙、楼板、陈列架各有自己的透视。
 const storeroom: MakeSet = (frame, label) => {
@@ -149,13 +75,6 @@ const mine: MakeSet = (frame, label) => {
   s.lamp('#FF7308', 4, [3.7, 2.6, -9], 6);
   return s;
 };
-
-// 室外共用一套透视和太阳。不同的地形可选输出原版天空或透出独立的图片层。
-function outdoors(s: SetBuilder, dusk = false) {
-  s.ambient(dusk ? '#A9BAFF' : '#D3E6FF', dusk ? 0.48 : 0.65);
-  s.sun(dusk ? '#FFBC67' : '#FFEFCE', dusk ? 2.2 : 1.35, 47, -32, true);
-  s.sun(dusk ? '#FF6881' : '#B8EBFF', dusk ? 1.55 : 0.63, -51, 17);
-}
 
 function pines(s: SetBuilder, x: number, y: number, z: number, height = 7, snow = false) {
   s.grid('spruce_log', [x, y + height / 2, z], [1, height, 1], 'tree');
@@ -638,9 +557,18 @@ const buried: MakeSet = (frame, label) => {
   return s;
 };
 
-const SETS: Partial<Record<CoverLayoutId, MakeSet>> = { 'one-block': storeroom, 'hundred-days': mine, 'sky-castle': fortress(false), mansion: fortress(true), village: villageScene(true), starter: villageScene(false), vault: pistonDoor, 'first-day': island, farm: autoFarm, cannon, trap: cutaway(true), chase: cutaway(false), bridge: ravine, whiteout: blizzard, archer: forest, team: siege, 'last-heart': pyre, beacon, chest: buried, crystal: halfScene('dig') };
+const SETS: Partial<Record<CoverLayoutId, MakeSet>> = {
+  'one-block': storeroom, 'hundred-days': mine, 'sky-castle': fortress(false), mansion: fortress(true),
+  village: villageScene(true), starter: villageScene(false), vault: pistonDoor, 'first-day': island,
+  farm: autoFarm, cannon, trap: cutaway(true), chase: cutaway(false), bridge: ravine, whiteout: blizzard,
+  archer: forest, team: siege, 'last-heart': pyre, beacon, chest: buried, crystal: halfScene('dig'),
+  'blossom-cottage': blossomCottage, 'end-prison': endPrison, 'last-stand': lastStand, castaway,
+  'tiny-planet': tinyPlanet, 'crystal-fight': crystalArena, 'nested-vault': nestedVault,
+  'lucky-chunk': luckyChunk, jailbreak, 'heart-press': heartPress, parkour,
+};
 
 export function setFor(id: CoverLayoutId, frame: FrameSize, label: (key: string) => string): Part[] {
+  if (id === 'ocean-factory') return [false, true].flatMap((built) => oceanFactory(built)(frame, label).layers);
   const pair = id === 'makeover' ? ['raw', 'rebuilt'] as const : id === 'rich-poor' ? ['slum', 'town'] as const : id === 'build-off' ? ['peace', 'war'] as const : null;
   if (pair) return pair.flatMap((theme) => halfScene(theme)(frame, label).layers);
   return SETS[id]?.(frame, label).layers ?? [];
