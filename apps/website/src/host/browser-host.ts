@@ -166,6 +166,14 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
   };
 
   const api: AllayApi = {
+    supporters: {
+      get: async () => ({available:false,grants:[]}),
+      deviceCode: async () => ({ok:false,reason:'unavailable'}),
+      activate: async () => ({ok:false,state:{available:false,grants:[]}}),
+      removeLocal: async () => ({ok:false,state:{available:false,grants:[]}}),
+      recover: async () => ({available:false,grants:[]}),
+      copy: async () => false,
+    },
     app: {
       info: async () => ({
         version: desktopPackage.version,

@@ -50,6 +50,7 @@ export function Footer() {
             <a className={link} href={REPO_URL} target="_blank" rel="noreferrer noopener">
               {t('site.footer.source')}
             </a>
+            {' · '}<a className={link} href="./activate/">{t('site.open.activate')}</a>
           </p>
           <p>{t('site.footer.fonts')}</p>
           <p>{t('site.footer.noTracking')}</p>

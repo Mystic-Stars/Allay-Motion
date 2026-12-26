@@ -198,6 +198,11 @@
     }
   },
   "open": {
+    "activate": "激活 Pro",
+    "supporters": "赞助者鸣谢",
+    "anonymous": "匿名支持者",
+    "frame": "第 {{n}} 帧",
+    "findFrame": "查找帧号",
     "kicker": "开源 · 片尾",
     "title": "开源、免费，欢迎一起做。",
     "lead": "源代码以 GPL-3.0 许可证在 GitHub 公开。欢迎提 issue、分享新模板或参与开发。",

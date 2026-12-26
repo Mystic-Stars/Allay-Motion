@@ -16,6 +16,7 @@ import { useExportInfo } from '../export/exportInfo';
 import { formatBytes } from '../resources/DownloadProgress';
 import { ResourceStackPanel } from '../resources/ResourceStackPanel';
 import { MotionChoice, ThemeChoice } from './choices';
+import { SupporterAppearance, SupporterSection } from './Supporters';
 import { CONTROL_W, SettingsPageHeader, SettingsRow, SettingsSection } from './layout';
 import { OutputSettingsForm } from './OutputSettingsForm';
 import { GUIDELINES_URL, ISSUES_URL, ThirdPartyList } from './ThirdPartyList';
@@ -76,6 +77,7 @@ export function AppearancePage() {
           <ThemeChoice testId="settings-theme-choice" />
         </div>
       </SettingsSection>
+      <SupporterAppearance />
       <SettingsSection title={t('settings.motionTitle')}>
         <SettingsRow label={t('settings.reducedMotion')} hint={t('settings.reducedMotionHint')}>
           <MotionChoice testId="settings-reduced-motion" />
@@ -248,6 +250,7 @@ export function AboutPage() {
           {t('brand.disclaimer')}
         </p>
       </SettingsSection>
+      <SupporterSection />
       <SettingsSection title={t('settings.license.title')} testId="about-license">
         <p className="text-xs text-fg-muted select-text">{t('settings.license.body', { url: ISSUES_URL })}</p>
         <p className="mt-1.5 text-xs text-fg-muted" data-testid="about-license-scope">

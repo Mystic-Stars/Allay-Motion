@@ -10,6 +10,12 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir } from './he
  */
 const MALFORMED: Record<string, unknown[][]> = {
   'app.info': [[1], [{}], ['x'], [null]],
+  'supporters.get': [[1]],
+  'supporters.deviceCode': [[false]],
+  'supporters.activate': [[], [null], [''], ['x'.repeat(4097)], ['x', true]],
+  'supporters.removeLocal': [[], ['not-a-grant']],
+  'supporters.recover': [[], ['anything']],
+  'supporters.copy': [[], ['arbitrary']],
   'settings.get': [[1], [{ theme: 'light' }], [null]],
   'settings.set': [
     [],

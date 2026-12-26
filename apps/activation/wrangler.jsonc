@@ -1,0 +1,14 @@
+{
+  "name": "allay-activation-staging",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-07-01",
+  // 隔离环境，测试账号与正式数据库不共用。
+  "routes": [{ "pattern": "allay-activate-test.mysticstars.cn", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "LEDGER", "class_name": "SupporterLedger" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SupporterLedger"] }],
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "31027", "simple": { "limit": 30, "period": 60 } }]
+}
