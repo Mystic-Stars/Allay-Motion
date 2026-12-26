@@ -198,6 +198,11 @@
     }
   },
   "open": {
+    "activate": "Activate Pro",
+    "supporters": "Supporter credits",
+    "anonymous": "Anonymous supporter",
+    "frame": "Frame {{n}}",
+    "findFrame": "Find a frame",
     "kicker": "Open source · Credits",
     "title": "Free, open source, built in the open.",
     "lead": "Source code is available on GitHub under GPL-3.0. Issues, custom templates, and pull requests are welcome.",

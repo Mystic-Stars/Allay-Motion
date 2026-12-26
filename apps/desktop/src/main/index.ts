@@ -1,6 +1,10 @@
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron';
+import { app, clipboard, dialog, session, shell, BrowserWindow, safeStorage } from 'electron';
+import { SupporterDevice } from './supporters/device';
+import { SupporterStore } from './supporters/store';
+import { iconUpdater } from './supporters/icon';
+import { ACTIVATION_URL } from '../shared/supporter-links';
 import { broadcastModelChanges, broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
 import { UserModelStore } from './resources/models';
@@ -413,6 +417,21 @@ if (!app.requestSingleInstanceLock()) {
     });
     app.on('before-quit', () => modelTool.close());
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });
+    const updateIcon = iconUpdater(() => mainWindow);
+    const applyIcon = (active:boolean) => void updateIcon(active ? settings.ui.supporterIcon : 'default')
+      .catch(() => log.warn('supporters', 'window icon unavailable'));
+    const supporters = new SupporterStore(userData, new SupporterDevice(userData, safeStorage), applyIcon);
+    registrar.handle(IPC.supporters.get, () => supporters.get());
+    registrar.handle(IPC.supporters.deviceCode, () => supporters.deviceCode());
+    registrar.handle(IPC.supporters.activate, (_event, code) => supporters.activate(code));
+    registrar.handle(IPC.supporters.removeLocal, (_event, id) => supporters.removeLocal(id));
+    registrar.handle(IPC.supporters.recover, () => supporters.recover());
+    registrar.handle(IPC.supporters.copy, async (_event, what) => {
+      const result = what === 'device' ? await supporters.deviceCode() : {ok:true as const, code:ACTIVATION_URL};
+      if (!result.ok) return false;
+      clipboard.writeText(result.code);
+      return true;
+    });
     // 模板列表在注册 IPC 之前准备好：渲染进程第一次 templates.list 就能拿到内置模板
     if (splash) await splash.firstFrame(SPLASH_FIRST_FRAME_WAIT_MS);
     await templatesReady;
@@ -468,7 +487,12 @@ if (!app.requestSingleInstanceLock()) {
     // 启动时跑一次 ffmpeg -version 并记进日志（5.6），不阻塞窗口
     void exports.ffmpegInfo();
     let updatePrefs = settings.ui.updates;
+    let selectedIcon = settings.ui.supporterIcon;
     settings.onUiChanged((ui) => {
+      if (ui.supporterIcon !== selectedIcon) {
+        selectedIcon = ui.supporterIcon;
+        applyIcon(supporters.hasSupporter);
+      }
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.settings.changed, ui);
       if (ui.updates !== updatePrefs) {
         updates.prefsChanged(updatePrefs, ui.updates);

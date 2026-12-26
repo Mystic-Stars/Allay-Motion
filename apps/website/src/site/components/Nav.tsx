@@ -4,7 +4,7 @@ import { Button, buttonVariants } from '@allay/ui/components/button';
 import { GithubLogo, Moon, Sun } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { REPO_URL } from '../links';
+import { REPO_URL, SECTION } from '../links';
 import { clamp01, maxScroll, onFrame, onGeometryChange, spring, track, type Geometry } from '../motion/frame';
 import { setLanguage, setTheme, usePrefs } from '../prefs';
 
@@ -55,10 +55,16 @@ function clipStart(g: Geometry, vh: number, max: number): number {
   return Math.min(max, Math.max(0, g.top - vh * 0.4));
 }
 
-export function Nav() {
+const homeClips = [
+  [SECTION.top,'intro','--allay'],[SECTION.workflow,'workflow','--stage-enter'],[SECTION.try,'try','--stage-hold'],
+  [SECTION.templates,'templates','--stage-exit'],[SECTION.features,'features','--stage-enter'],[SECTION.open,'openSource','--stage-hold'],
+] as const;
+
+export function Nav({ subpage = false }: { subpage?: boolean }) {
   const { t } = useTranslation();
   const prefs = usePrefs();
   const { clips, cut } = useClips();
+  const linksToShow = subpage ? homeClips.map(([id,name,color])=>({id,label:t(`site.nav.${name}`),color:'var('+color+')'})) : clips;
   const trackRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const miniHeadRef = useRef<HTMLDivElement>(null);
@@ -80,7 +86,7 @@ export function Nav() {
   }, [clips, cut]);
 
   useEffect(() => {
-    if (clips.length === 0) return;
+    if (!subpage && clips.length === 0) return;
     let lastTc = '';
     let lastCurrent = -1;
     let shown = window.scrollY;
@@ -113,6 +119,7 @@ export function Nav() {
         tcRef.current.textContent = tc;
         lastTc = tc;
       }
+      if (subpage) return;
       let current = 0;
       clips.forEach((c, i) => {
         if (s.y >= (i === 0 ? 0 : clipStart(c.geometry, s.vh, max))) current = i;
@@ -130,7 +137,7 @@ export function Nav() {
       off();
       ro.disconnect();
     };
-  }, [clips]);
+  }, [clips, subpage]);
 
   const onToggleTheme = (ev: MouseEvent<HTMLButtonElement>) => {
     const next = prefs.theme === 'dark' ? 'light' : 'dark';
@@ -152,19 +159,19 @@ export function Nav() {
   return (
     <header className="nav-bar sticky top-0 z-50 h-[var(--nav-h)]" data-testid="site-nav" data-motion="nav" data-settled="true">
       <div className="wrap flex h-full items-center gap-3 sm:gap-5">
-        <a href="#top" className="link-focus flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-2" aria-label={t('site.nav.top')}>
+        <a href={subpage ? '../' : '#top'} className="link-focus flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-2" aria-label={t('site.nav.top')}>
           <AllayHead size={24} />
           <span className="text-[14px] font-semibold tracking-[-0.02em]">{t('brand.wordmark')}</span>
         </a>
 
         <nav aria-label={t('site.nav.timeline')} className="relative hidden h-full min-w-0 flex-1 items-center lg:flex">
           <div ref={trackRef} className="relative flex h-full w-full items-stretch">
-            {clips.map((c, i) => (
+            {linksToShow.map((c, i) => (
               <a
                 key={c.id}
-                href={`#${c.id}`}
+                href={`${subpage?'../':''}#${c.id}`}
                 data-clip-link
-                data-current={i === 0 ? 'true' : 'false'}
+                data-current={!subpage && i === 0 ? 'true' : 'false'}
                 className="nav-clip link-focus rounded-sm text-[12px]"
                 style={{ flexGrow: shares.grow[i] ?? 1, flexBasis: 0, '--clip': c.color } as CSSProperties}
               >

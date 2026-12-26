@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActivationTextSchema } from './supporters';
 import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
@@ -81,6 +82,12 @@ export const AssetSourceSchema = z.union([
 
 export const IPC_ARGS = {
   [IPC.app.info]: z.tuple([]),
+  [IPC.supporters.get]: z.tuple([]),
+  [IPC.supporters.deviceCode]: z.tuple([]),
+  [IPC.supporters.activate]: z.tuple([ActivationTextSchema]),
+  [IPC.supporters.removeLocal]: z.tuple([z.uuidv4()]),
+  [IPC.supporters.recover]: z.tuple([z.literal('archive-damaged')]),
+  [IPC.supporters.copy]: z.tuple([z.enum(['device','url'])]),
   [IPC.settings.get]: z.tuple([]),
   [IPC.settings.set]: z.tuple([UiSettingsPatchSchema]),
   [IPC.window.setTitleBarColors]: z.tuple([TitleBarColorsSchema]),

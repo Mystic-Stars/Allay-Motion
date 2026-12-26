@@ -19,6 +19,14 @@
 // 内嵌 Unifont 加上 fonts.embeddedUnifont：随应用分发的 Unifont 的字形表（docs/decisions.md“内嵌 Unifont 与两种字体模式”）。
 
 export const IPC = {
+  supporters: {
+    get:'supporters:get',
+    deviceCode:'supporters:deviceCode',
+    activate:'supporters:activate',
+    removeLocal:'supporters:removeLocal',
+    recover:'supporters:recover',
+    copy:'supporters:copy',
+  },
   app: {
     info: 'app:info',
   },
@@ -314,6 +322,12 @@ export type IpcChannel = Leaves<typeof IPC>;
 /** 渲染进程可以 invoke 的通道（事件通道除外） */
 export const INVOKE_CHANNELS = [
   IPC.app.info,
+  IPC.supporters.get,
+  IPC.supporters.deviceCode,
+  IPC.supporters.activate,
+  IPC.supporters.removeLocal,
+  IPC.supporters.recover,
+  IPC.supporters.copy,
   IPC.settings.get,
   IPC.settings.set,
   IPC.window.setTitleBarColors,
