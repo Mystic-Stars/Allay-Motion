@@ -16,7 +16,9 @@ export function TabbedPanel({ region, label, testId }: { region: 'left' | 'right
   const mode = useWorkspaceMode((s) => s.shown);
   const phase = useWorkspaceMode((s) => s.phase);
   const fade = fadeClass(phase, region === 'left' ? 0 : 1);
-  const panels = usePanels(region).filter((p) => !p.modes || p.modes.includes(mode));
+  const cover = useProjectStore((s) => !!s.template?.animation?.doc.cover);
+  const kind = mode === 'animation' && cover ? 'cover' : mode;
+  const panels = usePanels(region).filter((p) => !p.modes || p.modes.includes(kind));
   const stored = useUiStore((s) => (region === 'left' ? s.leftTab : s.rightTab));
   const active = panels.some((p) => p.id === stored) ? stored : (panels[0]?.id ?? '');
   const setActive = (id: string) => useUiStore.setState(region === 'left' ? { leftTab: id } : { rightTab: id });

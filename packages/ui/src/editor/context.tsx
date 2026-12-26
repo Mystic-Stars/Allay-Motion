@@ -121,6 +121,8 @@ export interface EditorServices {
 
 /** 皮肤选择器要的数据和操作（宿主经主进程的 skins IPC 实现） */
 export interface SkinServices {
+  /** 随资源包提供的可选皮肤，不在可改名、删除的用户库里 */
+  presets?: { texture: string; name: string }[];
   /** 皮肤库里导入的皮肤 */
   library: readonly { id: string; name: string }[];
   /** 宿主弹文件对话框导入一张皮肤 PNG；返回新皮肤的 ID，取消或失败为 null（失败的提示由宿主给） */

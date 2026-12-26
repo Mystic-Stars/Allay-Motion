@@ -136,7 +136,9 @@ function show(): void {
   previewEngine.setPaint({ layers: s.all ? [s.layer, ...s.sharers.filter((id) => id !== s.layer)] : [s.layer], yaw: s.yaw, pitch: s.pitch, images, ...(sheet ? { model: dataOf(sheet) } : {}) });
 }
 
-const sameSkin = (a: SkinValue, b: SkinValue) => a.source === b.source && a.model === b.model && (a.source !== 'user' || (b.source === 'user' && a.id === b.id));
+const sameSkin = (a: SkinValue, b: SkinValue) => a.source === b.source && a.model === b.model
+  && (a.source !== 'user' || (b.source === 'user' && a.id === b.id))
+  && (a.source !== 'preset' || (b.source === 'preset' && a.texture === b.texture));
 const heldIds = (l: ResolvedLayer) => (l.type === 'player' || l.type === 'entity' ? [l.items?.mainHand, l.items?.offHand].flatMap((i) => (i ? [typeof i === 'string' ? i : i.id] : [])) : []);
 /** 图层上能改纹理的是什么：方块、物品、建筑、生物，或玩家的盔甲和手里的东西；没有时为 null */
 export function texturedContent(l: ResolvedLayer): string | null {

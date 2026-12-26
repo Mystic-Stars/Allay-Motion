@@ -19,7 +19,7 @@ const ParamsSchema = z.record(ParamKey, z.json()).refine((p) => Object.keys(p).l
 function validMediaRef(value: z.infer<typeof ParamsSchema>[string]): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return true;
   if ('id' in value && 'loop' in value && 'offset' in value && 'speed' in value) return VideoValueSchema.safeParse(value).success;
-  return (value.source !== 'default' && value.source !== 'user') || SkinValueSchema.safeParse(value).success;
+  return (value.source !== 'default' && value.source !== 'user' && value.source !== 'preset') || SkinValueSchema.safeParse(value).success;
 }
 
 export const ProjectOutputSchema = z.strictObject({

@@ -18,6 +18,7 @@ import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { askChoice } from './confirm';
 import { flushRecovery } from './recovery';
+import { selectCover } from '../cover/selection';
 import { hasUnsavedWork } from './unsaved';
 import { joinNotices, openedShaderNotices } from '../shaders/state';
 
@@ -132,6 +133,7 @@ async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, rec
     unsaved: recovered,
   });
   clearHistory();
+  if (data.animation?.cover) selectCover(data.animation);
   useUiStore.getState().setEditor({ background: data.preview.background, ...(!data.animation ? { spatialAudio: data.audio?.spatial ?? false } : {}) });
   // 先启动扫描使旧包缓存失效，再让预览读取新工程引用的内容。
   const shaderNotices = openedShaderNotices(data.shader);

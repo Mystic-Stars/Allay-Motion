@@ -2224,6 +2224,81 @@
         }
       ]
     },
+    "TitleStyle": {
+      "doc": "平面标题的字面处理。尺寸与描边一样用字体像素，整层只有一份可编辑的正文。",
+      "members": [
+        {
+          "name": "bottom",
+          "kind": "property",
+          "optional": false,
+          "signature": "bottom: string;",
+          "doc": "上色取正文的 color，下色和厚度侧面的颜色为 #RRGGBB"
+        },
+        {
+          "name": "side",
+          "kind": "property",
+          "optional": false,
+          "signature": "side: string;",
+          "doc": ""
+        },
+        {
+          "name": "depth",
+          "kind": "property",
+          "optional": false,
+          "signature": "depth: number;",
+          "doc": "侧面厚度 0–3、倒角宽 0–1、笔画增粗 0–0.5"
+        },
+        {
+          "name": "bevel",
+          "kind": "property",
+          "optional": false,
+          "signature": "bevel: number;",
+          "doc": ""
+        },
+        {
+          "name": "weight",
+          "kind": "property",
+          "optional": false,
+          "signature": "weight: number;",
+          "doc": ""
+        },
+        {
+          "name": "gloss",
+          "kind": "property",
+          "optional": false,
+          "signature": "gloss: number;",
+          "doc": "高光、投影强度 0–1"
+        },
+        {
+          "name": "shade",
+          "kind": "property",
+          "optional": false,
+          "signature": "shade: number;",
+          "doc": ""
+        },
+        {
+          "name": "slant",
+          "kind": "property",
+          "optional": false,
+          "signature": "slant: number;",
+          "doc": "上沿向右倾斜的角度，−25 到 25"
+        },
+        {
+          "name": "square",
+          "kind": "property",
+          "optional": false,
+          "signature": "square: boolean;",
+          "doc": "方角外轮廓，适合点阵字"
+        },
+        {
+          "name": "fit",
+          "kind": "property",
+          "optional": true,
+          "signature": "fit?: number;",
+          "doc": "外框的最大宽度（设计单位），长标题等比缩小"
+        }
+      ]
+    },
     "TextOptions": {
       "doc": "",
       "members": [
@@ -2324,6 +2399,13 @@
           "optional": true,
           "signature": "outlineWidth?: number;",
           "doc": "粗描边的宽度（字体像素，0–16；有描边颜色时才有用）。给了大于 0 的值时，描边按输出像素画成一圈连续、圆滑的外轮廓\n（到正文的欧氏距离不超过这个宽度的地方），不再是 outlineDirections 的若干份偏移；不画阴影。不给或 0 时是原来的画法。\n视频封面的粗描边标题用它（docs/cover-maker.md 4）"
+        },
+        {
+          "name": "titleStyle",
+          "kind": "property",
+          "optional": true,
+          "signature": "titleStyle?: TitleStyle;",
+          "doc": "封面字效（只用于平面文字）。启用时用正文颜色和 outline 做渐变、棱边、立体侧面和投影。"
         },
         {
           "name": "crisp",
@@ -3499,7 +3581,7 @@
     },
     "PlayerSkin": {
       "doc": "ctx.resources.player() 的选项\nplayer() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤）",
-      "text": "string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | null"
+      "text": "string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | { source: 'preset'; texture: string; model: 'wide' | 'slim' } | null"
     },
     "TextureSwaps": {
       "doc": "换掉的贴图：原来的贴图 ID（如 'minecraft:item/iron_sword'）→ 换成的贴图 ID。只影响这一个句柄；\n尺寸和原来一样时沿用原来的 .mcmeta 动画；换成的那张取不到时用原来的并记一条警告。最多 64 张",

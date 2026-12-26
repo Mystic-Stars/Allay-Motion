@@ -11,6 +11,7 @@ import { WorkspaceBar } from '../features/animation/WorkspaceBar';
 import { SIDE_WIDTH } from '../../shared/anim-layout';
 import { COVER_STRIP_H, CoverStrip, useCoverTimeline } from '../features/cover/CoverStrip';
 import { fadeClass, useWorkspaceMode } from './workspaceMode';
+import { useProjectStore } from '../stores/projectStore';
 import { useUiStore, type Side } from '../stores/uiStore';
 import { layout } from '../features/commands/commands';
 import { Area } from './Area';
@@ -38,7 +39,8 @@ const LIMITS = {
 const DOCK_SIZE = 380;
 
 const inAnimation = () => useWorkspaceMode.getState().shown === 'animation';
-const layoutNow = () => `${useWorkspaceMode.getState().shown}/${useUiStore.getState().settings.layout.anim.workspace}`;
+const coverEpoch = (s: ReturnType<typeof useProjectStore.getState>) => s.template?.animation?.doc.cover ? s.epoch : -1;
+const layoutNow = () => `${useWorkspaceMode.getState().shown}/${useUiStore.getState().settings.layout.anim.workspace}/${coverEpoch(useProjectStore.getState())}`;
 
 function clamp(side: Side, size: number): number {
   return Math.min(LIMITS[side].max, Math.max(LIMITS[side].min, Math.round(size)));
@@ -56,6 +58,12 @@ export function Workspace() {
   const mode = useWorkspaceMode((s) => s.shown);
   const phase = useWorkspaceMode((s) => s.phase);
   const animation = mode === 'animation';
+  // 每次进入封面先让人看见封面库；手动收起后，在这份工程里保持。和普通动画的五份布局互不影响。
+  const epoch = useProjectStore(coverEpoch);
+  const cover = animation && epoch >= 0;
+  const [closedEpoch, setClosedEpoch] = useState(-1);
+  const coverOpen = closedEpoch !== epoch;
+  const coverWidth = useRef(280);
   const fade = fadeClass(phase, 2);
   const fullTimeline = useTimelineHeight();
   // 封面默认把时间轴收成一条细的选帧条（docs/cover-maker.md 2）
@@ -83,10 +91,10 @@ export function Workspace() {
         panel.resize(size);
       }
     };
-    apply(leftRef.current, animation ? areas.left : !saved.left.collapsed, clamp('left', saved.left.size));
+    apply(leftRef.current, cover ? coverOpen : animation ? areas.left : !saved.left.collapsed, cover ? coverWidth.current : clamp('left', saved.left.size));
     apply(rightRef.current, animation ? areas.side : !saved.right.collapsed, animation ? areas.width : clamp('right', saved.right.size));
-    placed.current = `${mode}/${workspace}`;
-  }, [mode, animation, workspace, leftRef, rightRef]);
+    placed.current = `${mode}/${workspace}/${epoch}`;
+  }, [mode, animation, workspace, leftRef, rightRef, cover, coverOpen, epoch]);
 
   // 最大化的区域按主区的位置铺满
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -110,6 +118,12 @@ export function Workspace() {
       if (!panel || from !== layoutNow() || placed.current !== from) return;
       const collapsed = panel.isCollapsed();
       if (inAnimation()) {
+        const at = coverEpoch(useProjectStore.getState());
+        if (side === 'left' && at >= 0) {
+          if (!collapsed) coverWidth.current = clamp('left', panel.getSize().inPixels);
+          setClosedEpoch(collapsed ? at : -1);
+          return;
+        }
         if (side === 'left') setAreas({ left: !collapsed });
         else setAreas({ side: !collapsed, ...(!collapsed && { width: Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, Math.round(panel.getSize().inPixels))) }) });
         if (side === 'right' || collapsed) return;
@@ -148,7 +162,7 @@ export function Workspace() {
     <>
     {animation && (
       <ErrorBoundary scope="workspace.bar">
-        <WorkspaceBar />
+        <WorkspaceBar coverOpen={cover ? coverOpen : undefined} />
       </ErrorBoundary>
     )}
     <div ref={bodyRef} className="flex min-h-0 flex-1 px-gap">
@@ -168,7 +182,7 @@ export function Workspace() {
               groupResizeBehavior="preserve-pixel-size"
             >
               <div className="h-full pr-gap" inert={maximized !== null || undefined}>
-                <TabbedPanel region="left" label={t('gallery.title')} testId="gallery" />
+                <TabbedPanel region="left" label={t(cover ? 'cover.library.title' : 'gallery.title')} testId="gallery" />
               </div>
             </ResizablePanel>
             <ResizableHandle data-testid="handle-left" aria-label={t('layout.resizeHandle')} />

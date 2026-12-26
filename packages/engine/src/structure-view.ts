@@ -602,7 +602,7 @@ export class StructureView {
     if (!resources) return null;
     const value: SkinValue = opts.skin ?? { source: 'default', model: 'wide' };
     const worn = opts.worn ?? {};
-    const key = `${value.source === 'user' ? value.id : 'default'}|${value.model}|${worn.head ?? ''}|${worn.chest ?? ''}|${worn.legs ?? ''}|${worn.feet ?? ''}`;
+    const key = `${value.source === 'user' ? value.id : value.source === 'preset' ? value.texture : 'default'}|${value.model}|${worn.head ?? ''}|${worn.chest ?? ''}|${worn.legs ?? ''}|${worn.feet ?? ''}`;
     if (!this.player || this.player.key !== key) {
       const skin = await loadSkin(resources, value, undefined, true, () => undefined);
       if (!skin) return null;

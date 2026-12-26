@@ -37,6 +37,8 @@ export class PreviewEngine {
   private scriptPick: ScriptPick | null = null;
   private container: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
+  private readonly frameListeners = new Set<(source: HTMLCanvasElement) => void>();
+  private renderedRevision = -1;
   private host: EngineHost | null = null;
   private creating: Promise<void> | null = null;
   private viewport: Viewport | null = null;
@@ -129,6 +131,13 @@ export class PreviewEngine {
     this.container = container;
     if (container && this.canvas) container.replaceChildren(this.canvas);
     if (container && !this.host && !this.creating) void this.recreate();
+  }
+
+  /** 只通知已画好的预览。重新展开缩略图时即使播放头停着，也能直接使用最后一帧。 */
+  observeFrames(listener: (source: HTMLCanvasElement) => void): () => void {
+    this.frameListeners.add(listener);
+    if (this.canvas && this.renderedRevision === useProjectStore.getState().revision) listener(this.canvas);
+    return () => { this.frameListeners.delete(listener); };
   }
 
   /** 预览区大小变了：CSS 尺寸和设备像素尺寸（已按输出分辨率封顶） */
@@ -246,8 +255,15 @@ export class PreviewEngine {
         this.pendingTime = null;
         const host = this.host;
         if (!host || this.loadedRevision < 0) break;
+        const revision = this.loadedRevision;
         try {
           const { shaderIssue, installed } = await host.render(t, this.quality);
+          if (host === this.host && this.canvas) {
+            this.renderedRevision = revision;
+            if (this.frameListeners.size && revision === useProjectStore.getState().revision) {
+              for (const listener of this.frameListeners) listener(this.canvas);
+            }
+          }
           if (host === this.host && this.beforeFailure && usePreviewStore.getState().status.kind === 'error') usePreviewStore.getState().setStatus(this.beforeFailure);
           this.beforeFailure = null;
           if (installed) void this.reportMissing(host);
@@ -291,6 +307,7 @@ export class PreviewEngine {
 
       const canvas = this.makeCanvas();
       this.canvas = canvas;
+      this.renderedRevision = -1;
       this.container?.replaceChildren(canvas);
       this.styleCanvas();
 
@@ -381,6 +398,7 @@ export class PreviewEngine {
         promoted = true;
         this.host = host;
         this.canvas = canvas;
+        this.renderedRevision = -1;
         this.container?.replaceChildren(canvas);
         this.styleCanvas();
         this.appliedSize = vp ? `${vp.pixelWidth}x${vp.pixelHeight}` : '';

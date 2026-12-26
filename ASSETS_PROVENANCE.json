@@ -84,7 +84,14 @@
     "note": "【占位】地下城模板自建贴图的联络图（H-DART，给人看画质；docs/template-catalog-dungeons.md 6.4）。还有占位的件时文件名带 placeholder，占位的格子四周画红白斜纹，等用户给的参考截图照着重画（docs/templates/batch-D0.md“占位”）。由 scripts/gen-dungeons-pack.ts 用同一批贴图拼成，不含任何原版或地下城的贴图；不进安装包。必须排在 docs/review/**/*.png 那条前面（按第一条匹配的记录判定）"
   },
   {
-    "path": "resources/builtin-pack/**",
+    "path": "resources/builtin-pack/assets/cover/**",
+    "origin": "generated",
+    "generator": "pnpm covers:gen",
+    "license": "项目自有",
+    "note": "封面模板的独立布景、装饰插图和离线演示皮肤。scripts/cover-art/ 以几何体、渐变、确定性噪声和调色板生成，不读取或复制游戏文件、视频封面或外部素材。原版装备只由用户本机的资源栈提供。"
+  },
+  {
+    "path": "resources/builtin-pack/{assets/allay/**,pack.mcmeta}",
     "origin": "generated",
     "generator": "pnpm dungeons:gen",
     "license": "项目自有",
@@ -103,6 +110,38 @@
     "generator": "pnpm templates:baselines",
     "license": "项目自有",
     "note": "T-TPL-5 的渲染基准图：内置模板用测试脚本生成的纯色假资源栈渲染（不含任何原版贴图），只给测试用，不进安装包。基准图在真实显卡上生成，不同显卡的输出不逐字节相同，所以不做逐字节比对（docs/decisions.md M3）"
+  },
+  {
+    "path": "resources/fonts/anton/Anton-Regular.ttf",
+    "origin": "third-party",
+    "source": "https://github.com/google/fonts/blob/main/ofl/anton/Anton-Regular.ttf",
+    "author": "The Anton Project Authors",
+    "license": "OFL-1.1",
+    "note": "Anton 2.116，sha256 a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab。Google Fonts 原始 TTF，未经修改，随包附许可全文 resources/fonts/anton/OFL.txt。"
+  },
+  {
+    "path": "resources/fonts/barlowcondensed/BarlowCondensed-Black.ttf",
+    "origin": "third-party",
+    "source": "https://github.com/google/fonts/blob/main/ofl/barlowcondensed/BarlowCondensed-Black.ttf",
+    "author": "The Barlow Project Authors",
+    "license": "OFL-1.1",
+    "note": "Barlow Condensed Black 1.408，sha256 e74b750df582c608f35db467b711b2b60d2217618e85e60b72b42dfd00446cab。Google Fonts 原始 TTF，未经修改，随包附许可全文 resources/fonts/barlowcondensed/OFL.txt。"
+  },
+  {
+    "path": "resources/fonts/russoone/RussoOne-Regular.ttf",
+    "origin": "third-party",
+    "source": "https://github.com/google/fonts/blob/main/ofl/russoone/RussoOne-Regular.ttf",
+    "author": "Jovanny Lemonad",
+    "license": "OFL-1.1",
+    "note": "Russo One 1.001，sha256 bc0abcc660bd8b7ad3000ecb2898a27c58a29a50f7ec81652fa12e75148d09df。Google Fonts 原始 TTF，未经修改，随包附许可全文 resources/fonts/russoone/OFL.txt。"
+  },
+  {
+    "path": "resources/fonts/bangers/Bangers-Regular.ttf",
+    "origin": "third-party",
+    "source": "https://github.com/google/fonts/blob/main/ofl/bangers/Bangers-Regular.ttf",
+    "author": "The Bangers Project Authors",
+    "license": "OFL-1.1",
+    "note": "Bangers 2.100，sha256 4160a7311de9342674cce9160cde9fcbb30f48190397d86ff1b70b455af65824。Google Fonts 原始 TTF，未经修改，随包附许可全文 resources/fonts/bangers/OFL.txt。"
   },
   {
     "path": "resources/fonts/unifont/unifont-18.0.01.otf",

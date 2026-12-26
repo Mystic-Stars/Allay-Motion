@@ -4,6 +4,7 @@ import { MaximizeButton } from '../../app/Area';
 import { StageAddMenu, StageNumbers, StageTools, StageViewControls, STAGE_TOOLS_RESERVE } from '../animation/StageControls';
 import { ScriptNotice } from '../animation/ScriptNotice';
 import { StageOverlay } from '../animation/StageOverlay';
+import { CoverReference } from '../cover/CoverReference';
 import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
 import { Button } from '@allay/ui/components/button';
@@ -312,9 +313,10 @@ export function PreviewArea() {
           ) : null}
         </AllayLoader>
       </div>
-      {onboarding && !failed && <ResourceOnboarding />}
+      {onboarding && !failed && (!template?.animation?.doc.cover || (status.kind === 'ready' && status.warnings.length > 0)) && <ResourceOnboarding />}
       <ErrorCard />
       <DevOverlay />
+      {template?.animation?.doc.cover && <CoverReference failed={failed} />}
       {/* 动画工作区：在预览里直接选中、拖动、缩放、旋转图层 */}
       {/* 改动后预览会重新装载：装载中也不卸下这一层，免得拖到一半断掉 */}
       {animation && !failed && <StageOverlay />}

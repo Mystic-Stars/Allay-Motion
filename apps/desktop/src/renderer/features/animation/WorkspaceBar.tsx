@@ -4,6 +4,9 @@ import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
+import { CoverTypeButton } from '../cover/CoverLettering';
+import { CoverElementsButton } from '../cover/CoverElements';
+import { CoverReferenceButton } from '../cover/CoverReference';
 import { Aperture, AppWindow, ArrowCounterClockwise, ArrowSquareOut, ArrowsClockwise, ArrowsOutCardinal, Buildings, CaretDown, CloudFog, Cube, Lightbulb, MagnifyingGlass, MapPin, Mountains, PaintBrush, PencilSimple, PersonArmsSpread, Plus, Record, Resize, SidebarSimple, User, type Icon } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { ANIM_WORKSPACES, type AnimWorkspaceId } from '../../../shared/anim-layout';
@@ -150,10 +153,12 @@ function EasePresets() {
   );
 }
 
-export function WorkspaceBar() {
+export function WorkspaceBar({ coverOpen }: { coverOpen?: boolean | undefined }) {
   const { t } = useTranslation();
   const current = useWorkspaceId();
-  const left = useAnimArea('left');
+  const animLeft = useAnimArea('left');
+  const left = coverOpen ?? animLeft;
+  const library = t(coverOpen === undefined ? 'anim.areas.library' : 'cover.library.title');
   const fade = fadeClass(useWorkspaceMode((s) => s.phase), 0);
   // 按钮能不能用跟着选择和文档变
   useAnimationUi((s) => s.layer);
@@ -163,7 +168,7 @@ export function WorkspaceBar() {
   const search = useShortcutFor('animSearchCommands');
   return (
     <div className={cn('flex h-[34px] shrink-0 items-center gap-1 px-gap pb-gap', fade.className)} style={fade.style} data-testid="workspace-bar">
-      <Button variant="ghost" size="icon-sm" aria-pressed={left} aria-label={t('anim.areas.library')} title={`${t('anim.areas.library')}${key ? ` (${shortcutLabel(key)})` : ''}`} className={cn('aria-pressed:bg-transparent', left ? 'text-primary-text' : 'text-fg-subtle')} data-testid="toggle-library" onClick={() => layout.toggleLeft()}>
+      <Button variant="ghost" size="icon-sm" aria-pressed={left} aria-label={library} title={`${library}${key ? ` (${shortcutLabel(key)})` : ''}`} className={cn('aria-pressed:bg-transparent', left ? 'text-primary-text' : 'text-fg-subtle')} data-testid="toggle-library" onClick={() => layout.toggleLeft()}>
         <SidebarSimple size={ICON.md} />
       </Button>
       <div role="tablist" aria-label={t('anim.workspaces.title')} className="flex shrink-0 items-center gap-0.5"
@@ -185,8 +190,11 @@ export function WorkspaceBar() {
         ))}
       </div>
       <span className="mx-1.5 h-4 w-px shrink-0 bg-divider" aria-hidden="true" />
-      <div role="toolbar" aria-label={t('anim.workspaces.actions')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" data-testid="workspace-actions">
+      <div role="toolbar" aria-label={t('anim.workspaces.actions')}
+        className={cn('flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]', coverOpen !== undefined && 'max-xl:[&_kbd]:hidden max-xl:[&_button]:px-1.5')}
+        data-testid="workspace-actions">
         {current === 'light' && <><Action command="animAddScene" icon={Mountains} /><AddLight /><LookPart command="animToggleSkyFog" icon={CloudFog} parts={['sky', 'fog']} /><LookPart command="animToggleFocus" icon={Aperture} parts={['focus']} /></>}
+        {coverOpen !== undefined && <><CoverTypeButton /><CoverElementsButton /><CoverReferenceButton /></>}
         {current === 'layout' && <LayoutTools />}
         {current !== 'light' && current !== 'layout' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
         {current === 'animate' && <EasePresets />}

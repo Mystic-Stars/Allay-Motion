@@ -7,14 +7,14 @@ import plex500 from '@fontsource/ibm-plex-sans/500.css?inline';
 import plex600 from '@fontsource/ibm-plex-sans/600.css?inline';
 import noto500 from '@fontsource/noto-sans-sc/500.css?inline';
 import noto600 from '@fontsource/noto-sans-sc/600.css?inline';
-import type { VectorFontSetPayload } from '@allay/template-sdk';
+import type { CoverFontFamily, VectorFontPayload, VectorFontSetPayload } from '@allay/template-sdk';
 
 export type EmbeddedSansGroup = 'latin' | 'cjk';
 
 /** 一个字体文件：哪一组、哪一档字重、管哪些码位（CSS 的 unicode-range）、地址 */
 export interface EmbeddedSansFile {
   group: EmbeddedSansGroup;
-  weight: 500 | 600;
+  weight: VectorFontSetPayload['faces'][number]['weight'];
   unicodeRange: string;
   url: string;
 }
@@ -23,7 +23,7 @@ export interface EmbeddedSansFile {
  * 从 @font-face 样式表里取出每个字体文件（只取 woff2）。样式表可能被压缩成一行、地址可能带引号；
  * 认不出的块跳过
  */
-export function parseFontFaces(css: string, group: EmbeddedSansGroup, weight: 500 | 600): EmbeddedSansFile[] {
+export function parseFontFaces(css: string, group: EmbeddedSansGroup, weight: EmbeddedSansFile['weight']): EmbeddedSansFile[] {
   const out: EmbeddedSansFile[] = [];
   for (const m of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
     const body = m[1]!;
@@ -42,7 +42,7 @@ export function parseFontFaces(css: string, group: EmbeddedSansGroup, weight: 50
 const parsedFaces = new Map<string, readonly EmbeddedSansFile[]>();
 const PARSED_FACES_LIMIT = 8;
 
-export function parseFontFacesCached(css: string, group: EmbeddedSansGroup, weight: 500 | 600): readonly EmbeddedSansFile[] {
+export function parseFontFacesCached(css: string, group: EmbeddedSansGroup, weight: EmbeddedSansFile['weight']): readonly EmbeddedSansFile[] {
   const key = `${group}|${weight}|${css}`;
   let hit = parsedFaces.get(key);
   if (hit) {
@@ -112,4 +112,22 @@ export async function loadEmbeddedSans(read: (url: string) => Promise<Uint8Array
   await Promise.all(Array.from({ length: Math.min(EMBEDDED_SANS_READ_CONCURRENCY, files.length) }, worker));
   if (failure) throw (failure as { error: unknown }).error;
   return { kind: 'vector-set', faces: files.map((f, i) => ({ group: f.group, weight: f.weight, unicodeRange: f.unicodeRange, data: data[i]! })) };
+}
+
+/** 标题字体由 Vite 原样打包。只能取这四个本地文件，工程里的字符串不参与路径拼接。 */
+const titleFonts: Record<CoverFontFamily, URL> = {
+  'embedded:anton': new URL('../../../../resources/fonts/anton/Anton-Regular.ttf', import.meta.url),
+  'embedded:barlow': new URL('../../../../resources/fonts/barlowcondensed/BarlowCondensed-Black.ttf', import.meta.url),
+  'embedded:russo': new URL('../../../../resources/fonts/russoone/RussoOne-Regular.ttf', import.meta.url),
+  'embedded:bangers': new URL('../../../../resources/fonts/bangers/Bangers-Regular.ttf', import.meta.url),
+};
+
+export async function loadCoverFont(family: CoverFontFamily): Promise<VectorFontPayload> {
+  return { kind: 'vector', data: await readUrl(titleFonts[family].href) };
+}
+
+/** 所有标题字体共用 Noto Sans SC 900。样式表和分片都等用到标题字体才加载。 */
+export async function loadCoverCjk(): Promise<VectorFontSetPayload> {
+  const { default: css } = await import('@fontsource/noto-sans-sc/900.css?inline');
+  return loadEmbeddedSans(readUrl, parseFontFacesCached(css, 'cjk', 900));
 }

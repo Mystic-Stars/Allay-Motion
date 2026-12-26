@@ -164,11 +164,16 @@ const CameraPathParam = z.looseObject({ ...base, type: z.literal('cameraPath'), 
  * - system:sans：系统字体（Worker 里 OffscreenCanvas 的系统字体栈）；旧版本的 allay:fallback（已删除的内置像素字体）当作它；
  * - user:<32 位十六进制>：用户导入的字体文件（内容哈希，文件在应用数据目录里，由主进程读取）；
  * - embedded:default、embedded:uniform：内嵌 Unifont 的普通模式和强制 Unicode 模式（protocol.ts 的 EMBEDDED_*_FONT_ID）。
- *   embedded: 命名空间只认这两个，别的不是字体族（资源包里同名的字体不会被读到）。
+ * - embedded:sans 和 COVER_FONT_FAMILIES 里的内嵌矢量字体。embedded: 命名空间只认这些公开的字体族。
  */
 export const USER_FONT_RE = /^user:[0-9a-f]{32}$/;
+export const COVER_FONT_FAMILIES = ['embedded:anton', 'embedded:barlow', 'embedded:russo', 'embedded:bangers'] as const;
+export type CoverFontFamily = (typeof COVER_FONT_FAMILIES)[number];
+export function isCoverFontFamily(value: string): value is CoverFontFamily {
+  return (COVER_FONT_FAMILIES as readonly string[]).includes(value);
+}
 export function isFontFamily(value: string): boolean {
-  if (value.startsWith('embedded:')) return value === 'embedded:default' || value === 'embedded:uniform' || value === 'embedded:sans';
+  if (value.startsWith('embedded:')) return value === 'embedded:default' || value === 'embedded:uniform' || value === 'embedded:sans' || isCoverFontFamily(value);
   return USER_FONT_RE.test(value) || isResourceId(value);
 }
 const fontFamily = z.string().max(256).refine(isFontFamily, 'must be a font id like minecraft:default, embedded:default, system:sans or user:<hash>');
@@ -194,6 +199,8 @@ export const SkinModelSchema = z.enum(['wide', 'slim']);
 export const SkinValueSchema = z.discriminatedUnion('source', [
   z.strictObject({ source: z.literal('default'), model: SkinModelSchema }),
   z.strictObject({ source: z.literal('user'), id: SkinIdSchema, model: SkinModelSchema }),
+  // 资源包里的成套皮肤：只收命名空间下的单个名字，不接受文件引用或路径。
+  z.strictObject({ source: z.literal('preset'), texture: z.string().regex(/^[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}$/), model: SkinModelSchema }),
 ]);
 export type SkinValue = z.infer<typeof SkinValueSchema>;
 const SkinParam = z.looseObject({ ...base, type: z.literal('skin'), default: SkinValueSchema });

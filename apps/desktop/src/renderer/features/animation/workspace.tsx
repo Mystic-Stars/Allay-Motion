@@ -70,7 +70,7 @@ export function startAnimationWorkspace(): void {
   // 界面换模式的那一刻（淡出结束、淡入开始前）两侧停在各自的第一页
   useWorkspaceMode.subscribe((s, prev) => {
     if (s.shown === prev.shown) return;
-    if (s.shown === 'animation') useUiStore.setState({ leftTab: 'templates' });
+    if (s.shown === 'animation') useUiStore.setState({ leftTab: useProjectStore.getState().template?.animation?.doc.cover ? 'covers' : 'templates' });
     else useUiStore.setState({ leftTab: 'templates', rightTab: 'props' });
     sync();
   });

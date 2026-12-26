@@ -1,10 +1,11 @@
 // 交给编辑器控件（@allay/ui/editor）的服务：翻译、方块与物品目录、缩略图、贴图预览、图片选择、最近使用、连续操作的起止。
 import { BLOCKS, ITEMS, SOUND_EVENTS, StackCatalogSchema, type StackCatalog } from '@allay/assets';
 import { AllayLoader } from '@allay/mascot';
-import { EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
+import { COVER_FONT_FAMILIES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
 import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption, type SkinServices, type StructureServices } from '@allay/ui/editor';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserFontInfo } from '../../../shared/resources';
+import { COVER_SKINS } from '../../../shared/animation/cover-poses';
 import type { ImportStructureResult, StructureList } from '../../../shared/structures';
 import { importSkin, refreshSkins, removeSkin, renameSkin, skinFace, useSkinLibrary } from '../skins/skinLibrary';
 import { reportStructure } from '../../engine-host/structure-client';
@@ -180,12 +181,14 @@ function useStructureServices(stamp: string): StructureServices {
 function useSkinServices(): SkinServices {
   const { t } = useTranslation();
   const list = useSkinLibrary((s) => s.list);
+  const cover = useProjectStore((s) => !!s.template?.animation?.doc.cover);
   useEffect(() => {
     void refreshSkins();
   }, []);
   return useMemo<SkinServices>(
     () => ({
       library: list.map((s) => ({ id: s.id, name: s.name })),
+      presets: cover ? COVER_SKINS.map((id) => ({ texture: `cover:skin/${id}`, name: t(`cover.skins.${id}`) })) : [],
       importSkin: async () => {
         const r = await importSkin();
         if (r && 'error' in r) notify('error', t(`editor.skin.importError.${r.error}`));
@@ -199,7 +202,7 @@ function useSkinServices(): SkinServices {
       },
       face: skinFace,
     }),
-    [list, t],
+    [list, t, cover],
   );
 }
 
@@ -268,6 +271,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
           { id: EMBEDDED_DEFAULT_FONT_ID, forceUnicodeId: EMBEDDED_UNIFORM_FONT_ID, label: t('editor.font.families.embedded'), group: 'embedded', hint: t('editor.font.embeddedHint') },
           // 内嵌的无衬线矢量字体（docs/template-catalog-dungeons.md P-D2）
           { id: EMBEDDED_SANS_FONT_ID, label: t('editor.font.families.sans'), group: 'embedded', hint: t('editor.font.sansHint') },
+          ...COVER_FONT_FAMILIES.map((id): FontFamilyOption => ({ id, label: t(`editor.font.families.${id.slice('embedded:'.length)}`), group: 'embedded', hint: t('editor.font.coverHint') })),
           { id: 'system:sans', label: t('editor.font.families.system'), group: 'builtin', hint: t('editor.font.builtinHint') },
           ...userFonts.map((f): FontFamilyOption => ({ id: f.id, label: f.name, group: 'user' })),
         ],

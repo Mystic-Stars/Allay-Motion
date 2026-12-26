@@ -3,8 +3,10 @@
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
 import { parseBbmodel, PngDecodeError, type DecodedImage } from '@allay/assets';
 import {
+  EMBEDDED_COVER_CJK_RESOURCE_ID,
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
+  isCoverFontFamily,
   MAX_TEXTURE_SIZE,
   type BitmapFontPayload,
   type FontPayload,
@@ -17,7 +19,7 @@ import {
   type VectorFontSetPayload,
   USER_TEXTURE_RE,
 } from '@allay/template-sdk';
-import { loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
+import { loadCoverCjk, loadCoverFont, loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
 import { reading, ReadFailure } from './read-failure';
 import { bakeStatesForEditor, loadItemModelForEngine, readStructureForEngine } from './structure-client';
@@ -48,8 +50,8 @@ const cache = new Map<string, Promise<ResourcePayload | null>>();
 const userFonts = new Map<string, Promise<BitmapFontPayload | VectorFontPayload | null>>();
 /** 内嵌 Unifont 的字形表：随应用分发，不随资源栈变，整个窗口只向主进程要一次 */
 let embeddedUnifont: Promise<BitmapFontPayload | null> | null = null;
-/** embedded:sans 的字体文件（界面样式表用的那一份，docs/template-catalog-dungeons.md P-D2）：整个窗口只读一次；失败不缓存 */
-let embeddedSans: Promise<VectorFontSetPayload | null> | null = null;
+/** 内嵌矢量字体整个窗口只读一次。标题的中文分片独立缓存，切换拉丁字体不用再读它们。 */
+const embeddedFonts = new Map<string, Promise<VectorFontSetPayload | VectorFontPayload | null>>();
 
 async function loadEmbeddedUnifont(): Promise<BitmapFontPayload | null> {
   const t = await window.allay.fonts.embeddedUnifont();
@@ -238,16 +240,18 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) {
     embeddedUnifont ??= loadEmbeddedUnifont().catch(() => null);
     p = embeddedUnifont;
-  } else if (kind === 'font' && id === EMBEDDED_SANS_FONT_ID) {
-    if (!embeddedSans) {
-      const loading = loadEmbeddedSans().catch((error: unknown) => {
-        console.warn(`[resources] embedded sans font failed: ${error instanceof Error ? error.message : String(error)}`);
-        embeddedSans = null;
+  } else if (kind === 'font' && (id === EMBEDDED_SANS_FONT_ID || id === EMBEDDED_COVER_CJK_RESOURCE_ID || isCoverFontFamily(id))) {
+    let entry = embeddedFonts.get(id);
+    if (!entry) {
+      const loading = id === EMBEDDED_SANS_FONT_ID ? loadEmbeddedSans() : id === EMBEDDED_COVER_CJK_RESOURCE_ID ? loadCoverCjk() : loadCoverFont(id);
+      entry = loading.catch((error: unknown) => {
+        console.warn(`[resources] font ${id} failed: ${error instanceof Error ? error.message : String(error)}`);
+        embeddedFonts.delete(id);
         return null;
       });
-      embeddedSans = loading;
+      embeddedFonts.set(id, entry);
     }
-    p = embeddedSans;
+    p = entry;
   } else if (kind === 'font' && USER_FONT_RE.test(id)) {
     let entry = userFonts.get(id);
     if (!entry) {

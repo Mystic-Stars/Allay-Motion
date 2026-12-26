@@ -936,6 +936,7 @@
       "gameHint": "Read from the resource stack (vanilla assets or resource packs); falls back to the system font",
       "embeddedHint": "Letters, digits and symbols use the game font (from the resource stack, including resource pack changes); characters it lacks, such as Chinese, use GNU Unifont, which ships with the app. Those glyphs look the same with or without vanilla assets and on any computer",
       "sansHint": "Smooth, anti-aliased sans serif that ships with the app: IBM Plex Sans for Latin letters and digits, Noto Sans SC for Chinese (the same fonts the app interface uses). Not a pixel font; looks the same on any computer",
+      "coverHint": "This title font applies to Latin letters and digits. Chinese text uses Noto Sans SC Black (900).",
       "forceUnicode": "Force Unicode font",
       "forceUnicodeHint": "Draw all text with the bundled Unifont, like the game's “Force Unicode Font” setting",
       "builtinHint": "A font installed on this computer (Microsoft YaHei, PingFang, Noto Sans CJK…), also used when there are no vanilla assets or a character is missing from the game font. It may look different on another computer",
@@ -948,6 +949,10 @@
       "families": {
         "embedded": "Game font + Unifont",
         "sans": "Sans serif (Plex + Noto Sans SC)",
+        "anton": "Anton",
+        "barlow": "Barlow Condensed Black",
+        "russo": "Russo One",
+        "bangers": "Bangers",
         "default": "Default",
         "uniform": "Unicode font (Unifont)",
         "alt": "Standard Galactic Alphabet",

@@ -422,7 +422,7 @@ export interface HeldGrip {
 
 /** ctx.resources.player() 的选项 */
 /** player() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤） */
-export type PlayerSkin = string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | null;
+export type PlayerSkin = string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | { source: 'preset'; texture: string; model: 'wide' | 'slim' } | null;
 export interface PlayerOptions {
   /** 细手臂（3 像素宽，Alex 那种）；默认 false */
   slim?: boolean;
@@ -797,6 +797,26 @@ export interface TextSpan {
   obfuscated?: boolean;
 }
 
+/** 平面标题的字面处理。尺寸与描边一样用字体像素，整层只有一份可编辑的正文。 */
+export interface TitleStyle {
+  /** 上色取正文的 color，下色和厚度侧面的颜色为 #RRGGBB */
+  bottom: string;
+  side: string;
+  /** 侧面厚度 0–3、倒角宽 0–1、笔画增粗 0–0.5 */
+  depth: number;
+  bevel: number;
+  weight: number;
+  /** 高光、投影强度 0–1 */
+  gloss: number;
+  shade: number;
+  /** 上沿向右倾斜的角度，−25 到 25 */
+  slant: number;
+  /** 方角外轮廓，适合点阵字 */
+  square: boolean;
+  /** 外框的最大宽度（设计单位），长标题等比缩小 */
+  fit?: number;
+}
+
 export interface TextOptions {
   /** 一段文字，或者分段数组（TextSpan，最多 1000 段；整段最多 10000 个字符，多的截掉） */
   text: string | readonly TextSpan[];
@@ -835,6 +855,8 @@ export interface TextOptions {
    * 视频封面的粗描边标题用它（docs/cover-maker.md 4）
    */
   outlineWidth?: number;
+  /** 封面字效（只用于平面文字）。启用时用正文颜色和 outline 做渐变、棱边、立体侧面和投影。 */
+  titleStyle?: TitleStyle;
   /**
    * true 时每个输出像素只按它的中心取一次样（游戏的画法）：字边落在半个输出像素上时
    * （奇数界面缩放下的 Unifont、半个字体像素的阴影和粗体、位置不在整像素上）是硬边，不被抗锯齿成半透明，

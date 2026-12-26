@@ -11,6 +11,7 @@ export * from './preset';
 export * from './protocol';
 export * from './camera-path';
 export * from './held-items';
+export * from './title-style';
 export * from './structure-input';
 export * from './shader-pack';
 export * from './shader-host';

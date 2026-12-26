@@ -39,6 +39,8 @@ import { DEV_MODE_COMMANDS, DevModeMenuItem, effectiveModuleSwitches, startDevMo
 import { DevSettingsPage, setAvailableModules } from '../features/dev/DevSettingsPage';
 import { ANIMATION_COMMANDS, ANIMATION_MENU_ITEMS, startAnimationWorkspace } from '../features/animation/workspace';
 import { COVER_COMMANDS, COVER_MENU_ITEMS } from '../features/cover/commands';
+import { CoverTemplates } from '../features/cover/CoverTemplates';
+import { CoverEdit } from '../features/cover/CoverEdit';
 import {
   ArrowSquareIn,
   Checkerboard,
@@ -254,7 +256,9 @@ export function registerCore(): void {
   for (const c of [...DEV_MODE_COMMANDS, ...ANIMATION_COMMANDS, ...COVER_COMMANDS]) registerCommand(c);
   // 预设、模板参数只服务模板：进入动画编辑器时淡出收起（app/workspaceMode.ts）。
   // 模板库在动画里也留着：点一个模板是用它新建工程（features/templates/pick.ts）
-  registerPanel({ id: 'templates', titleKey: 'gallery.title', region: 'left', order: 0, component: TemplatesTab, actions: TemplatesActions });
+  registerPanel({ id: 'templates', titleKey: 'gallery.title', region: 'left', order: 0, component: TemplatesTab, actions: TemplatesActions, modes: ['template', 'animation'] });
+  registerPanel({ id: 'covers', titleKey: 'cover.library.title', region: 'left', order: 0, component: CoverTemplates, modes: ['cover'] });
+  registerPanel({ id: 'coverEdit', titleKey: 'cover.quick.title', region: 'left', order: 10, component: CoverEdit, modes: ['cover'] });
   registerPanel({ id: 'presets', titleKey: 'params.presets.title', region: 'left', order: 10, component: PresetsTab, modes: ['template'] });
   registerPanel({ id: 'props', titleKey: 'params.tabs.props', region: 'right', order: 0, component: PropsTab, actions: PropsActions, modes: ['template'] });
   registerPanel({ id: 'output', titleKey: 'params.tabs.output', region: 'right', order: 10, component: OutputTab });

@@ -12,7 +12,7 @@
 // - FFmpeg（LGPLv3，独立进程；许可全文是 ffmpeg/<平台>/LICENSE.txt，写明构建来源、版本和取得源码的方式；
 //   Windows 用 FFmpeg-Builds 的构建，macOS 用本项目从官方源码编译的，两份的来源都记在清单里）；
 // - Intel Open Image Denoise 的降噪权重（高质量渲染用，原样分发，按 Apache-2.0 附许可全文）；
-// - GNU Unifont（内嵌字体，原样分发，按 OFL-1.1 附许可全文）。
+// - GNU Unifont 和四款标题字体（原样分发，按 OFL-1.1 附许可全文）。
 //
 // 用法：tsx scripts/third-party.ts           重新生成提交的 JSON
 //       tsx scripts/third-party.ts --check   只比对，不一致时退出码 1
@@ -162,6 +162,20 @@ export function collectThirdParty(root: string = ROOT): ThirdPartyFile {
     text: readFileSync(join(root, 'resources/fonts/unifont/OFL.txt'), 'utf8').replace(/\r\n?/g, '\n').trim(),
     seeFile: 'resources/fonts/unifont/OFL.txt',
   });
+  for (const font of [
+    { name: 'Anton', version: '2.116', author: 'The Anton Project Authors', dir: 'anton' },
+    { name: 'Barlow Condensed Black', version: '1.408', author: 'The Barlow Project Authors', dir: 'barlowcondensed' },
+    { name: 'Russo One', version: '1.001', author: 'Jovanny Lemonad', dir: 'russoone' },
+    { name: 'Bangers', version: '2.100', author: 'The Bangers Project Authors', dir: 'bangers' },
+  ]) {
+    const seeFile = `resources/fonts/${font.dir}/OFL.txt`;
+    entries.push({
+      name: font.name, version: font.version, author: font.author, kind: 'font', license: 'OFL-1.1',
+      homepage: `https://github.com/google/fonts/tree/main/ofl/${font.dir}`,
+      text: readFileSync(join(root, seeFile), 'utf8').replace(/\r\n?/g, '\n').trim(),
+      seeFile,
+    });
+  }
   return {
     formatVersion: 1,
     ffmpeg: { version: FFMPEG_BUILD.version, commit: FFMPEG_BUILD.commit, buildRepo: FFMPEG_BUILD.repo, buildTag: FFMPEG_BUILD.tag, asset: FFMPEG_BUILD.asset, sha256: FFMPEG_BUILD.sha256 },

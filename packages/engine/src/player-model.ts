@@ -406,6 +406,7 @@ export async function loadSkin(resources: TextureSource, skin: PlayerSkin, slimO
   const slim = slimOverride ?? model === 'slim';
   let tex: THREE.Texture | null = null;
   if (typeof skin === 'string') tex = await resources.texture(skin, warn, optional);
+  else if (skin?.source === 'preset') tex = await resources.texture(skin.texture, warn, optional);
   else {
     if (skin?.source === 'user') {
       tex = await resources.texture(userSkinTexture(skin.id), warn, true);

@@ -91,7 +91,7 @@ interface ParamBase {
 | `cameraPath` | 相机路径点：最多 16 个 `{ t, pos, look }`（t 是整段时长里的位置 0–1，pos、look 以结构中心为原点、单位是格）；清洗时坏点丢掉、按 t 排序、t 相同只留第一个、坐标钳到 ±4096 | `default`（通常为空数组） `max?`（≤ 16） | 路径点列表：从结构编辑器的视角添加、改时间、删除、清空（docs/structures.md 13.4） |
 | `font` | `{ family, bold, italic, underline, strikethrough, shadow, outline }` | `default`（至少给 `family`）、`referenceFont?`（目前只接受 `minecraft-five-bold`，仅选择应用提供的授权说明，不传网址或字体文件） | 字体族下拉（游戏字体、内嵌字体、系统字体、导入的字体、“导入字体…”）+ 内嵌字体的“强制使用 Unicode 字体”开关 + 样式开关 + 描边颜色 |
 | `video` | `null` 或 `{ id, loop, offset, speed }`。`id` 是本机视频内容的 SHA-256，`offset` 是起始源时间（秒），`speed` 是倍率，可为负或零 | `default`（通常为 `null`） | 从本机视频库选择、导入、清空，设置循环、偏移和速度 |
-| `skin` | `{ source: 'default', model }` 或 `{ source: 'user', id, model }`。`model` 为 `wide` 或 `slim`，`id` 为原始 PNG 的 64 位小写十六进制 SHA-256 | `default`（例如 `{ "source": "default", "model": "wide" }`） | 默认皮肤、已导入的皮肤、导入 PNG；宽臂与细臂独立选择 |
+| `skin` | `{ source: 'default', model }`、`{ source: 'user', id, model }` 或 `{ source: 'preset', texture, model }`。`model` 为 `wide` 或 `slim`，`id` 为原始 PNG 的 64 位小写十六进制 SHA-256，`texture` 为命名空间内的皮肤 ID | `default`（例如 `{ "source": "default", "model": "wide" }`） | 默认皮肤、已导入的皮肤、导入 PNG。封面另有内置皮肤。宽臂与细臂独立选择 |
 
 **enum 的图案选择器**（可选的界面提示，只影响属性面板的画法，不影响参数的值和校验）：在 enum 参数上写 `ui: 'pattern'`，并给每个选项一个 `pattern`——16 个 0–1 之间的数，按行从左上到右下对应一个 4×4 的小格，表示这一格出现的先后（0 最先）。控件把每个选项画成一个小方格图，越早出现越亮，当前项的名称显示在右上。`pattern` 必须正好 16 个、每个在 0–1 之间；声明了 `ui: 'pattern'` 却有选项缺 `pattern` 时 manifest 不合法（T-TPL-1 有夹具）。适合“顺序”“图案”这类能画成一张小图的选项；没声明的照旧走分段控件或下拉。
 
@@ -102,6 +102,8 @@ interface ParamBase {
 - `visibleWhen` 只做界面显隐，不影响值。
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `font`（2026-11 加入）：`family` 是资源栈里的字体 ID（`minecraft:default`、`minecraft:uniform`、`minecraft:alt`、`minecraft:illageralt` 或资源包自己的字体）、`system:sans`（系统字体；旧工程里的 `allay:fallback` 读成它）、`user:<sha256 前 32 位>`（用户导入、复制在 `userData/fonts/` 的字体文件），或随应用内嵌的 GNU Unifont 的两种模式：`embedded:default`（普通模式：Mojangles 优先，它没有的字形如中文用内嵌 Unifont）和 `embedded:uniform`（强制 Unicode 模式：所有字形都用内嵌 Unifont）。两种模式都不用资源栈里的 unihex，中日韩字形不随原版素材和机器变化；内嵌 Unifont 也没有的字形落到系统字体；没有原版素材时普通模式等于全部用 Unifont。属性面板里两者是一项加一个“强制使用 Unicode 字体”开关。还有 `embedded:sans`（2026-11-30 起，`docs/template-catalog-dungeons.md` P-D2）：随应用带的无衬线矢量字体，拉丁字母和数字用 IBM Plex Sans，汉字用 Noto Sans SC，就是应用界面用的那两套文件（500 档当常规体、600 档当粗体），按输出分辨率抗锯齿栅格化，两者都没有的字形落到系统字体；不是像素字，给非像素画风格的模板（地下城主题）用。字体文件只有一份，由宿主读取、经资源通道交给引擎 Worker，模板包里不带（docs/decisions.md“内嵌 Unifont 与两种字体模式”）。清洗时逐个字段检查，坏的字段取默认值的那一项；`outline` 是 `#RRGGBB` 或 `null`。值原样交给 `ctx.text.create({ font })`。属性面板里的字体名不用该字体预览（应用自己的界面不用游戏字体，`09-compliance.md` 9.3）。
+
+- 标题可选 `embedded:anton`（Anton）、`embedded:barlow`（Barlow Condensed Black）、`embedded:russo`（Russo One）和 `embedded:bangers`（Bangers）。英文和数字用所选字体，缺字时先查 Noto Sans SC 900，再查系统字体。四个标题字体各自按需加载 TTF，共享一份 Noto Sans SC 900 的分片。宿主只读随包文件，Worker 在自己的字体集合里注册。原有 `embedded:sans` 仍使用原来的字重。见 `docs/09-compliance.md` 9.7 和 T-COVER-17。
 
 ## 4.5 运行时契约
 
@@ -226,6 +228,8 @@ export interface TextOptions {
   color?: string; shadow?: boolean; align?: 'left' | 'center' | 'right'; maxWidth?: number;
   font?: string | FontStyle;                   // 字体族 ID 或 font 参数的值；对象里写了的样式优先
   bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; outline?: string | null;
+  outlineWidth?: number;                     // 连续描边宽度，单位为字体像素
+  titleStyle?: TitleStyle;                    // 平面标题的渐变、挤出和限宽，见 cover-maker.md 4.2
   outlineDirections?: 4 | 8;                   // 描边方向：8（默认）周围一圈，发光墨囊告示牌；4 上下左右，外角缺一个像素，经验等级数字。别的值抛 RangeError
   crisp?: boolean;                             // true：每个输出像素按中心取一次样（游戏的画法），字边落在半个输出像素上时是硬边、不抗锯齿成半透明（奇数界面缩放下的 Unifont 等）。默认 false
   depth?: number;                              // 立体字的厚度（字体像素，0–64，0 是一片）：写了就受光、投影子；不画落影，不能有乱码字。不写是平面文字
@@ -249,6 +253,7 @@ export interface SpriteObject { object: THREE.Object3D; setSize(w: number, h: nu
 
 玩家模型（2026-12-08，主控的 F3）：`resources.player(skin, { slim, pose })` 按皮肤布局搭一个人（头、身体、两臂、两腿，各带外套层；`slim` 是 3 像素宽的细手臂），几何是按皮肤布局自己写的。`skin`（`PlayerSkin`）可以是：
 - `skin` 参数的值：`{ source: 'user', id, model }` 是皮肤库里的用户皮肤，`{ source: 'default', model }` 是原版默认皮肤；细手臂默认跟着 `model`，`opts.slim` 可以改；
+- 封面预设的 `{ source: 'preset', texture, model }` 经资源栈读取形如 `cover:skin/scout` 的贴图。命名空间和 `skin/` 下的单级名字均经 schema 限制。
 - 贴图 ID（资源栈里的、`asset:`、`file:`）；
 - `null`：粗手臂的默认皮肤。
 

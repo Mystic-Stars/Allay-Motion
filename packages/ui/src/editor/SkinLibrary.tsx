@@ -14,11 +14,11 @@ export function useFace(value: SkinValue): string | null {
   const editor = useEditor();
   const face = editor.skins?.face;
   const [url, setUrl] = useState<{ key: string; url: string | null } | null>(null);
-  const key = `${value.source}|${value.source === 'user' ? value.id : ''}|${value.model}`;
+  const key = `${value.source}|${value.source === 'user' ? value.id : value.source === 'preset' ? value.texture : ''}|${value.model}`;
   useEffect(() => {
     if (!face) return;
     const [source, id, model] = key.split('|') as [string, string, 'wide' | 'slim'];
-    const v: SkinValue = source === 'user' ? { source: 'user', id, model } : { source: 'default', model };
+    const v: SkinValue = source === 'user' ? { source: 'user', id, model } : source === 'preset' ? { source, texture: id, model } : { source: 'default', model };
     let alive = true;
     void face(v).then((u) => alive && setUrl({ key, url: u }));
     return () => {
