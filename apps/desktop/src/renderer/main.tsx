@@ -22,6 +22,7 @@ import { startSoundLibrary } from './audio/sound-library';
 import { useResourceStore } from './stores/resourceStore';
 import { useProjectStore } from './stores/projectStore';
 import { flushShaderSettings, useUiStore } from './stores/uiStore';
+import { refreshSupporters } from './stores/supporterStore';
 
 async function bootstrap(): Promise<void> {
   // 未捕获的异常和 Promise 拒绝写进日志（经 console.error，主进程收进 logs/main.log）
@@ -33,6 +34,7 @@ async function bootstrap(): Promise<void> {
     window.allay.project.recoveryInfo().catch(() => null),
   ]);
   useUiStore.getState().replace(settings);
+  void refreshSupporters();
   // 全局光影设定跨重启保持：在装载初始模板之前放回工程状态（初始模板的 reset 沿用它），之后的改动写回设置
   startShaderPersistence();
   // 模板自己的素材键变化无需重读光影包，资源栈变化则可能切换 MC_VERSION。

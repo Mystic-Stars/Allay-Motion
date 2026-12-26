@@ -22,6 +22,14 @@ function subscribe<T>(channel: string) {
 }
 
 const api = {
+  supporters: {
+    get: invoke(IPC.supporters.get),
+    deviceCode: invoke(IPC.supporters.deviceCode),
+    activate: invoke(IPC.supporters.activate),
+    removeLocal: invoke(IPC.supporters.removeLocal),
+    recover: invoke(IPC.supporters.recover),
+    copy: invoke(IPC.supporters.copy),
+  },
   app: {
     info: invoke(IPC.app.info),
   },

@@ -12,6 +12,7 @@ import { shaderSettingsSchema } from '@allay/template-sdk';
 import { AnimLayoutPatchSchema, AnimLayoutSchema, defaultAnimLayout } from './anim-layout';
 import { defaultEditorAppSettings, EditorAppSettingsSchema } from './code-window';
 import { z } from 'zod';
+import { SupporterIconSchema } from './supporters';
 import { H264ProbeSchema } from './export';
 import { ShortcutOverridesPatchSchema, sanitizeShortcutOverrides, type ShortcutOverrides } from './shortcuts';
 import { UpdatePrefsPatchSchema, UpdatePrefsSchema, defaultUpdatePrefs } from './updates';
@@ -136,6 +137,8 @@ const ShortcutOverridesFileSchema = z.unknown().transform((raw): ShortcutOverrid
  * 不至于因为一个新键整节退回默认值、重新弹出引导、把关掉的自动更新打开）。渲染进程发来的修改另有严格的 UiSettingsPatchSchema
  */
 export const UiSettingsSchema = z.object({
+  supporterIcon: SupporterIconSchema.catch('default').default('default'),
+  supporterBadge: z.boolean().catch(true).default(true),
   theme: ThemeSchema.catch('dark'),
   language: LanguagePrefSchema.catch('system'),
   reducedMotion: ReducedMotionPrefSchema.catch('system'),
@@ -173,6 +176,8 @@ export type UiSettings = z.infer<typeof UiSettingsSchema>;
 
 export function defaultUiSettings(): UiSettings {
   return {
+    supporterIcon: 'default',
+    supporterBadge: true,
     theme: 'dark',
     language: 'system',
     reducedMotion: 'system',
@@ -191,6 +196,8 @@ export function defaultUiSettings(): UiSettings {
 
 /** 渲染进程发来的修改：只能改 UiSettings 里的已知字段，多一个键都拒绝 */
 export const UiSettingsPatchSchema = z.strictObject({
+  supporterIcon: SupporterIconSchema.optional(),
+  supporterBadge: z.boolean().optional(),
   theme: ThemeSchema.optional(),
   language: LanguagePrefSchema.optional(),
   reducedMotion: ReducedMotionPrefSchema.optional(),
@@ -410,6 +417,8 @@ export function migrateSettingsFile(json: unknown, notes?: string[]): SettingsFi
 
 export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSettings {
   return {
+    supporterIcon: patch.supporterIcon ?? current.supporterIcon,
+    supporterBadge: patch.supporterBadge ?? current.supporterBadge,
     theme: patch.theme ?? current.theme,
     language: patch.language ?? current.language,
     reducedMotion: patch.reducedMotion ?? current.reducedMotion,

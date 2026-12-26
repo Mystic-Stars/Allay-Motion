@@ -48,6 +48,7 @@ import type { UiSettings, UiSettingsPatch } from '../shared/settings';
 import type { FolderChooseResult, FolderInfo, FolderKind, FoldersInfo } from '../shared/folders';
 import type { ModelToolAction, ModelToolBounds, ModelToolFinishResult, ModelToolOpenResult, ModelToolState } from '../shared/model-tool';
 import type { UpdateState } from '../shared/updates';
+import type { SupporterState, DeviceReply, LocalActivationReply } from '../shared/supporters';
 import type {
   CreateFromAnimationResult,
   ReadAnimationResult,
@@ -71,6 +72,14 @@ import type {
 
 /** 渲染进程能看到的唯一接口：window.allay（docs/01-product-architecture.md 1.8） */
 export interface AllayApi {
+  supporters: {
+    get(): Promise<SupporterState>;
+    deviceCode(): Promise<DeviceReply>;
+    activate(text:string): Promise<LocalActivationReply>;
+    removeLocal(grantId:string): Promise<LocalActivationReply>;
+    recover(confirm:'archive-damaged'): Promise<SupporterState>;
+    copy(what:'device'|'url'): Promise<boolean>;
+  };
   app: {
     info(): Promise<AppInfo>;
   };
