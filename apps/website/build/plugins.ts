@@ -169,11 +169,13 @@ export function contentSecurityPolicy(): Plugin {
     name: 'allay-website-csp',
     apply: 'build',
     transformIndexHtml: (_html, ctx) => {
-      // 只有独立激活页可以向指定的签发 API 提交，首页和试玩版继续执行原策略。
+      // 首页仅在用户主动展开鸣谢墙时读取公开名单。试玩版仍保持原策略。
       const content = ctx.path === '/activate/index.html'
         ? ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
           "connect-src 'self' " + ACTIVATION_API, "base-uri 'self'", "form-action 'none'"].join('; ')
-        : SITE_CSP;
+        : ctx.path === '/index.html'
+          ? SITE_CSP.replace("connect-src 'self'", "connect-src 'self' " + ACTIVATION_API + '/api/community')
+          : SITE_CSP;
       return [{tag:'meta',attrs:{'http-equiv':'Content-Security-Policy',content},injectTo:'head-prepend'}];
     },
   };
