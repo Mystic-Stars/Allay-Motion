@@ -7,6 +7,7 @@ import { usePrefs } from '../prefs';
 import type { Session } from './community';
 import { frameLabel, portalCopy } from './portalCopy';
 import { Wall } from './Wall';
+import { ImportBackup } from './Backup';
 
 export function RequestError({ session }: { session: Session }) {
   const t = portalCopy[usePrefs().language];
@@ -26,7 +27,16 @@ export function Login({ session, start }: { session: Session; start?: () => void
       }}
     >
       <h2>{start ? t.enterCreator : t.enter}</h2>
-      <label htmlFor="profile-key">{t.key}</label>
+      <div className="ac-key-row">
+        <label htmlFor="profile-key">{t.key}</label>
+        <ImportBackup id={start ? 'creator-import' : 'profile-import'} disabled={!!session.busy} fill={(value) => {
+          if (key.current) {
+            key.current.value = value;
+            key.current.focus();
+            session.dismiss();
+          }
+        }} />
+      </div>
       <Input
         ref={key} id="profile-key" type="password" maxLength={80} placeholder="AM-K1.…"
         autoComplete="off" readOnly={!!session.busy} aria-describedby="profile-hint"

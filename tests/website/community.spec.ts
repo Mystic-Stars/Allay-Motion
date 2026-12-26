@@ -5,12 +5,15 @@ import { join } from 'node:path';
 import { _electron as electron, expect, test as base, type Page } from '@playwright/test';
 import type { z } from 'zod';
 import { CommunityRequest, type CommunityReply, type Profile } from '../../apps/activation/src/community-schema';
+import { ActivationRequestSchema } from '../../apps/activation/src/registry';
 import { ACTIVATION_API } from '../../apps/desktop/src/shared/supporter-links';
 import { formatDeviceCode } from '../../apps/desktop/src/shared/supporters';
 
 const site = 'http://localhost:4180';
 const exe = createRequire(join(import.meta.dirname, '../../apps/desktop/package.json'))('electron') as string;
 const key = 'AM-K1.' + 'A'.repeat(43);
+const activationCode = 'AM-A1.mock.' + 'Q'.repeat(220) + '.' + 'A'.repeat(86);
+const claimCode = 'AM-C1.' + 'Q'.repeat(43);
 const rows = [
   { frame: 1, name: 'SkyBlue', creator: true },
   { frame: 60, name: null, creator: false },
@@ -59,13 +62,14 @@ test.use({ viewport: { width: 390, height: 900 } });
 
 async function open(page: Page, respond: (query: Query) => z.infer<typeof CommunityReply>, path = '/activate/') {
   const queries: Query[] = [];
-  const activations: unknown[] = [];
+  const activations: z.infer<typeof ActivationRequestSchema>[] = [];
   await page.route(site + '/mock/api/**', async (route) => {
     const request = route.request();
     expect(request.method()).toBe('POST');
     if (request.url() === site + '/mock/api/activate') {
-      activations.push(request.postDataJSON());
-      return route.fulfill({ json: { status: 'issued', code: 'AM-A1.mock', used: 1 } });
+      const activation = ActivationRequestSchema.parse(request.postDataJSON());
+      activations.push(activation);
+      return route.fulfill({ json: { status: 'issued', code: activationCode, used: 1, ...(activation.claim && { claimCode }) } });
     }
     expect(request.url()).toBe(site + '/mock/api/community');
     const query = CommunityRequest.parse(request.postDataJSON());
@@ -88,8 +92,42 @@ function cardPainted(canvas: HTMLCanvasElement) {
   return colors.some((color) => color !== 0 && color !== colors[0]);
 }
 
-async function expectPrivate(page: Page, value: string) {
-  expect(await page.evaluate(() => [location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join(' '))).not.toContain(value);
+async function expectPrivate(page: Page, ...values: string[]) {
+  const stored = await page.evaluate(() => JSON.stringify([location.href, history.state, document.cookie, localStorage, sessionStorage]));
+  for (const value of values) expect(stored).not.toContain(value);
+}
+
+// 在页面内存里截住实际下载的 Blob，避免弹出系统保存对话框或在磁盘上留下私密码。
+async function captureDownloads(page: Page) {
+  return page.evaluateHandle(() => {
+    const files = new Map<string, Blob>();
+    const downloads: { name: string; file: Blob }[] = [];
+    const create = URL.createObjectURL;
+    URL.createObjectURL = (value) => {
+      const url = create.call(URL, value);
+      if (value instanceof Blob) files.set(url, value);
+      return url;
+    };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (!this.download) return click.call(this);
+      const file = files.get(this.href);
+      if (!file) throw new Error('下载链接没有对应的本地文件');
+      downloads.push({ name: this.download, file });
+    };
+    return downloads;
+  });
+}
+
+async function readBackup(downloads: Awaited<ReturnType<typeof captureDownloads>>) {
+  await expect.poll(() => downloads.evaluate((list) => list.length)).toBe(1);
+  // 逐字节导入，保留文件开头的 UTF-8 标记和换行。
+  const { name, bytes } = await downloads.evaluate(async ([item]) => {
+    if (!item) throw new Error('没有收到备份文件');
+    return { name: item.name, bytes: Array.from(new Uint8Array(await item.file.arrayBuffer())) };
+  });
+  expect(name).toMatch(/\.txt$/i);
+  return { name, mimeType: 'text/plain', buffer: Buffer.from(bytes) };
 }
 
 test('T-SUP-WEB-1 激活后进入个人中心，认领冲突后重新确认，下载身份卡并撤回署名', async ({ portal: page }) => {
@@ -141,14 +179,9 @@ test('T-SUP-WEB-1 激活后进入个人中心，认领冲突后重新确认，�
   await expectPrivate(page, key);
   await expectFit(page);
 
-  // 截住下载链接，避免离屏窗口打开系统保存对话框。
-  await page.evaluate(() => {
-    HTMLAnchorElement.prototype.click = function () {
-      document.body.append(this);
-    };
-  });
+  const downloads = await captureDownloads(page);
   await page.getByTestId('download-card').click();
-  await expect(page.locator('a[download="identity-card.png"]')).toHaveAttribute('href', /^blob:/);
+  await expect.poll(() => downloads.evaluate((list) => list.map(({ name, file }) => [name, file.type]))).toEqual([['identity-card.png', 'image/png']]);
   await page.locator('#publish-name').uncheck();
   await save.click();
   await expect(card).toHaveAccessibleName(/匿名.*0028/);
@@ -161,6 +194,9 @@ test('T-SUP-WEB-1 激活后进入个人中心，认领冲突后重新确认，�
   await page.getByTestId('profile-clear').click();
   await expect(page.locator('#profile-key')).toHaveValue('');
   await expect(card).toHaveCount(0);
+  await page.getByTestId('tab-activate').click();
+  await expect(page.locator('#grant')).toHaveValue('');
+  await expect(page.getByTestId('download-backup')).toBeHidden();
 });
 
 test('T-SUP-WEB-2 新创作者先保存回执，提交后凭回执查进度，审核通过可领取身份卡', async ({ portal: page }) => {
@@ -174,10 +210,16 @@ test('T-SUP-WEB-2 新创作者先保存回执，提交后凭回执查进度，�
     },
   }));
   await page.getByTestId('tab-creator').click();
+  const downloads = await captureDownloads(page);
   await page.getByTestId('creator-new').click();
   const receipt = await page.locator('#receipt').inputValue();
   expect(receipt).toMatch(/^AM-K1\.[\w-]{43}$/);
   await expectPrivate(page, receipt);
+  expect(await downloads.evaluate((list) => list.length)).toBe(0);
+  await page.getByTestId('download-receipt').click();
+  const file = await readBackup(downloads);
+  expect(file.name).not.toContain(receipt);
+  expect(file.buffer.toString()).toContain(receipt);
   const profileUrl = 'https://space.bilibili.com/123456';
   const videoUrl = 'https://www.bilibili.com/video/BV1234567890';
   await page.locator('#profile-url').fill(profileUrl + '?from=share');
@@ -196,7 +238,9 @@ test('T-SUP-WEB-2 新创作者先保存回执，提交后凭回执查进度，�
   await page.getByTestId('profile-clear').click();
   await expect(page.locator('#receipt')).toHaveCount(0);
   await expect(page.locator('#profile-key')).toHaveValue('');
-  await page.locator('#profile-key').fill(receipt);
+  await page.locator('#creator-import').setInputFiles(file);
+  await expect(page.locator('#profile-key')).toHaveValue(receipt);
+  expect(queries).toHaveLength(1);
   await page.getByTestId('profile-login').click();
   await expect(status).toContainText('已通过');
   await page.getByTestId('tab-profile').click();
@@ -244,4 +288,77 @@ test('T-SUP-WEB-3 首页按需加载鸣谢墙，窄屏键盘选帧、中英文�
   await expect(list).toHaveCount(0);
   await expect(page.getByText('No matching frames or names.')).toBeVisible();
   expect(queries).toEqual([{ action: 'wall' }, { action: 'wall' }]);
+});
+
+test('T-SUP-WEB-4 激活结果可跨标签页保留，手动下载备份后只在本地恢复资格码', async ({ portal: page }) => {
+  const { queries, activations } = await open(page, () => ({ status: 'ok', rows }));
+  const panel = page.getByTestId('activation-panel');
+  const grant = panel.locator('#grant');
+  const device = panel.locator('#device');
+  const submit = panel.locator('button[type=submit]');
+  const backup = page.getByTestId('download-backup');
+  const downloads = await captureDownloads(page);
+  const deviceCode = await formatDeviceCode('w'.repeat(43));
+  const codes = [key, deviceCode, activationCode, claimCode];
+  await grant.fill(key);
+  await device.fill(deviceCode);
+  const manual = page.getByTestId('manual-claim');
+  await manual.locator('summary').click();
+  await manual.getByRole('checkbox').check();
+  await submit.click();
+  await expect(backup).toBeVisible();
+  await expectFit(page);
+  await expectPrivate(page, ...codes);
+  await page.getByTestId('tab-credits').click();
+  await expect(page.getByTestId('frame-wall')).toBeVisible();
+  await expect(backup).toBeHidden();
+  await page.getByTestId('tab-activate').click();
+  await expect(backup).toBeVisible();
+  expect(await downloads.evaluate((list) => list.length)).toBe(0);
+  await backup.click();
+  const file = await readBackup(downloads);
+  for (const code of codes) {
+    expect(file.name).not.toContain(code);
+    expect(file.buffer.toString()).toContain(code);
+  }
+  await expectPrivate(page, ...codes);
+
+  await page.reload();
+  await expect(backup).toBeHidden();
+  await expect(grant).toHaveValue('');
+  await expect(device).toHaveValue('');
+  await page.getByTestId('toggle-language').click();
+  const restore = panel.locator('#backup-import');
+  await restore.setInputFiles({ ...file, buffer: Buffer.from(activationCode) });
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(grant).toHaveValue('');
+  await restore.setInputFiles(file);
+  await expect(grant).toHaveValue(key);
+  await expect(device).toHaveValue('');
+  await expect(panel.getByRole('alert')).toBeHidden();
+  await expectFit(page);
+  await expectPrivate(page, ...codes);
+  expect(queries).toEqual([{ action: 'wall' }]);
+  expect(activations).toEqual([{ key, deviceCode, claim: true }]);
+
+  const newDevice = await formatDeviceCode('Q'.repeat(43));
+  await device.fill(newDevice);
+  await submit.click();
+  await expect(backup).toBeVisible();
+  await expectFit(page);
+  expect(activations.slice(1)).toEqual([{ key, deviceCode: newDevice, claim: false }]);
+  await page.getByTestId('clear-activation').click();
+  await expect(backup).toBeHidden();
+  await expect(grant).toHaveValue('');
+  await expect(device).toHaveValue('');
+
+  // 模拟浏览器把页面放回前进/后退缓存，恢复时也不能找回离开前填入的资格码。
+  await restore.setInputFiles(file);
+  await expect(grant).toHaveValue(key);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await expect(grant).toHaveValue('');
+  expect(activations).toHaveLength(2);
 });

@@ -37,10 +37,11 @@ function Portal({ reset }: { reset: () => void }) {
   const a = messages[language];
   const t = portalCopy[language];
   const [tab, setTab] = useState(currentTab);
+  const [ready, setReady] = useState(false);
   const session = useSession();
   const { profile, busy } = session;
-  const title = t[tab];
-  const intro = tab === 'activate' ? a.lead : tab === 'creator' ? t.applyIntro : t.access;
+  const title = tab === 'activate' && ready ? a.finish : t[tab];
+  const intro = tab === 'activate' ? (ready ? a.finishHint : a.lead) : tab === 'creator' ? t.applyIntro : t.access;
   useEffect(() => {
     if (i18n.language !== language) void i18n.changeLanguage(language);
     document.title = title + ' · ' + brandMessages[language].wordmark;
@@ -75,13 +76,13 @@ function Portal({ reset }: { reset: () => void }) {
             ))}
           </TabsList>
         </div>
-        {tab === 'credits' ? (
+        {tab === 'credits' && (
           <TabsContent value="credits" className="ac-wall">
             <h1>{title}</h1>
             <Wall />
           </TabsContent>
-        ) : (
-          <div className="ac-workspace">
+        )}
+          <div className="ac-workspace" hidden={tab === 'credits'} data-view={tab}>
             <div className="ac-intro">
               {tab === 'profile' && profile?.roles.length ? (
                 <>
@@ -99,11 +100,14 @@ function Portal({ reset }: { reset: () => void }) {
                   <p>{intro}</p>
                   {tab === 'activate' && (
                     <>
+                      <ol className="ac-steps">
+                        {[a.stepDevice, a.stepIssue, a.stepPaste].map((item, i) => (
+                          <li key={i} aria-current={i === (ready ? 2 : 1) ? 'step' : undefined}>
+                            <span>{i + 1}</span>{item}
+                          </li>
+                        ))}
+                      </ol>
                       <small>{a.notice}</small>
-                      <details>
-                        <summary>{a.help}</summary>
-                        <p>{a.answer}</p>
-                      </details>
                     </>
                   )}
                   {__SPONSOR_URL__ && tab !== 'creator' && (
@@ -114,8 +118,8 @@ function Portal({ reset }: { reset: () => void }) {
                 </>
               )}
             </div>
-            <TabsContent value="activate">
-              <Activation openProfile={(value) => {
+            <TabsContent value="activate" keepMounted>
+              <Activation clear={reset} setReady={setReady} openProfile={(value) => {
                 session.clear();
                 go('profile');
                 void session.load(value);
@@ -128,7 +132,6 @@ function Portal({ reset }: { reset: () => void }) {
               <CreatorPanel session={session} activate={() => go('activate')} />
             </TabsContent>
           </div>
-        )}
         {profile && (
           <div className="ac-session">
             {(tab === 'profile' || tab === 'creator') && (
