@@ -132,7 +132,7 @@ export function SupporterSection() {
       <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
         {issue && (
           <span className={['copied', 'activated', 'removed', 'archived'].includes(issue) ? 'text-primary-text' : 'text-danger'}>
-            {t('support.' + issue)}
+            {t(`support.${issue}`)}
           </span>
         )}
         {issue === 'unavailable' && (
@@ -191,7 +191,7 @@ export function SupporterAppearance() {
             onClick={() => update({ supporterIcon: id })}
           >
             {id === 'default' ? <AllayHead size={24} /> : <SupporterMark icon={id} size={24} />}
-            {t('support.' + id)}
+            {t(`support.${id}`)}
             {icon === id && <Check size={14} weight="bold" />}
           </button>
         ))}
