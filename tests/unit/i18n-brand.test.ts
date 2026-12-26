@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SupporterIconSchema, SupporterStateSchema } from '../../apps/desktop/src/shared/supporters';
+import { EntitlementSchema, SupporterIconSchema, SupporterStateSchema } from '../../apps/desktop/src/shared/supporters';
+import { SupporterPaletteSchema, SupporterSplashSchema } from '../../apps/desktop/src/shared/settings';
 import mainEn from '../../apps/desktop/src/renderer/i18n/locales/en.json';
 import mainZhCN from '../../apps/desktop/src/renderer/i18n/locales/zh-CN.json';
 import studioEn from '../../apps/desktop/src/renderer/i18n/locales/studio/en.json';
@@ -32,7 +33,10 @@ function values(obj: unknown): string[] {
 describe('i18n（6.9）', () => {
   it('赞助者设置的动态状态和图标都有中英文文案', () => {
     const problems = SupporterStateSchema.shape.problem.unwrap().options;
-    for (const key of [...problems, ...SupporterIconSchema.options, 'copied', 'activated', 'removed', 'archived']) {
+    const roles = EntitlementSchema.shape.roles.element.options.flatMap((role) => [`roles.${role}`, `badges.${role}`]);
+    const palettes = SupporterPaletteSchema.options.map((p) => `palettes.${p}`);
+    const scenes = SupporterSplashSchema.options.map((p) => `scenes.${p}`);
+    for (const key of [...problems, ...roles, ...palettes, ...scenes, ...SupporterIconSchema.options, 'copied', 'copyFailed', 'grantHint', 'activated', 'removed', 'archived']) {
       expect(en.support).toHaveProperty(key);
       expect(zhCN.support).toHaveProperty(key);
     }

@@ -32,6 +32,16 @@ export const LanguagePrefSchema = z.enum(LANGUAGE_PREFS);
 export type LanguagePref = z.infer<typeof LanguagePrefSchema>;
 export const ReducedMotionPrefSchema = z.enum(REDUCED_MOTION_PREFS);
 
+// 数字表示用户选中的纪念帧。显示前还要与本机验签通过的资格核对。
+const SupporterBadgeStyleSchema = z.union([z.enum(['pro', 'supporter', 'creator', 'gift']), z.int().positive()]);
+export type SupporterBadgeStyle = z.infer<typeof SupporterBadgeStyleSchema>;
+export const SupporterPaletteSchema = z.enum(['default', 'gold', 'violet', 'blossom', 'ocean', 'oled', 'custom']);
+export type SupporterPalette = z.infer<typeof SupporterPaletteSchema>;
+export const SupporterSplashSchema = z.enum(['default', 'dawn', 'night']);
+const localText = (max: number) => z.string().max(max).regex(/^[^\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]*$/u);
+const SupporterGreetingSchema = localText(60);
+const SupporterNameSchema = localText(20);
+
 /** 侧栏宽度（px）与折叠状态。宽度范围比 6.3 的拖动范围宽松，真正的钳制由分栏组件做。 */
 export const PanelStateSchema = z.strictObject({
   size: z.number().finite().min(0).max(4000),
@@ -139,6 +149,13 @@ const ShortcutOverridesFileSchema = z.unknown().transform((raw): ShortcutOverrid
 export const UiSettingsSchema = z.object({
   supporterIcon: SupporterIconSchema.catch('default').default('default'),
   supporterBadge: z.boolean().catch(true).default(true),
+  supporterBadgeStyle: SupporterBadgeStyleSchema.catch('pro').default('pro'),
+  supporterName: SupporterNameSchema.catch(''),
+  supporterGreeting: SupporterGreetingSchema.catch(''),
+  supporterGreetingEnabled: z.boolean().catch(false),
+  supporterSplash: SupporterSplashSchema.catch('default'),
+  supporterPalette: SupporterPaletteSchema.catch('default'),
+  supporterAccent: HexColorSchema.catch('#38BDF8'),
   theme: ThemeSchema.catch('dark'),
   language: LanguagePrefSchema.catch('system'),
   reducedMotion: ReducedMotionPrefSchema.catch('system'),
@@ -178,6 +195,13 @@ export function defaultUiSettings(): UiSettings {
   return {
     supporterIcon: 'default',
     supporterBadge: true,
+    supporterBadgeStyle: 'pro',
+    supporterName: '',
+    supporterGreeting: '',
+    supporterGreetingEnabled: false,
+    supporterSplash: 'default',
+    supporterPalette: 'default',
+    supporterAccent: '#38BDF8',
     theme: 'dark',
     language: 'system',
     reducedMotion: 'system',
@@ -198,6 +222,13 @@ export function defaultUiSettings(): UiSettings {
 export const UiSettingsPatchSchema = z.strictObject({
   supporterIcon: SupporterIconSchema.optional(),
   supporterBadge: z.boolean().optional(),
+  supporterBadgeStyle: SupporterBadgeStyleSchema.optional(),
+  supporterName: SupporterNameSchema.optional(),
+  supporterGreeting: SupporterGreetingSchema.optional(),
+  supporterGreetingEnabled: z.boolean().optional(),
+  supporterSplash: SupporterSplashSchema.optional(),
+  supporterPalette: SupporterPaletteSchema.optional(),
+  supporterAccent: HexColorSchema.optional(),
   theme: ThemeSchema.optional(),
   language: LanguagePrefSchema.optional(),
   reducedMotion: ReducedMotionPrefSchema.optional(),
@@ -419,6 +450,13 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
   return {
     supporterIcon: patch.supporterIcon ?? current.supporterIcon,
     supporterBadge: patch.supporterBadge ?? current.supporterBadge,
+    supporterBadgeStyle: patch.supporterBadgeStyle ?? current.supporterBadgeStyle,
+    supporterName: patch.supporterName ?? current.supporterName,
+    supporterGreeting: patch.supporterGreeting ?? current.supporterGreeting,
+    supporterGreetingEnabled: patch.supporterGreetingEnabled ?? current.supporterGreetingEnabled,
+    supporterSplash: patch.supporterSplash ?? current.supporterSplash,
+    supporterPalette: patch.supporterPalette ?? current.supporterPalette,
+    supporterAccent: patch.supporterAccent ?? current.supporterAccent,
     theme: patch.theme ?? current.theme,
     language: patch.language ?? current.language,
     reducedMotion: patch.reducedMotion ?? current.reducedMotion,

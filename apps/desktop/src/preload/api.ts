@@ -13,7 +13,7 @@ import type {
   FfmpegInfo,
   H264Probe,
 } from '../shared/export';
-import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract';
+import type { AppInfo, PickedFile, SupporterCopyTarget, TitleBarColors } from '../shared/ipc-contract';
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
 import type { ImportWorldResult, InspectWorldResult, OpenWorldResult, WorldBoxRequest, WorldTile, WorldTileRequest } from '../shared/worlds';
 import type { RecipeList } from '../shared/recipes';
@@ -78,7 +78,7 @@ export interface AllayApi {
     activate(text:string): Promise<LocalActivationReply>;
     removeLocal(grantId:string): Promise<LocalActivationReply>;
     recover(confirm:'archive-damaged'): Promise<SupporterState>;
-    copy(what:'device'|'url'): Promise<boolean>;
+    copy(what: SupporterCopyTarget): Promise<boolean>;
   };
   app: {
     info(): Promise<AppInfo>;

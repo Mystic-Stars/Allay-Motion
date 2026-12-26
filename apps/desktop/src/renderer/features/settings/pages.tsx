@@ -72,12 +72,12 @@ export function AppearancePage() {
   return (
     <div className="flex flex-col">
       <SettingsPageHeader title={t('settings.pages.appearance')} description={t('settings.descriptions.appearance')} />
+      <SupporterAppearance />
       <SettingsSection title={t('settings.theme')}>
         <div className="pt-1 pb-2" data-testid="settings-theme">
           <ThemeChoice testId="settings-theme-choice" />
         </div>
       </SettingsSection>
-      <SupporterAppearance />
       <SettingsSection title={t('settings.motionTitle')}>
         <SettingsRow label={t('settings.reducedMotion')} hint={t('settings.reducedMotionHint')}>
           <MotionChoice testId="settings-reduced-motion" />

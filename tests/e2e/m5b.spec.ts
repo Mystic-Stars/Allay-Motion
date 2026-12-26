@@ -420,17 +420,25 @@ test.describe('启动画面（7.5 第 1 项、7.6 C）', () => {
     }
   });
 
-  test('缺烘焙产物时用 CSS 占位（#p），减少动效时静态（#s）', async () => {
+  test('缺烘焙产物时用 CSS 占位（#p），减少动效时静态（#s），T-SUP-16 无资格不显示个性化内容', async () => {
     const dir = makeUserDataDir();
-    seed(dir, { reducedMotion: 'on', theme: 'light', language: 'en' });
+    seed(dir, {
+      reducedMotion: 'on', theme: 'light', language: 'en',
+      supporterGreetingEnabled: true, supporterGreeting: 'private-message', supporterName: 'private-name', supporterSplash: 'night',
+    });
     const { app, splash } = await launchWithSplash(dir, join(dir, 'no-mascot'));
     try {
       expect(splash.url()).toMatch(/\/splash\/en-light\.html#ps$/);
       await expect(splash.locator('.ph')).toBeVisible();
       await expect(splash.locator('.sprite')).toBeHidden();
       // 静态：任何元素都没有动画
-      expect(await splash.evaluate(() => document.getAnimations().length)).toBe(0);
+      expect(await splash.evaluate(() => ({
+        animations: document.getAnimations().length,
+        greeting: document.querySelector('.greeting')?.textContent,
+        scene: document.querySelector('.splash-scenery')?.getAttribute('data-splash'),
+      }))).toEqual({ animations: 0, greeting: '', scene: 'default' });
       await expect(splash.getByTestId('splash-disclaimer')).toHaveText(brandMessages.en.disclaimer);
+      expect(readMainLog(dir)).not.toMatch(/private-message|private-name/);
     } finally {
       await app.close();
       removeUserDataDir(dir);

@@ -13,7 +13,7 @@ import { useUiStore } from '../../stores/uiStore';
 // 选中的样子和模板库的缩略图一样：2 px 面板色间隙加 2 px 强调色外框，不发光。
 
 /** 一组单选的大块选项（键盘：左右 / 上下方向键在选项间移动并选中） */
-function TileGroup<T extends string>({ label, value, options, onChange, render, testId, columns }: { label: string; value: T; options: readonly T[]; onChange(v: T): void; render(v: T, selected: boolean): ReactNode; testId: string; columns: number }) {
+export function TileGroup<T extends string>({ label, value, options, onChange, render, testId, columns }: { label: string; value: T; options: readonly T[]; onChange(v: T): void; render(v: T, selected: boolean): ReactNode; testId: string; columns: number }) {
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;

@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import type { Theme, UiSettings } from '../shared/settings';
+import { supporterGreeting } from '../shared/supporter-greeting';
+import type { SupporterState } from '../shared/supporters';
 import type { Logger } from './logger';
 import { startup } from './startup-timing';
 
@@ -19,7 +21,7 @@ const SIZE = { width: 420, height: 260 };
 export interface SplashOptions {
   /** 页面所在的 origin：app://renderer，或开发服务器 */
   origin: string;
-  ui: Pick<UiSettings, 'theme' | 'language' | 'reducedMotion'>;
+  ui: Pick<UiSettings, 'theme' | 'language' | 'reducedMotion' | 'supporterGreetingEnabled' | 'supporterGreeting' | 'supporterName' | 'supporterSplash'>;
   /** 悦灵烘焙产物的目录：没有图集时页面用 CSS 占位 */
   mascotDir: string;
   log: Logger;
@@ -41,6 +43,9 @@ export function splashUrl(origin: string, language: 'zh-CN' | 'en', theme: Theme
 
 export class Splash {
   private readonly win: BrowserWindow;
+  private readonly language: 'zh-CN' | 'en';
+  private readonly url: string;
+  private readonly loaded: Promise<void>;
   private readonly createdAt = Date.now();
   private shownAt: number | null = null;
   private markShown!: () => void;
@@ -50,7 +55,8 @@ export class Splash {
 
   constructor(private readonly opts: SplashOptions) {
     const hasAtlas = existsSync(join(opts.mascotDir, 'allay.atlas.json')) && existsSync(join(opts.mascotDir, 'allay-288.png'));
-    const url = splashUrl(opts.origin, splashLanguage(opts.ui.language), opts.ui.theme, { hasAtlas, reduced: opts.ui.reducedMotion === 'on' });
+    this.language = splashLanguage(opts.ui.language);
+    this.url = splashUrl(opts.origin, this.language, opts.ui.theme, { hasAtlas, reduced: opts.ui.reducedMotion === 'on' });
     this.win = new BrowserWindow({
       ...SIZE,
       useContentSize: true,
@@ -88,10 +94,27 @@ export class Splash {
     });
     this.giveUp = setTimeout(() => this.close(), GIVE_UP_MS);
     startup.mark('splash-created');
-    void this.win.loadURL(url).catch((error: unknown) => {
+    this.loaded = this.win.loadURL(this.url).catch((error: unknown) => {
       opts.log.warn('splash', 'failed to load', { error: String(error) });
       this.close();
     });
+  }
+
+  /** 只接收本机验签通过的资格。静态页面照常显示和关闭，无需等待验签。 */
+  async personalize(grants: SupporterState['grants']): Promise<void> {
+    if (!grants.length) return;
+    await this.loaded;
+    if (this.closing || this.win.isDestroyed() || this.win.webContents.getURL() !== this.url) return;
+    const ui = this.opts.ui;
+    const greeting = supporterGreeting({ ...ui, language: this.language }, grants);
+    // 只在启动页的隔离世界中填入纯文本和预设名。用户内容不进 URL、HTML 或日志。
+    const code = `{
+      const { greeting, scene } = ${JSON.stringify({ greeting, scene: ui.supporterSplash })};
+      document.querySelector('.splash-scenery').dataset.splash = scene;
+      document.querySelector('.greeting').textContent = greeting;
+      void 0;
+    }`;
+    await this.win.webContents.executeJavaScriptInIsolatedWorld(1001, [{ code }]);
   }
 
   /**

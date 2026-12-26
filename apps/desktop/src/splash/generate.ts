@@ -36,7 +36,10 @@ export function splashPagePath(language: SplashLanguage, theme: SplashTheme): st
 const GLOBALS_CSS = 'packages/ui/src/styles/globals.css';
 
 /** 用到的设计变量 */
-const VARS = ['--background', '--surface-1', '--divider', '--foreground', '--fg-muted', '--fg-subtle', '--allay', '--allay-deep', '--allay-light', '--control', '--control-hi', '--fg-faint'] as const;
+const VARS = [
+  '--background', '--surface-1', '--divider', '--foreground', '--fg-muted', '--fg-subtle', '--allay', '--allay-deep', '--allay-light',
+  '--control', '--control-hi', '--fg-faint', '--stage-exit', '--tag-rose', '--tag-amber', '--warning',
+] as const;
 
 /** 从 globals.css 里取两套主题的变量值（深色块以 `[data-theme='dark'] {` 结尾，浅色块以 `[data-theme='light'] {` 开头） */
 export function readThemeVars(repoRoot: string): Record<SplashTheme, Record<string, string>> {
@@ -101,7 +104,7 @@ ${theme('light')}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden;user-select:none;cursor:default}
 body{font-family:"IBM Plex Sans","Noto Sans SC","Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:var(--foreground)}
-.card{position:absolute;inset:0;border-radius:12px;background:var(--background);border:1px solid var(--divider);overflow:hidden;display:flex;flex-direction:column;align-items:center;-webkit-app-region:drag}
+.card{position:absolute;inset:0;border-radius:12px;background:var(--background);border:1px solid var(--divider);overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:center;-webkit-app-region:drag}
 .stage{position:relative;width:100%;height:${SPRITE + 22}px;flex:none}
 .flyer{position:absolute;left:calc(50% - ${SPRITE / 2}px);top:14px;width:${SPRITE}px;height:${SPRITE}px;animation:fly-in 600ms cubic-bezier(.2,.8,.2,1) both;pointer-events:none}
 .sprite{position:absolute;inset:0;background-image:url(../mascot/allay-${ATLAS_CELL}.png);background-repeat:no-repeat;background-size:${COLUMNS * SPRITE}px ${COLUMNS * SPRITE}px;background-position:0 0;
@@ -123,6 +126,9 @@ body{font-family:"IBM Plex Sans","Noto Sans SC","Segoe UI","Microsoft YaHei",sys
 .wordmark{margin-top:6px;font-size:20px;font-weight:600;letter-spacing:.01em;line-height:1.2}
 .name{margin-top:2px;font-size:12px;color:var(--fg-muted);line-height:1.4}
 .status{margin-top:10px;font-size:11px;color:var(--fg-subtle);line-height:1.4}
+.greeting{margin-top:6px;width:calc(100% - 36px);font-size:12px;line-height:1.3;text-align:center;color:var(--fg-muted);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;flex:none;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
+.greeting:empty,.greeting:not(:empty) + .status{display:none}
 .disclaimer{margin-top:auto;padding:0 20px 12px;font-size:9px;line-height:1.45;color:var(--fg-subtle);text-align:center;white-space:pre-line}
 @keyframes fly-in{from{transform:translateX(-${SPRITE * 3}px)}to{transform:none}}
 @keyframes ph-bob{0%,100%{transform:none}50%{transform:translateY(-6%)}}
@@ -153,6 +159,7 @@ export function splashHtml(language: SplashLanguage, theme: SplashTheme): string
 <body>
 <div id="ps"><div id="p"><div id="s">
   <main class="card" data-testid="splash">
+    <div class="splash-scenery" data-splash="default" aria-hidden="true"><i></i><b></b></div>
     <div class="stage" aria-hidden="true">
       <div class="flyer">
         <div class="sprite" data-allay="splash"></div>
@@ -161,6 +168,7 @@ export function splashHtml(language: SplashLanguage, theme: SplashTheme): string
       </div>
     </div>
     <h1 class="wordmark">${escapeHtml(brand.wordmark)}</h1>${name}
+    <p class="greeting" role="status" dir="auto"></p>
     <p class="status" role="status">${escapeHtml(status)}</p>
     <p class="disclaimer" data-testid="splash-disclaimer">${escapeHtml(brand.disclaimer)}</p>
   </main>
@@ -172,7 +180,8 @@ export function splashHtml(language: SplashLanguage, theme: SplashTheme): string
 
 /** 全部文件：发布路径（相对渲染进程的根目录）→ 内容 */
 export function splashFiles(repoRoot: string): Map<string, string> {
-  const files = new Map<string, string>([['splash/splash.css', splashCss(readThemeVars(repoRoot))]]);
+  const scenery = readFileSync(resolve(repoRoot, 'apps/desktop/src/splash/scenery.css'), 'utf8');
+  const files = new Map<string, string>([['splash/splash.css', splashCss(readThemeVars(repoRoot)) + scenery]]);
   for (const l of SPLASH_LANGUAGES) for (const t of SPLASH_THEMES) files.set(splashPagePath(l, t), splashHtml(l, t));
   return files;
 }

@@ -87,7 +87,7 @@ export const IPC_ARGS = {
   [IPC.supporters.activate]: z.tuple([ActivationTextSchema]),
   [IPC.supporters.removeLocal]: z.tuple([z.uuidv4()]),
   [IPC.supporters.recover]: z.tuple([z.literal('archive-damaged')]),
-  [IPC.supporters.copy]: z.tuple([z.enum(['device','url'])]),
+  [IPC.supporters.copy]: z.tuple([z.enum(['device', 'url', 'profile', 'creator'])]),
   [IPC.settings.get]: z.tuple([]),
   [IPC.settings.set]: z.tuple([UiSettingsPatchSchema]),
   [IPC.window.setTitleBarColors]: z.tuple([TitleBarColorsSchema]),
@@ -271,6 +271,7 @@ export const IPC_ARGS = {
 } as const satisfies Record<InvokeChannel, z.ZodTuple>;
 
 export type IpcArgs<C extends InvokeChannel> = z.infer<(typeof IPC_ARGS)[C]>;
+export type SupporterCopyTarget = IpcArgs<typeof IPC.supporters.copy>[0];
 
 export interface AppInfo {
   version: string;

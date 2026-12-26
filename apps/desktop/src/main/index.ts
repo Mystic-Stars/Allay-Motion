@@ -418,19 +418,36 @@ if (!app.requestSingleInstanceLock()) {
     app.on('before-quit', () => modelTool.close());
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });
     const updateIcon = iconUpdater(() => mainWindow);
-    const applyIcon = (active:boolean) => void updateIcon(active ? settings.ui.supporterIcon : 'default')
-      .catch(() => log.warn('supporters', 'window icon unavailable'));
+    const applyIcon = (active: boolean) => {
+      if (!mainWindow) return;
+      void updateIcon(active ? settings.ui.supporterIcon : 'default').catch(() => log.warn('supporters', 'window icon unavailable'));
+    };
     const supporters = new SupporterStore(userData, new SupporterDevice(userData, safeStorage), applyIcon);
+    // 仅在选择了个性化启动画面时提前验签，不阻塞首帧或主窗口。
+    if (splash && (settings.ui.supporterGreetingEnabled || settings.ui.supporterSplash !== 'default')) {
+      void supporters.get().then(({ grants }) => splash?.personalize(grants)).catch(() => log.warn('splash', 'personalization unavailable'));
+    }
     registrar.handle(IPC.supporters.get, () => supporters.get());
     registrar.handle(IPC.supporters.deviceCode, () => supporters.deviceCode());
     registrar.handle(IPC.supporters.activate, (_event, code) => supporters.activate(code));
     registrar.handle(IPC.supporters.removeLocal, (_event, id) => supporters.removeLocal(id));
     registrar.handle(IPC.supporters.recover, () => supporters.recover());
     registrar.handle(IPC.supporters.copy, async (_event, what) => {
-      const result = what === 'device' ? await supporters.deviceCode() : {ok:true as const, code:ACTIVATION_URL};
-      if (!result.ok) return false;
-      clipboard.writeText(result.code);
-      return true;
+      let text: string;
+      if (what === 'device') {
+        const result = await supporters.deviceCode();
+        if (!result.ok) return false;
+        text = result.code;
+      } else {
+        // 只复制固定官网入口，不拼接设备信息，也不打开浏览器。
+        text = what === 'url' ? ACTIVATION_URL : ACTIVATION_URL + '#' + what;
+      }
+      try {
+        await clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
     });
     // 模板列表在注册 IPC 之前准备好：渲染进程第一次 templates.list 就能拿到内置模板
     if (splash) await splash.firstFrame(SPLASH_FIRST_FRAME_WAIT_MS);
@@ -513,6 +530,8 @@ if (!app.requestSingleInstanceLock()) {
         splash = null;
       },
     });
+    // 如果为启动画面验签时还没有窗口，图标到这里才有着落。
+    if (supporters.hasSupporter) applyIcon(true);
     // 后台测试的窗口不显示，没有 onShown：页面加载完就关掉启动画面（仍然等满最短时长）
     if (hiddenForTests && splash) {
       const s = splash;

@@ -1,0 +1,97 @@
+/* 启动画面和外观预览共用。横向按宽度、纵向按高度排列，横幅预览也能看清日月。 */
+.splash-scenery {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  container-type: size;
+  overflow: hidden;
+}
+
+.splash-scenery[data-splash='dawn'] {
+  display: block;
+  --sky: color-mix(in srgb, var(--tag-rose) 38%, var(--background));
+  --ridge: color-mix(in srgb, var(--tag-amber) 38%, var(--sky));
+  background: var(--sky);
+}
+.splash-scenery[data-splash='night'] {
+  display: block;
+  --sky: color-mix(in srgb, var(--stage-exit) 48%, light-dark(var(--foreground), var(--background)));
+  --ridge: color-mix(in srgb, var(--allay-light) 20%, var(--sky));
+  background: var(--sky);
+}
+
+/* 远山与近景在中间留出低谷，文字和非官方声明始终落在主题底色上。 */
+.splash-scenery::before,
+.splash-scenery::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.splash-scenery::before {
+  background: var(--ridge);
+  clip-path: polygon(
+    0 21%, 6% 21%, 6% 25%, 12% 25%, 12% 28%, 22% 28%, 22% 25%, 26% 25%, 26% 23%, 30% 23%,
+    30% 26%, 34% 26%, 34% 31%, 39% 31%, 39% 35%, 45% 35%, 45% 38%, 56% 38%, 56% 33%,
+    61% 33%, 61% 29%, 66% 29%, 66% 27%, 73% 27%, 73% 30%, 80% 30%, 80% 26%, 85% 26%,
+    85% 22%, 89% 22%, 89% 19%, 93% 19%, 93% 22%, 97% 22%, 97% 26%, 100% 26%, 100% 100%, 0 100%
+  );
+}
+.splash-scenery::after {
+  background: var(--background);
+  clip-path: polygon(
+    0 26%, 4% 26%, 4% 29%, 9% 29%, 9% 33%, 15% 33%, 15% 36%, 24% 36%, 24% 34%,
+    29% 34%, 29% 37%, 35% 37%, 35% 40%, 41% 40%, 41% 43%, 60% 43%, 60% 40%,
+    68% 40%, 68% 37%, 77% 37%, 77% 34%, 84% 34%, 84% 31%, 91% 31%, 91% 29%,
+    96% 29%, 96% 28%, 100% 28%, 100% 100%, 0 100%
+  );
+}
+
+.splash-scenery > i,
+.splash-scenery > b {
+  position: absolute;
+  display: block;
+}
+.splash-scenery[data-splash='dawn'] > i {
+  width: 16cqh;
+  aspect-ratio: 1;
+  top: 14%;
+  left: 12%;
+  background: light-dark(color-mix(in srgb, var(--tag-amber) 18%, var(--surface-1)), color-mix(in srgb, var(--warning) 54%, var(--foreground)));
+  clip-path: polygon(20% 0, 80% 0, 80% 10%, 90% 10%, 90% 20%, 100% 20%, 100% 100%, 0 100%, 0 20%, 10% 20%, 10% 10%, 20% 10%);
+}
+.splash-scenery[data-splash='dawn'] > b {
+  top: 10%;
+  left: 24%;
+  width: 7cqw;
+  height: 1.6cqh;
+  color: light-dark(var(--surface-1), var(--foreground));
+  background: currentColor;
+  opacity: .55;
+  box-shadow: 2cqw -1.6cqh, 46cqw 8cqh, 50cqw 6.4cqh, 53cqw 8cqh, 61cqw -1.6cqh;
+}
+.splash-scenery[data-splash='night'] > i {
+  top: 8%;
+  right: 18%;
+  width: 11cqh;
+  aspect-ratio: 1;
+  background: var(--allay-light);
+  clip-path: polygon(
+    25% 0, 50% 0, 50% 12.5%, 37.5% 12.5%, 37.5% 50%, 50% 50%, 50% 62.5%, 87.5% 62.5%,
+    87.5% 50%, 100% 50%, 100% 75%, 87.5% 75%, 87.5% 87.5%, 75% 87.5%, 75% 100%,
+    25% 100%, 25% 87.5%, 12.5% 87.5%, 12.5% 75%, 0 75%, 0 25%, 12.5% 25%, 12.5% 12.5%, 25% 12.5%
+  );
+}
+.splash-scenery[data-splash='night'] > b {
+  top: 6%;
+  left: 8%;
+  width: max(1px, .9cqh);
+  aspect-ratio: 1;
+  color: var(--allay-light);
+  background: currentColor;
+  box-shadow:
+    7cqw 13cqh 0 .3cqh, 13cqw 3cqh, 24cqw 8cqh, 31cqw 1.6cqh 0 .2cqh, 48cqw 6cqh,
+    54cqw 14cqh, 60cqw 3cqh 0 .3cqh, 77cqw 8cqh, 83cqw -.8cqh, 88cqw 5cqh;
+}

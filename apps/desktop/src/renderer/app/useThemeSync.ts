@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react';
 import type { UiSettings } from '../../shared/settings';
+import { useSupporterStore } from '../stores/supporterStore';
+import { supporterPaletteTokens } from './supporterPalette';
 
 /**
  * 读一个颜色变量的实际值，转成 #RRGGBB。
@@ -27,10 +29,25 @@ export function applyThemeToDocument(settings: Pick<UiSettings, 'theme' | 'reduc
 }
 
 /** 主题变化时更新页面，并让系统窗口按钮区的颜色跟着走（6.3、T-UI-8） */
-export function useThemeSync(settings: Pick<UiSettings, 'theme' | 'reducedMotion'>): void {
-  const { theme, reducedMotion } = settings;
+export function useThemeSync(settings: Pick<UiSettings, 'theme' | 'reducedMotion' | 'supporterPalette' | 'supporterAccent'>): void {
+  const { theme, reducedMotion, supporterPalette, supporterAccent } = settings;
+  const active = useSupporterStore((s) => s.available && s.grants.length > 0);
+  const oled = active && supporterPalette === 'oled';
   useLayoutEffect(() => {
     applyThemeToDocument({ theme, reducedMotion });
+  }, [theme, reducedMotion]);
+  useLayoutEffect(() => {
+    const tokens = supporterPaletteTokens(theme, supporterPalette, supporterAccent, active);
+    if (!tokens) return;
+    const root = document.documentElement;
+    root.dataset.supporterPalette = supporterPalette;
+    for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+    return () => {
+      delete root.dataset.supporterPalette;
+      for (const name of Object.keys(tokens)) root.style.removeProperty(name);
+    };
+  }, [theme, supporterPalette, supporterAccent, active]);
+  useLayoutEffect(() => {
     // 顶栏坐在底色上，按钮区跟底色一致
     const color = resolveColorVar('--background');
     const symbolColor = resolveColorVar('--foreground');
@@ -39,7 +56,7 @@ export function useThemeSync(settings: Pick<UiSettings, 'theme' | 'reducedMotion
         console.error('failed to update title bar colors', error);
       });
     }
-  }, [theme, reducedMotion]);
+  }, [theme, oled]);
   // “跟随系统”时，系统的减少动效开关变了也要跟着变（悦灵的编排据此切换静止表现，docs/07-allay-mascot.md 7.9）
   useEffect(() => {
     if (reducedMotion !== 'system') return;
