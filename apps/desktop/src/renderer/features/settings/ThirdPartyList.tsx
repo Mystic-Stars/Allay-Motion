@@ -56,6 +56,7 @@ export function ThirdPartyList() {
         })}
       </p>
       <p className="text-xs text-fg-muted">{t('settings.noticesFile')}</p>
+      <p className="text-xs text-fg-muted select-text">{t('cover.skinCredit')}</p>
       <h4 className="text-xs font-semibold text-fg-subtle">{t('settings.thirdPartyAll', { count: data.entries.length })}</h4>
       <ul className="flex flex-col text-xs" data-testid="about-third-party-list">
         {data.entries.map((e) => (

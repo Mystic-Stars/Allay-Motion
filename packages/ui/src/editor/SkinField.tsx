@@ -47,7 +47,10 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const pick = (k: string) => {
     if (k === 'default:wide' || k === 'default:slim') onChange({ source: 'default', model: k === 'default:slim' ? 'slim' : 'wide' });
     else if (k.startsWith('user:')) onChange({ source: 'user', id: k.slice('user:'.length), model: value.model });
-    else if (k.startsWith('preset:')) onChange({ source: 'preset', texture: k.slice('preset:'.length), model: value.model });
+    else if (k.startsWith('preset:')) {
+      const texture = k.slice('preset:'.length);
+      onChange({ source: 'preset', texture, model: presets.find((p) => p.texture === texture)?.model ?? value.model });
+    }
   };
 
   return (

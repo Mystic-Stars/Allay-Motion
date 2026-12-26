@@ -37,7 +37,19 @@ export const BINARY_EXTENSIONS = new Set([
   'zip', 'jar', '7z', 'rar', 'gz', 'tgz', 'tar', 'xz', 'mcpack', 'mcworld', 'allaytpl', 'nbt', 'schem', 'litematic', 'obj', 'glb', 'gltf', 'bbmodel',
 ]);
 
+// 用户 2026-12-26 批准的单文件例外，限定来源版本、位置和原始字节。不能用通配符代替。
+export const COVER_STEVE = 'resources/builtin-pack/assets/cover/textures/skin/steve.png';
 const EntrySchema = z.discriminatedUnion('origin', [
+  z.strictObject({
+    path: z.literal(COVER_STEVE),
+    origin: z.literal('vanilla-steve'),
+    source: z.literal('assets/minecraft/textures/entity/player/wide/steve.png'),
+    gameVersion: z.literal('26.3'),
+    sha256: z.literal('06628f9cef88520da742ab280a01677ce17c99717f964ed89ed791673121094c'),
+    approvedBy: z.string().min(1),
+    approvedOn: z.literal('2026-12-26'),
+    license: z.string().min(1),
+  }),
   z.strictObject({
     path: z.string().min(1),
     origin: z.literal('generated'),
@@ -113,7 +125,7 @@ export type ProvenanceEntry = z.infer<typeof EntrySchema>;
 /** 测试夹具目录：只放脚本生成的假数据 */
 const FIXTURE_DIRS = ['tests/fixtures/'];
 const BUILTIN_PACK = 'resources/builtin-pack/';
-/** 官网专用的原版素材目录：仓库里唯一允许放 Mojang 文件的地方（只对官网的放宽，范围就这一个目录） */
+/** 官网专用。桌面端的单张 Steve 皮肤另按固定路径和哈希检查。 */
 export const WEBSITE_MC_ASSETS = 'apps/website/public/mc/assets/minecraft/';
 /** 唯一允许放原版贴图派生图像的目录（用户批准的例外，AGENTS.md 硬性规则 1） */
 const MASCOT_DERIVED_DIR = 'packages/mascot/generated/';
@@ -143,6 +155,10 @@ export function checkFiles(files: readonly string[], entries: readonly Provenanc
       continue;
     }
     const covering = matchers.find((m) => m.match(path));
+    if (path === COVER_STEVE) {
+      if (covering?.entry.origin !== 'vanilla-steve') problems.push({ path, problem: 'Steve 原图必须单独登记来源和哈希' });
+      continue;
+    }
     if (path.startsWith(WEBSITE_MC_ASSETS)) {
       // 官网的原版素材目录：里面每个文件（贴图和 .mcmeta）都必须由 origin: mojang 的记录覆盖
       if (covering?.entry.origin !== 'mojang') problems.push({ path, problem: '官网的原版素材必须由 origin: mojang 的记录覆盖（docs/decisions.md 官网 · 原版素材）' });
@@ -233,6 +249,13 @@ const McManifestSchema = z.object({
 export function verifyMojang(files: readonly string[], entries: readonly ProvenanceEntry[], read: (path: string) => Buffer | null): ProvenanceProblem[] {
   const problems: ProvenanceProblem[] = [];
   for (const e of entries) {
+    if (e.origin === 'vanilla-steve') {
+      const bytes = read(e.path);
+      if (!bytes || createHash('sha256').update(bytes).digest('hex') !== e.sha256) {
+        problems.push({ path: e.path, problem: 'Steve 皮肤与 26.3 原图的 SHA-256 不一致' });
+      }
+      continue;
+    }
     if (e.origin !== 'mojang') continue;
     const raw = read(e.manifest);
     const parsed = raw ? McManifestSchema.safeParse(JSON.parse(raw.toString('utf8'))) : null;

@@ -2449,6 +2449,7 @@
       "blocked": "当前工程已更改或正在编辑。请完成编辑后重新打开模板。",
       "groups": {
         "all": "全部题材",
+        "popular": "热门构图",
         "survival": "生存挑战",
         "build": "建筑改造",
         "battle": "追逃对战",
@@ -2496,7 +2497,18 @@
         "water": "水面",
         "gate": "大门",
         "crystal": "水晶",
-        "bridge": "桥"
+        "bridge": "桥",
+        "formation": "军团方阵",
+        "portal": "深井环廊",
+        "blueprint": "建筑蓝图",
+        "planet": "星球地层",
+        "slot": "物品格",
+        "ingredient": "合成材料",
+        "result": "合成结果",
+        "lightRay": "窗光",
+        "prize": "战利品",
+        "lucky": "幸运方块",
+        "petals": "花瓣"
       },
       "names": {
         "hundred-days": "百日生存",
@@ -2522,7 +2534,25 @@
         "mansion": "王城扩建",
         "starter": "第一座小屋",
         "rich-poor": "一贫如洗到富可敌国",
-        "beacon": "满级信标"
+        "beacon": "满级信标",
+        "sky-chest": "云端单箱生存",
+        "blossom-cottage": "樱花山居",
+        "six-hunters": "一逃六追",
+        "secret-recipe": "秘密合成配方",
+        "end-prison": "末地深井",
+        "last-stand": "一人迎战千军",
+        "castaway": "荒岛求生",
+        "tiny-planet": "方块小行星",
+        "crystal-fight": "水晶争夺战",
+        "nested-vault": "层层保险库",
+        "lucky-chunk": "彩虹幸运区块",
+        "squad": "五人集结",
+        "heart-wall": "无限生命",
+        "ocean-factory": "海上工厂蓝图",
+        "jailbreak": "越狱曙光",
+        "heart-press": "红心制造机",
+        "loot-stash": "满背包战利品",
+        "parkour": "跑酷文明"
       },
       "copy": {
         "hundred-days": "100 天",
@@ -2548,7 +2578,17 @@
         "rich": "富可敌国",
         "peace": "和平",
         "war": "战争",
-        "farm-tag": "全自动农场"
+        "farm-tag": "全自动农场",
+        "sky-chest": "第 67 天",
+        "secret-recipe": "秘密配方",
+        "castaway": "第 97 天",
+        "tiny-planet": "13",
+        "nested-vault": "!!!",
+        "heart-wall": "不死之身",
+        "ocean-factory": "#73",
+        "loot-stash": "战利品",
+        "parkour": "跑酷",
+        "civilization": "文明"
       },
       "tags": {
         "hundred-days": "极限 挑战 天数 矿洞 岩浆 僵尸 骷髅 钻石镐",
@@ -2574,7 +2614,25 @@
         "mansion": "城堡 大型建筑 系列",
         "starter": "小屋 建房 建筑新手",
         "rich-poor": "富人 穷人 发家致富",
-        "beacon": "信标 巨型 远古残骸"
+        "beacon": "信标 巨型 远古残骸",
+        "sky-chest": "百日 空中 极限 坐姿 天数 67 飞行 宝箱",
+        "blossom-cottage": "樱花 木屋 春天 建筑教程 粉色 小屋 日式",
+        "six-hunters": "速通 猎人 围攻 六人 1v6 追杀 逃生",
+        "secret-recipe": "九宫格 工作台 合成表 宝箱 机关 秘密基地",
+        "end-prison": "末地 监狱 深渊 紫色 虚空 传送门 俯视",
+        "last-stand": "1000 玩家 军团 方阵 围城 战争 大军 1v1000",
+        "castaway": "海岛 孤岛 百日 生存 狼 椰树 坐姿 97",
+        "tiny-planet": "星球 球体 地形 微缩世界 13 集数",
+        "crystal-fight": "双人 对战 末影水晶 爆炸 黑曜石 近战",
+        "nested-vault": "安全 金库 红石 防御 嵌套 门 密室",
+        "lucky-chunk": "幸运方块 彩色 问号 随机 盲盒 彩虹",
+        "squad": "合影 组队 战队 五人 联机 彩虹 群像",
+        "heart-wall": "生命值 满血 不死 爱心 吸血 无限血量",
+        "ocean-factory": "蓝图 建筑 前后对比 海上 大型 工厂 海洋",
+        "jailbreak": "逃脱 牢房 监狱 铁窗 逆光 越狱",
+        "heart-press": "无限 生命 爱心 机器 全自动 活塞 熔岩",
+        "loot-stash": "背包 库存 物品栏 满格 钻石 宝藏 收集",
+        "parkour": "跳跃 浮空 跑酷 文明 平台 电影"
       },
       "keepSkin": "沿用我的主角皮肤",
       "placement": "套用方式",
@@ -2672,7 +2730,10 @@
       "write": "文件没能写入，请检查文件夹后重试。"
     },
     "create": "创建封面",
+    "skinCredit": "封面素材 · 史蒂夫原版皮肤 © Mojang AB。Mystic_Stars 玩家皮肤已获授权，可内置并随本应用分发。各皮肤的权利归原权利人所有。",
     "skins": {
+      "mystic_stars": "Mystic_Stars",
+      "steve": "史蒂夫（原版）",
       "scout": "金色探险者",
       "azure": "蔚蓝游侠",
       "ember": "赤焰游侠",
@@ -2878,7 +2939,11 @@
       "clouds": "晴空",
       "ice": "雪夜",
       "forest": "森林",
-      "volcano": "熔岩"
+      "volcano": "熔岩",
+      "highlands": "云上俯瞰",
+      "lagoon": "浅海",
+      "midnight": "星夜",
+      "spectrum": "彩色光幕"
     }
   },
   "worldImport": {

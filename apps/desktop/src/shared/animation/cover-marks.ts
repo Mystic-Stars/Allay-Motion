@@ -16,13 +16,17 @@ export function arrow(id: string, name: string, x: number, y: number, scale: num
   };
 }
 
-export function heartRow(name: string, { width, height }: FrameSize, count = 10, full = 1): Part[] {
+export function heartPoints(step: number) {
   const points = [[-5, 1], [-5, 3], [-4, 3], [-4, 4], [-1, 4], [-1, 3], [1, 3], [1, 4], [4, 4], [4, 3], [5, 3], [5, 1], [4, 1], [4, -1], [3, -1], [3, -2], [2, -2], [2, -3], [1, -3], [1, -4], [-1, -4], [-1, -3], [-2, -3], [-2, -2], [-3, -2], [-3, -1], [-4, -1], [-4, 1]];
+  return points.map(([x, y]) => ({ x: x! * step / 13, y: y! * step / 13 }));
+}
+
+export function heartRow(name: string, { width, height }: FrameSize, count = 10, full = 1): Part[] {
   const step = Math.min(134, width * 0.9 / count);
   const group: Part = { id: 'hearts', type: 'group', name, props: { y: Math.round(height * 0.385), rotZ: -3 } };
   const row = (on: boolean, n: number, offset: number): Part => ({
     type: 'shape', id: on ? 'life' : 'empty-life', parent: 'hearts', name, closed: true,
-    points: points.map(([x, y]) => ({ x: x! * step / 13, y: y! * step / 13 })),
+    points: heartPoints(step),
     color: on ? '#FF2336' : '#311324', stroke: { color: on ? '#17051E' : '#FFF6FA', width: step * 0.066 },
     repeat: { mode: 'grid', cols: n, rows: 1, layers: 1, spacing: { x: step, y: 0 } },
     props: { x: step * (offset + (n - count) / 2) },

@@ -1,4 +1,4 @@
-// 可复现的原创封面插画；不用显卡、不访问网络，不读取任何游戏或用户素材。
+// 确定性生成布景与演示皮肤，转换已授权的玩家皮肤。不用显卡、不访问网络、不读取游戏目录。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { encodePng } from './mascot-bake/png';
