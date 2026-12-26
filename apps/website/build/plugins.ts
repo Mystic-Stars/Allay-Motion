@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { ACTIVATION_API } from '../../desktop/src/shared/supporter-links';
 import { GENERATED_FILES } from '../../../packages/mascot/src/atlas';
 import { bundleTemplate, readTemplateManifest, templateDirs } from '../../../scripts/build-templates';
 
@@ -80,8 +81,8 @@ export function websiteMc(): Plugin {
  * 缺产物时构建照常完成但打印醒目的警告（组件会退回 CSS 占位，官网上看得出来）。
  */
 const MASCOT_GENERATED = resolve(ROOT, 'packages/mascot/generated');
-/** 图集、atlas.json、头像，加两张应用图标（标签页图标和高分屏图标用；.ico 和其余尺寸不需要） */
-export const MASCOT_FILES: readonly string[] = GENERATED_FILES.filter((f) => !f.startsWith('icon') || f === 'icon-32.png' || f === 'icon-256.png');
+/** 使用与桌面版同一份已登记图标，干净的检出目录没有烘焙中间 PNG。 */
+export const MASCOT_FILES: readonly string[] = GENERATED_FILES.filter(f => !f.startsWith('icon-'));
 
 export function mascotAssets(): Plugin {
   return {
@@ -100,10 +101,10 @@ export function mascotAssets(): Plugin {
     },
     // 有应用图标就用它做标签页图标（页面里原来是空的 data: 图标，免得请求 favicon.ico 得到 404）
     transformIndexHtml(html) {
-      if (!existsSync(resolve(MASCOT_GENERATED, 'icon-32.png'))) return html;
+      if (!existsSync(resolve(MASCOT_GENERATED, 'icon.ico'))) return html;
       return html.replace(
         '<link rel="icon" href="data:," />',
-        ['<link rel="icon" type="image/png" href="./mascot/icon-32.png" />', '<link rel="apple-touch-icon" href="./mascot/icon-256.png" />'].join('\n    '),
+        ['<link rel="icon" type="image/x-icon" href="./mascot/icon.ico" />', '<link rel="apple-touch-icon" href="./mascot/allay-head-48.png" />'].join('\n    '),
       );
     },
     configureServer(server) {
@@ -151,7 +152,7 @@ export function preloadFonts(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        if (!ctx.bundle || !ctx.filename.endsWith('index.html')) return [];
+        if (!ctx.bundle || ctx.path !== '/index.html') return [];
         const files = Object.keys(ctx.bundle);
         return PRELOAD_FONTS.flatMap((re) => files.filter((f) => re.test(f)).slice(0, 1)).map((f) => ({
           tag: 'link',
@@ -167,6 +168,13 @@ export function contentSecurityPolicy(): Plugin {
   return {
     name: 'allay-website-csp',
     apply: 'build',
-    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: SITE_CSP }, injectTo: 'head-prepend' }],
+    transformIndexHtml: (_html, ctx) => {
+      // 只有独立激活页可以向指定的签发 API 提交，首页和试玩版继续执行原策略。
+      const content = ctx.path === '/activate/index.html'
+        ? ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
+          "connect-src 'self' " + ACTIVATION_API, "base-uri 'self'", "form-action 'none'"].join('; ')
+        : SITE_CSP;
+      return [{tag:'meta',attrs:{'http-equiv':'Content-Security-Policy',content},injectTo:'head-prepend'}];
+    },
   };
 }
