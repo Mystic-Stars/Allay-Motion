@@ -1,20 +1,20 @@
 // 维护者工具。只把签名和管理命令发给选定环境，资格码明文留在仓库外。
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { Stage, signedClient, stageHome, stageOrigin } from './supporter-console/client';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
-import { AdminEnvelope, adminMessage, BackupSchema, type Command } from '../apps/activation/src/admin-schema';
+import { BackupSchema } from '../apps/activation/src/admin-schema';
 import { claimDigest } from '../apps/activation/src/admin';
 import { createGrantKey, grantKeyDigest } from '../apps/activation/src/issuance';
-import { ACTIVATION_API, STAGING_API, ACTIVATION_URL, SITE_ORIGIN } from '../apps/desktop/src/shared/supporter-links';
+import { ACTIVATION_URL, SITE_ORIGIN } from '../apps/desktop/src/shared/supporter-links';
 import { EntitlementSchema, KeyIdSchema, formatDeviceCode } from '../apps/desktop/src/shared/supporters';
 import { verifyActivation } from '../apps/desktop/src/main/supporters/verify';
 
 const [environment, operation, arg, arg2, arg3] = process.argv.slice(2);
-const stage = z.enum(['staging', 'production', 'local']).parse(environment);
-const origin = stage === 'production' ? ACTIVATION_API : stage === 'staging' ? STAGING_API : 'http://127.0.0.1:8787';
-const home = join(homedir(), '.allay-supporters', stage);
+const stage = Stage.parse(environment);
+const origin = stageOrigin(stage);
+const home = stageHome(stage);
 const path = (name: string) => join(home, name);
 const read = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'));
 const write = (file: string, value: unknown) =>
@@ -40,21 +40,7 @@ function init() {
   console.log('已生成独立签发与管理密钥，请加密备份目录', home);
 }
 
-async function send(command: Command) {
-  const body = JSON.stringify(AdminEnvelope.parse({ nonce: randomUUID(), time: Date.now(), command }));
-  const signature = sign(null, Buffer.from(adminMessage(origin, body)), createPrivateKey(readFileSync(path('admin.pem'))));
-  const response = await fetch(origin + '/api/manage', {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(30000),
-    headers: { 'Content-Type': 'application/json', 'X-Admin-Signature': signature.toString('base64url') },
-    body,
-  });
-  if (!response.ok) throw new Error('管理请求失败，HTTP ' + response.status);
-  const result = z.looseObject({ status: z.string() }).parse(await response.json());
-  if (!['ok', 'replaced', 'unchanged'].includes(result.status)) throw new Error('操作未完成 ' + result.status);
-  return result;
-}
+const send = signedClient(stage);
 
 async function register(rows: z.infer<typeof Batch>, name: string) {
   const grants = await Promise.all(
@@ -128,6 +114,10 @@ async function smoke() {
 async function main() {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   switch (operation) {
+    case 'freeze':
+    case 'thaw':
+      console.log(await send({ action: operation }));
+      return;
     case 'smoke':
       return smoke();
     case 'init':

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DigestSchema, EntitlementSchema, MAX_SUPPORTER_DEVICES } from '../../desktop/src/shared/supporters';
+import { ApplicationRow, CommunityCommands, ProfileRow } from './community-schema';
 
 const Id = z.uuidv4();
 export const GrantRow = z.strictObject({
@@ -26,7 +27,7 @@ const BindingRow = z.strictObject({
 });
 const EventRow = z.strictObject({
   id: Id,
-  event: z.enum(['issue', 'bind', 'replace', 'reset', 'claim', 'pause', 'resume', 'restore', 'creator']),
+  event: z.enum(['issue', 'bind', 'replace', 'reset', 'claim', 'pause', 'resume', 'restore', 'creator', 'save', 'apply', 'review', 'hide', 'freeze', 'thaw']),
   grantId: Id.nullable(),
   at: z.int().nonnegative(),
   ref: Id.nullable(),
@@ -37,9 +38,17 @@ export const BackupSchema = z.strictObject({
   bindings: z.array(BindingRow),
   events: z.array(EventRow),
   frames: z.array(z.strictObject({ grantId: Id, frame: z.int().positive() })),
+  profiles: z.array(ProfileRow).optional(),
+  applications: z.array(ApplicationRow).optional(),
+  claims: z.array(z.strictObject({ grantId: Id, proof: DigestSchema, expires: z.int().positive() })).optional(),
+  requests: z.array(z.strictObject({ nonce: Id, expires: z.int().positive() })).optional(),
+  frozen: z.boolean().optional(),
 });
 
 export const AdminCommand = z.discriminatedUnion('action', [
+  ...CommunityCommands,
+  z.strictObject({ action: z.literal('freeze') }),
+  z.strictObject({ action: z.literal('thaw') }),
   z.strictObject({
     action: z.literal('issue'),
     grants: z

@@ -1,5 +1,6 @@
 import { SITE_ORIGIN } from '../../desktop/src/shared/supporter-links';
 import { AdminEnvelope, adminMessage } from './admin-schema';
+import { CommunityReply, CommunityRequest } from './community-schema';
 import { decodeBase64Url, KeyIdSchema } from '../../desktop/src/shared/supporters';
 import { grantKeyDigest } from './issuance';
 import { ActivationRegistry, ActivationRequestSchema, type RegistryStorage } from './registry';
@@ -91,13 +92,20 @@ export class SupporterLedger {
     try {
       this.registry ??= openRegistry(this.ctx.storage, this.env);
       const registry = await this.registry;
-      if (new URL(request.url).pathname === '/manage') {
+      const path = new URL(request.url).pathname;
+      if (path === '/manage') {
         const raw = await readBody(request, 4 * 1024 * 1024);
         const envelope = raw && AdminEnvelope.safeParse(JSON.parse(raw));
         if (!envelope || !envelope.success) return reply(400, { status: 'invalid_request' });
         const result = await registry.admin.execute(envelope.data);
         return reply(200, result);
       }
+      if (path === '/community') {
+        const result = CommunityReply.parse(await registry.admin.community.request(await parseBody(request)));
+        const status = { ok: 200, conflict: 409, frame_taken: 409, unavailable: 503, invalid_key: 400, invalid_request: 400, forbidden: 403, rate_limited: 429 };
+        return reply(status[result.status], result);
+      }
+      if (path !== '/activate') return reply(404, { status: 'not_found' });
       const result = await registry.activate(await parseBody(request));
       switch (result.status) {
         case 'issued':
@@ -122,7 +130,7 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
     if (origin && origin !== url.origin && origin !== SITE_ORIGIN) return reply(403, { status: 'forbidden' });
-    if (url.pathname === '/api/activate' && origin === SITE_ORIGIN) {
+    if ((url.pathname === '/api/activate' || url.pathname === '/api/community') && origin === SITE_ORIGIN) {
       const headers = new Headers({
         'Access-Control-Allow-Origin': SITE_ORIGIN,
         'Access-Control-Allow-Methods': 'POST',
@@ -140,7 +148,7 @@ export default {
 };
 
 async function handle(request: Request, env: Env, url: URL) {
-  if (url.pathname !== '/api/activate' && url.pathname !== '/api/manage') return reply(404, { status: 'not_found' });
+  if (!['/api/activate', '/api/manage', '/api/community'].includes(url.pathname)) return reply(404, { status: 'not_found' });
   if (request.method !== 'POST') return reply(405, { status: 'method_not_allowed' });
   if (url.search || request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     return reply(400, { status: 'invalid_request' });
@@ -149,15 +157,18 @@ async function handle(request: Request, env: Env, url: URL) {
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     if (!(await env.LIMITER.limit({ key: 'ip:' + ip })).success) return reply(429, { status: 'rate_limited' });
     if (url.pathname === '/api/manage') return await manage(request, env, url.origin);
-    const body = ActivationRequestSchema.safeParse(await parseBody(request));
+    const community = url.pathname === '/api/community';
+    const body = (community ? CommunityRequest : ActivationRequestSchema).safeParse(await parseBody(request));
     if (!body.success) return reply(400, { status: 'invalid_request' });
-    const digest = await grantKeyDigest(body.data.key);
-    if (!digest) return reply(400, { status: 'invalid_key' });
-    if (!(await env.LIMITER.limit({ key: 'grant:' + digest })).success) return reply(429, { status: 'rate_limited' });
+    if ('key' in body.data) {
+      const digest = await grantKeyDigest(body.data.key);
+      if (!digest) return reply(400, { status: 'invalid_key' });
+      if (!(await env.LIMITER.limit({ key: 'grant:' + digest })).success) return reply(429, { status: 'rate_limited' });
+    }
     const ledger = env.LEDGER.getByName('supporters-v1');
     // 不转发浏览器的 Cookie、来源、查询串或地址。
     return await ledger.fetch(
-      new Request('https://ledger.invalid/activate', {
+      new Request(community ? 'https://ledger.invalid/community' : 'https://ledger.invalid/activate', {
         method: 'POST',
         body: JSON.stringify(body.data),
         headers: { 'Content-Type': 'application/json' },

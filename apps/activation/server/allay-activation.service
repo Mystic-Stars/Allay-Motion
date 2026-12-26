@@ -1,0 +1,44 @@
+[Unit]
+Description=签发与社区接口
+After=local-fs.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=allay-activation
+Group=allay-activation
+WorkingDirectory=/opt/allay-activation
+Environment=NODE_ENV=production
+Environment=ACTIVATION_STAGE=production
+Environment=ACTIVATION_PORT=8787
+Environment=ACTIVATION_DB=/var/lib/allay-activation/ledger.sqlite
+LoadCredential=worker-secrets.json:/etc/allay-activation/worker-secrets.json
+# 部分 systemd 版本用 ACL 交付 0440 文件。在独占的运行目录复制为仅本用户可读。
+RuntimeDirectory=allay-activation
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0400 %d/worker-secrets.json %t/allay-activation/worker-secrets.json
+Environment=ACTIVATION_SECRETS=%t/allay-activation/worker-secrets.json
+ExecStart=/usr/bin/node /opt/allay-activation/server.mjs
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+StateDirectory=allay-activation
+StateDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
