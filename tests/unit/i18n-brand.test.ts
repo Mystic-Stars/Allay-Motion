@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SupporterIconSchema, SupporterStateSchema } from '../../apps/desktop/src/shared/supporters';
 import mainEn from '../../apps/desktop/src/renderer/i18n/locales/en.json';
 import mainZhCN from '../../apps/desktop/src/renderer/i18n/locales/zh-CN.json';
 import studioEn from '../../apps/desktop/src/renderer/i18n/locales/studio/en.json';
@@ -29,6 +30,13 @@ function values(obj: unknown): string[] {
 }
 
 describe('i18n（6.9）', () => {
+  it('赞助者设置的动态状态和图标都有中英文文案', () => {
+    const problems = SupporterStateSchema.shape.problem.unwrap().options;
+    for (const key of [...problems, ...SupporterIconSchema.options, 'copied', 'activated', 'removed', 'archived']) {
+      expect(en.support).toHaveProperty(key);
+      expect(zhCN.support).toHaveProperty(key);
+    }
+  });
   it('studio 文案的顶层键不与主文案重名', () => {
     for (const k of Object.keys(studioEn)) expect(Object.keys(mainEn)).not.toContain(k);
   });
