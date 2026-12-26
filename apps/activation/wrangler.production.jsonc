@@ -1,0 +1,13 @@
+{
+  "name": "allay-activation",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "allay-activate.mysticstars.cn", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "LEDGER", "class_name": "SupporterLedger" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SupporterLedger"] }],
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "31028", "simple": { "limit": 30, "period": 60 } }]
+}

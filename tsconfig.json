@@ -7,6 +7,6 @@
     "checkJs": false,
     "jsx": "react-jsx"
   },
-  "include": ["scripts", "tests", "vitest.config.ts", "vitest.dist.config.ts", "playwright.config.ts"],
+  "include": ["scripts", "tests", "apps/activation/src", "vitest.config.ts", "vitest.dist.config.ts", "playwright.config.ts"],
   "exclude": ["tests/fixtures", "tests/engine/out"]
 }
