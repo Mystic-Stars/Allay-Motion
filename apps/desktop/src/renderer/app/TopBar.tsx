@@ -1,4 +1,6 @@
 import { AllayHead } from '@allay/mascot';
+import { SupporterMark } from '@allay/ui/brand';
+import { useSupporterStore } from '../stores/supporterStore';
 import { Button } from '@allay/ui/components/button';
 import {
   DropdownMenu,
@@ -124,6 +126,9 @@ export function TopBar() {
   const kind = useProjectStore((s) => projectKind({ animation: s.template?.animation?.doc }));
   const KindIcon = KIND_ICONS[kind];
   const start = useUiStore(startPageVisible);
+  const active = useSupporterStore(s => s.grants.length > 0);
+  const badge = useUiStore(s => s.settings.supporterBadge);
+  const icon = useUiStore(s => s.settings.supporterIcon);
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (
@@ -135,8 +140,13 @@ export function TopBar() {
        */}
       <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
         <div className="relative flex items-center gap-2 pr-3">
-          <AllayHead size={22} className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} label={t('settings.pages.about')} />
+          {active && icon !== 'default' ? (
+            <button type="button" className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} aria-label={t('settings.pages.about')}>
+              <SupporterMark icon={icon}/>
+            </button>
+          ) : <AllayHead size={22} className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} label={t('settings.pages.about')} />}
           <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
+          {active && badge && <span className="rounded bg-primary-soft px-1.5 py-0.5 text-[10px] leading-none font-semibold text-primary-text" data-testid="support-badge">Pro</span>}
         </div>
         <nav className="relative flex items-center" aria-label={t('menu.bar')}>
           {MENUS.map((m) => (
