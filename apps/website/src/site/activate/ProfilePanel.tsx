@@ -45,7 +45,7 @@ export function Login({ session, start }: { session: Session; start?: () => void
       <p className="ac-privacy" id="profile-hint"><LockKey size={15} />{t.keyHint}</p>
       <RequestError session={session} />
       <Button data-testid="profile-login" className="ac-button" type="submit" disabled={!!session.busy}>
-        {session.busy ? t.loading : start ? t.enterCreator : t.enter}
+        {session.busy ? t.loading : start ? t.continueCreator : t.enter}
         <ArrowRight size={18} />
       </Button>
       {start && (
