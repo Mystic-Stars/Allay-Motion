@@ -47,6 +47,9 @@ vanilla-cache/
 # ---- 密钥、本机配置与工具目录 ----
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
 *.pem
 *.key
 *.pfx
