@@ -65,6 +65,7 @@ const skinModel = z.enum(['wide', 'slim']);
 const inventorySkin = z.discriminatedUnion('source', [
   z.strictObject({ source: z.literal('default'), model: skinModel }),
   z.strictObject({ source: z.literal('user'), id: z.string().length(64).regex(/^[0-9a-f]{64}$/), model: skinModel }),
+  z.strictObject({ source: z.literal('preset'), texture: z.string().regex(/^[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}$/), model: skinModel }),
 ]);
 
 export const StructureInventorySchema = z.strictObject({

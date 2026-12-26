@@ -1,6 +1,6 @@
 // 本地连接能查的素材目录（docs/code-editing-and-mcp-plan.md 第 10 节）：只有编号、名字和变种。
 // 不含文件内容、路径、资源包名字，也不含用户导入的字体、音效、皮肤、视频和结构。
-import { EASING_NAMES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
+import { COVER_FONT_FAMILIES, EASING_NAMES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
 import { FLAGS } from '../../shared/animation/creatures';
 import { hasVariant, isHumanoid, jointsOf, ROLES } from '../../shared/animation/roles';
 import type { ASSET_KINDS, AssetEntry } from '../../shared/local-animation';
@@ -61,7 +61,7 @@ async function entriesOf(kind: Kind): Promise<AssetEntry[]> {
     case 'easing':
       return [...EASING_NAMES, 'hold'].map((id) => ({ id }));
     case 'font':
-      return [...GAME_FONTS, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_UNIFORM_FONT_ID, EMBEDDED_SANS_FONT_ID, 'system:sans'].map((id) => ({ id }));
+      return [...GAME_FONTS, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_UNIFORM_FONT_ID, EMBEDDED_SANS_FONT_ID, ...COVER_FONT_FAMILIES, 'system:sans'].map((id) => ({ id }));
     case 'sound':
       return useSoundLibraryStore.getState().events
         .filter((e) => !e.id.startsWith('allay_user:'))

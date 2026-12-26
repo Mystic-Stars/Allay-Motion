@@ -8,6 +8,8 @@ import i18next from 'i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { snapCoverTime } from '../../../shared/animation/cover';
+import { coverPart, coverParts, type CoverPart } from '../../../shared/animation/cover-merge';
+import { DOC_PARAM } from '../../../shared/animation/schema';
 import { docDuration } from '../../../shared/animation/resolve';
 import { COVER_FORMATS, COVER_MAX_EDGE, coverDimension, isSafeFileName, safeFileName, type CoverFormat } from '../../../shared/cover';
 import { trigger } from '../../app/registry';
@@ -46,6 +48,8 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
   const time = cover ? cover.t : snapCoverTime(playhead, output.fps, doc ? docDuration(doc) : Number.POSITIVE_INFINITY);
 
   const [format, setFormat] = useState<CoverFormat>('png');
+  const parts = coverParts(doc);
+  const [part, setPart] = useState<CoverPart>('all');
   const [transparent, setTransparent] = useState(!cover);
   const [background, setBackground] = useState('#000000');
   const [quality, setQuality] = useState(92);
@@ -61,7 +65,7 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
 
   const opaque = format === 'jpg' || !transparent;
   const nameOk = fileName.trim().length > 0 && isSafeFileName(fileName);
-  const valid = !!template && validCoverSize(width, height) && nameOk && phase.kind !== 'working';
+  const valid = !!template && parts.includes(part) && validCoverSize(width, height) && nameOk && phase.kind !== 'working';
   const atPlayhead = cover ? Math.abs(snapCoverTime(playhead, output.fps, docDuration(doc)) - cover.t) < 1e-6 : true;
 
   const submit = async (e: FormEvent) => {
@@ -86,7 +90,8 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
       : undefined;
     setPhase({ kind: 'working', trace: samples ? { stage: 'prepare', done: 0, left: null } : null });
     try {
-      const img = await renderCover({ traced, signal: abort.signal, source: template, params, width: Number(width), height: Number(height), fps: output.fps, t: time, locale: i18next.language, background: opaque ? background : null });
+      const values = part === 'all' || !doc ? params : { ...params, [DOC_PARAM]: JSON.stringify(coverPart(doc, part)) };
+      const img = await renderCover({ traced, signal: abort.signal, source: template, params: values, width: Number(width), height: Number(height), fps: output.fps, t: time, locale: i18next.language, background: opaque ? background : null });
       const bytes = await encodeCover(img, format, { opaque, jpgQuality: quality });
       const result = await window.allay.cover.save({ format, bytes, suggestedName: fileName.trim() });
       if ('canceled' in result) setPhase({ kind: 'idle' });
@@ -104,6 +109,21 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
       <DialogContent className="w-[460px]" data-testid="cover-export">
         <DialogTitle>{t('cover.commands.export')}</DialogTitle>
         <form onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-xs text-fg-muted">
+          {parts.length > 1 && <>
+            <span>{t('cover.parts.label')}</span>
+            <EnumField label={t('cover.parts.label')} testId="cover-export-part" value={part}
+              options={parts.map((value) => ({ value, label: t(`cover.parts.${value}`) }))}
+              onChange={(value) => {
+                const next = parts.find((p) => p === value);
+                if (!next) return;
+                setPart(next);
+                if (next === 'players' || next === 'foreground') {
+                  setFormat('png');
+                  setTransparent(true);
+                }
+                if (phase.kind === 'done') setPhase({ kind: 'idle' });
+              }} />
+          </>}
           <span>{t('cover.format')}</span>
           <EnumField label={t('cover.format')} testId="cover-export-format" value={format} options={COVER_FORMATS.map((f) => ({ value: f, label: t(`cover.formats.${f}`) }))} onChange={(v) => setFormat(v as CoverFormat)} />
           {format === 'png' && (

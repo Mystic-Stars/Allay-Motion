@@ -929,6 +929,7 @@
       "gameHint": "从资源栈（原版素材或资源包）读取；没有时用系统字体",
       "embeddedHint": "英文、数字和符号用游戏字体（资源栈里的原版字体，资源包改过的照样生效），游戏字体里没有的字（中文等）用随应用附带的 GNU Unifont。中文字形不随原版素材和电脑变化",
       "sansHint": "随应用附带的平滑无衬线字体：英文和数字用 IBM Plex Sans，中文用 Noto Sans SC（和应用界面用的是同一套）。不是像素字，换电脑字形也不变",
+      "coverHint": "英文和数字使用这款标题字体，中文使用思源黑体特粗体（Noto Sans SC 900）。",
       "forceUnicode": "强制使用 Unicode 字体",
       "forceUnicodeHint": "所有文字都用随应用附带的 Unifont，和游戏设置里的“强制使用 Unicode 字体”一样",
       "builtinHint": "这台机器上装的字体（微软雅黑、苹方、Noto Sans CJK……）；没有原版素材、或原版字体里没有某个字时也用它。换一台机器字形可能不同",
@@ -941,6 +942,10 @@
       "families": {
         "embedded": "游戏字体 + Unifont",
         "sans": "无衬线（Plex + 思源黑体）",
+        "anton": "Anton",
+        "barlow": "Barlow Condensed Black",
+        "russo": "Russo One",
+        "bangers": "Bangers",
         "default": "默认",
         "uniform": "Unicode 字体（Unifont）",
         "alt": "标准银河字母",

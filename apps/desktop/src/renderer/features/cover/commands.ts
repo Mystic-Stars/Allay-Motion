@@ -4,18 +4,23 @@ import { FrameCorners, ImageSquare } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { coverFromAnimation, coverName, newCoverDoc, snapCoverTime } from '../../../shared/animation/cover';
+import { CoverLayoutIdSchema, DEFAULT_COVER_ID, layoutDoc } from '../../../shared/animation/cover-layouts';
+import type { AnimationDoc } from '../../../shared/animation/schema';
 import { docDuration } from '../../../shared/animation/resolve';
 import { COVER_MAX_EDGE, DEFAULT_COVER_SIZE } from '../../../shared/cover';
 import { MIN_DIMENSION } from '../../../shared/export';
 import { defineCommand, type AnyCommand, type MenuItemDef } from '../../app/registry';
+import { userBusy } from '../../app/localEditor';
 import { clearHistory, DEFAULT_OUTPUT, useProjectStore } from '../../stores/projectStore';
 import { usePreviewStore } from '../../stores/previewStore';
+import { currentStamp, useResourceStore } from '../../stores/resourceStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
-import { currentAnimation, draftRef, editDoc, sourceFromDoc } from '../animation/source';
-import { useAnimationUi } from '../animation/uiState';
+import { commitDocument, currentAnimation, draftRef, editDoc, sourceFromDoc } from '../animation/source';
 import { confirmDiscard } from '../project/actions';
 import { previewEngine } from '../preview/previewEngine';
+import { coverVanilla, placeLayout } from './layout-preview';
+import { selectCover } from './selection';
 
 const t = (key: string): string => i18next.t(key);
 
@@ -25,6 +30,15 @@ const NewCover = z.strictObject({
   width: Dimension.optional(),
   height: Dimension.optional(),
   blank: z.boolean().optional(),
+  layout: CoverLayoutIdSchema.optional(),
+});
+const ApplyLayout = z.strictObject({
+  layout: CoverLayoutIdSchema,
+  revision: z.int().nonnegative(),
+  stamp: z.string().optional(),
+  locale: z.string().optional(),
+  mode: z.enum(['replace', 'keep', 'overlay']).default('replace'),
+  keepSkin: z.boolean().default(false),
 });
 
 /** 当前工程是不是封面 */
@@ -37,26 +51,58 @@ export function useCoverActive(): boolean {
 }
 
 /** 打开一份封面文档作为新工程（等于新建工程，调用方先问过要不要丢弃改动） */
-function openCover(doc: ReturnType<typeof newCoverDoc>, output: { width: number; height: number; fps: number }): void {
+function openCover(doc: AnimationDoc, output: { width: number; height: number; fps: number }): void {
   useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), output, name: doc.name, handle: null, locale: i18next.language });
   clearHistory();
-  useTransportStore.getState().setPlaying(false);
-  useTransportStore.getState().setTime(doc.cover?.t ?? 0);
-  useAnimationUi.setState({ zoom: null, view: 'keys', expanded: {}, inside: null, recording: false });
-  useAnimationUi.getState().select({ layer: doc.layers.at(-1)?.id ?? null, key: null });
+  selectCover(doc);
   previewEngine.retry();
 }
 
+/** 和新建工程不同：只换文档，保留当前工程、输出与历史。预览开着时换了工程或有外部编辑，不能盖掉新内容。 */
+function applyCoverLayout(input: z.infer<typeof ApplyLayout>): boolean {
+  const project = useProjectStore.getState();
+  const current = project.template?.animation;
+  const vanilla = coverVanilla(useResourceStore.getState().state);
+  if (!current?.doc.cover || current.issues.length || project.revision !== input.revision || userBusy() || vanilla === null) return false;
+  if (input.stamp !== undefined && input.stamp !== currentStamp()) return false;
+  if (input.locale !== undefined && input.locale !== i18next.language) return false;
+  let doc: AnimationDoc;
+  try {
+    doc = placeLayout(current.doc, project.output, { ...input, vanilla, locale: i18next.language });
+  } catch {
+    return false;
+  }
+  if (doc !== current.doc && commitDocument(doc)) return false;
+  selectCover(doc, input.mode === 'overlay' ? current.doc.layers.length : 0);
+  return true;
+}
+
+/** 原版层在后台探测，本机已授权的素材尚未装载时先等它完成，避免把离线替身写进工程。 */
+function waitForVanilla(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = useResourceStore.subscribe(({ state }) => {
+      if (coverVanilla(state) === null) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 /** 新建封面：有未保存的改动时先问一句 */
-export async function newCover({ name = t('cover.defaultName'), width = DEFAULT_COVER_SIZE.width, height = DEFAULT_COVER_SIZE.height, blank = false }: z.infer<typeof NewCover> = {}): Promise<boolean> {
+export async function newCover({ name = t('cover.defaultName'), width = DEFAULT_COVER_SIZE.width, height = DEFAULT_COVER_SIZE.height, blank = false, layout = DEFAULT_COVER_ID }: z.infer<typeof NewCover> = {}): Promise<boolean> {
+  if (!blank && coverVanilla(useResourceStore.getState().state) === null) {
+    const revision = useProjectStore.getState().revision;
+    await waitForVanilla();
+    if (revision !== useProjectStore.getState().revision) return false;
+  }
   if (!(await confirmDiscard())) return false;
   const output = { width, height, fps: DEFAULT_OUTPUT.fps };
-  const doc = newCoverDoc(name, output, {
+  const doc = blank ? newCoverDoc(name, output, {
     background: t('cover.layers.background'),
     block: t('anim.layerTypes.block'),
     title: t('cover.layers.title'),
     titleText: t('cover.layers.titleText'),
-  }, { blank });
+  }, { blank }) : layoutDoc(layout, name, output, t, { vanilla: !!coverVanilla(useResourceStore.getState().state) });
   openCover(doc, output);
   return true;
 }
@@ -86,6 +132,17 @@ export function setCoverTimeToPlayhead(): boolean {
 const previewReady = () => usePreviewStore.getState().status.kind === 'ready' && useProjectStore.getState().template !== null;
 
 export const COVER_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    id: 'coverApplyLayout',
+    titleKey: 'cover.library.apply',
+    category: 'edit',
+    effect: 'write',
+    enabled: isCoverActive,
+    hideInPalette: true,
+    input: ApplyLayout,
+    output: z.boolean(),
+    run: applyCoverLayout,
+  }),
   defineCommand({ id: 'coverNewDialog', titleKey: 'cover.commands.new', category: 'file', icon: ImageSquare, effect: 'read', run: () => useUiStore.getState().openDialog('newCover') }),
   defineCommand({
     id: 'coverNew',

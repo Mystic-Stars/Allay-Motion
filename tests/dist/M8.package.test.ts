@@ -13,6 +13,30 @@ import { DMG_PATTERN, FFMPEG_TARGET, IS_MAC, IS_WIN, MAC_ZIP_PATTERN, RELEASE, R
 
 const UNPACKED = join(RELEASE, 'win-unpacked');
 const BUILD = join(ROOT, 'apps/desktop/build');
+const COVER_FONTS = ['anton/Anton-Regular.ttf', 'barlowcondensed/BarlowCondensed-Black.ttf', 'russoone/RussoOne-Regular.ttf', 'bangers/Bangers-Regular.ttf'];
+
+/** T-FNT-11 和 T-COVER-17：Unifont 独立一份，四款标题字体各在 ASAR 一份，许可全文可以直接打开。 */
+function checkFonts(files: string[], resources: string, prefix: string) {
+  const dirs = ['unifont', ...COVER_FONTS.map((font) => font.split('/')[0]!)];
+  const unifont = prefix + 'fonts/unifont/unifont-18.0.01.otf';
+  const folders = dirs.map((dir) => prefix + 'fonts/' + dir);
+  expect(files.filter((f) => /\.(otf|ttf|woff2?|bdf|hex)$/i.test(f))).toEqual([unifont]);
+  expect(files.filter((f) => f.startsWith(prefix + 'fonts/') && !f.endsWith('/') && !folders.includes(f)).sort())
+    .toEqual([unifont, ...folders.map((d) => d + '/OFL.txt')].sort());
+  for (const dir of dirs) {
+    const path = join('fonts', dir, 'OFL.txt');
+    expect(readFileSync(join(resources, path)).equals(readFileSync(join(ROOT, 'resources', path))), path).toBe(true);
+  }
+  const asar = join(resources, 'app.asar');
+  const ttf = listPackage(asar, { isPack: false }).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.ttf$/i.test(f));
+  expect(ttf).toHaveLength(COVER_FONTS.length);
+  for (const font of COVER_FONTS) {
+    const file = ttf.find((f) => f.startsWith('/out/renderer/assets/' + basename(font, '.ttf') + '-'));
+    if (!file) throw new Error('安装包缺少标题字体 ' + font);
+    const original = readFileSync(join(ROOT, 'resources/fonts', font));
+    expect(extractFile(asar, normalize(file.slice(1))).equals(original), font).toBe(true);
+  }
+}
 
 function installer(): string {
   const name = readdirSync(RELEASE).find((f) => /-x64-setup\.exe$/.test(f));
@@ -61,9 +85,7 @@ describe.runIf(IS_WIN)('M8 安装包的内容', () => {
       'resources/ffmpeg/win32-x64/build.json',
     ])
       expect(files, f).toContain(f);
-    // T-FNT-11 内嵌的 Unifont 有且只有一份（模板包里不带字体），旁边是许可全文；字体目录里没有别的
-    expect(files.filter((f) => /\.(otf|ttf|woff2?|bdf|hex)$/i.test(f))).toEqual(['resources/fonts/unifont/unifont-18.0.01.otf']);
-    expect(files.filter((f) => f.startsWith('resources/fonts/') && f !== 'resources/fonts/unifont').sort()).toEqual(['resources/fonts/unifont/OFL.txt', 'resources/fonts/unifont/unifont-18.0.01.otf']);
+    checkFonts(files, join(UNPACKED, 'resources'), 'resources/');
     const notices = readFileSync(join(UNPACKED, 'THIRD_PARTY_NOTICES.txt'), 'utf8');
     expect(notices).toContain(brandMessages.en.disclaimer);
     expect(notices).toContain('LGPL-3.0-or-later');
@@ -75,7 +97,7 @@ describe.runIf(IS_WIN)('M8 安装包的内容', () => {
     expect(files.filter((f) => /\.map$|node_modules|tests\/fixtures|\.ts$/.test(f))).toEqual([]);
   });
 
-  it('T-DIST-1 字体只带 woff2；Chromium 的语言包只有中英文', () => {
+  it('T-DIST-1 界面字体只带 woff2，Chromium 的语言包只有中英文', () => {
     const files = listPackage(join(UNPACKED, 'resources', 'app.asar'), { isPack: false }).map((f) => f.replace(/\\/g, '/'));
     expect(files.filter((f) => f.endsWith('.woff'))).toEqual([]);
     // 样式表里用到的 woff2 一个不少
@@ -154,9 +176,7 @@ describe.runIf(IS_MAC)('M8 macOS 应用包的内容', () => {
       `ffmpeg/${FFMPEG_TARGET}/build.json`,
     ])
       expect(files, f).toContain(f);
-    // T-FNT-11 内嵌的 Unifont 有且只有一份，旁边是许可全文
-    expect(files.filter((f) => /\.(otf|ttf|woff2?|bdf|hex)$/i.test(f))).toEqual(['fonts/unifont/unifont-18.0.01.otf']);
-    expect(files.filter((f) => f.startsWith('fonts/') && !f.endsWith('/')).sort()).toEqual(['fonts/unifont/OFL.txt', 'fonts/unifont/unifont-18.0.01.otf']);
+    checkFonts(files, resources(), '');
     const notices = readFileSync(join(resources(), 'THIRD_PARTY_NOTICES.txt'), 'utf8');
     expect(notices).toContain(brandMessages.en.disclaimer);
     expect(notices).toContain('LGPL-3.0-or-later');

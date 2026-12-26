@@ -7,7 +7,7 @@ import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
 import { ACTIONS, allowsArmor, allowsControl, ARMOR, BENDS, CREATURES, FACE_PROPS, FALLS, hasGaze, hasVariant, isWoolColor, JOINTS, jointsOf, LIMB_NAMES, OVERLAY_SLOTS, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, ROTATIONS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
-import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, TitleStyleSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { FX_KINDS, isRainfall, MAX_FX_PARTICLES, MAX_SPLASHES, MAX_WEATHER_DROPS, ROPE_STYLES } from './fx';
 import { PathPointSchema, PathSchema } from './path';
@@ -777,6 +777,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     outline: hex.optional(),
     /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
     outlineWidth: finite.min(0.25).max(16).optional(),
+    titleStyle: TitleStyleSchema.optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
     /** 三维场景里的厚度（字体像素，0 是一片平面，不写是 1）；场景外不起作用 */
     depth: finite.min(0).max(64).optional(),

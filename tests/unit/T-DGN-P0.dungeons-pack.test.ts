@@ -11,6 +11,7 @@ import { ResourceService } from '../../apps/desktop/src/main/resources/service';
 import { SettingsStore } from '../../apps/desktop/src/main/settings-store';
 import { expandSoundEvent, mergeSoundDefinitions, parseGuiNineSlice, parseSoundsJson, readPngHeader, soundCategory } from '../../packages/assets/src/index';
 import { ASSETS_ROOT, buildDungeonsPack, CONTACT_SHEET, PACK_ROOT, packResourceIds } from '../../scripts/dungeons-pack/index';
+import { coverArt, coverModels } from '../../scripts/cover-art/index';
 import { ITEM_NAMES, itemId, itemLangKey } from '../../scripts/dungeons-pack/items';
 import { SOUNDS } from '../../scripts/dungeons-pack/sounds';
 import { loadFrameTable, TEXTURES } from '../../scripts/dungeons-pack/textures';
@@ -34,7 +35,7 @@ describe('T-DGN-P0 地下城自建素材管线', () => {
     for (const [k, v] of pack) expect(Buffer.from(again.get(k)!).equals(Buffer.from(v)), k).toBe(true);
     for (const [k, v] of pack) expect(readFileSync(join(ROOT, k)).equals(Buffer.from(v)), `${k} 和 pnpm dungeons:gen 的产物不同，重新生成后提交`).toBe(true);
     const inRepo = [...walk(join(ROOT, PACK_ROOT)), ...walk(join(ROOT, 'docs/review/dungeons')).filter((f) => f.endsWith('.png'))].sort();
-    expect(inRepo).toEqual([...pack.keys()].sort());
+    expect(inRepo).toEqual([...pack.keys(), ...coverArt().keys(), ...coverModels().keys()].sort());
   });
 
   it('T-DGN-P0-2 产物的格式：PNG 尺寸与定义一致、九宫格 .mcmeta 能解析、WAV 是 16 位单声道 44.1 kHz、sounds.json 能解析', () => {
@@ -204,13 +205,16 @@ describe('T-DGN-P0-4 内置层在应用里', () => {
     const ours = catalog.items.filter((e) => e.id.startsWith('allay:'));
     expect(ours.map((e) => e.id).sort()).toEqual(TEXTURES.map(itemId).sort());
     for (const e of ours) expect(e).toMatchObject({ origin: 'builtin', layer: svc.state().layers[0]!.id });
-    expect(catalog.blocks).toEqual([]);
+    // 地下城素材仍全部是物品。默认包新加的唯一方块是封面布景，材质由方块状态选择。
+    expect(catalog.blocks).toEqual([{ id: 'cover:stage', origin: 'builtin', layer: svc.state().layers[0]!.id }]);
     const lang = await svc.gameLang();
     // 默认包的名字放在 packs 里；游戏的语言表仍是 null（没有原版素材，提示框照旧退到应用的名称表）
     expect(lang.zh).toBeNull();
     expect(lang.en).toBeNull();
     expect(lang.packs?.zh?.['item.allay.dungeons.icons.soul']).toBe('灵魂（暗）');
     expect(lang.packs?.en?.['item.allay.dungeons.icons.enchant_point']).toBe('Enchantment Point');
+    expect(lang.packs?.zh?.['block.cover.stage']).toBe('布景积木');
+    expect(lang.packs?.en?.['block.cover.stage']).toBe('Scenery block');
     svc.close();
   });
 

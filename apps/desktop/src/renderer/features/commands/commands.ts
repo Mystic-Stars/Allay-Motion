@@ -49,8 +49,9 @@ export const layout = { toggleLeft: () => undefined as void, showLeft: () => und
 
 export function focusTemplateSearch(): void {
   layout.showLeft();
-  // 搜索框平时收起：切到“模板”页并展开它
-  useUiStore.setState({ leftTab: 'templates', searchOpen: true, startPage: null });
+  // 封面库里的搜索框始终可见，不改普通模板库的展开状态。
+  const cover = useProjectStore.getState().template?.animation?.doc.cover;
+  useUiStore.setState(cover ? { leftTab: 'covers', startPage: null } : { leftTab: 'templates', searchOpen: true, startPage: null });
   requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('gallery-search')?.focus()));
 }
 

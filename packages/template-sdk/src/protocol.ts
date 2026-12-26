@@ -341,7 +341,7 @@ export type FontPayload = z.infer<typeof FontPayloadSchema>;
 export const BitmapFontPayloadSchema = z.strictObject({ kind: z.literal('bdf'), ...GlyphTableShape }).refine(glyphTableOk, GLYPH_TABLE_MESSAGE);
 export type BitmapFontPayload = z.infer<typeof BitmapFontPayloadSchema>;
 
-/** 用户导入的矢量字体（TTF、OTF、WOFF、WOFF2）：原样的字节，由 Worker 用 FontFace 载入、OffscreenCanvas 栅格化 */
+/** 用户导入的矢量字体和内嵌标题字体（TTF、OTF、WOFF、WOFF2）：原样的字节，由 Worker 用 FontFace 载入、OffscreenCanvas 栅格化 */
 export const MAX_VECTOR_FONT_BYTES = 32 * 1024 * 1024;
 export const VectorFontPayloadSchema = z.strictObject({
   kind: z.literal('vector'),
@@ -350,8 +350,8 @@ export const VectorFontPayloadSchema = z.strictObject({
 export type VectorFontPayload = z.infer<typeof VectorFontPayloadSchema>;
 
 /**
- * 随应用分发的一组矢量字体文件（字体族 embedded:sans，docs/04-templates.md 4.4“字体”）：每个文件管一段码位（CSS 的 unicode-range），
- * Worker 按组注册成两个 FontFace 族（latin 在前、cjk 在后），500 档当常规体、600 档当粗体
+ * 随应用分发的一组矢量字体文件（docs/04-templates.md 4.4“字体”）：每个文件管一段码位（CSS 的 unicode-range）。
+ * embedded:sans 用 500 和 600 两档。封面标题共用的 Noto Sans SC 用 900 档。
  */
 export const MAX_VECTOR_FONT_SET_BYTES = 64 * 1024 * 1024;
 export const VectorFontSetPayloadSchema = z
@@ -361,10 +361,10 @@ export const VectorFontSetPayloadSchema = z
       .array(
         z.strictObject({
           group: z.enum(['latin', 'cjk']),
-          weight: z.union([z.literal(500), z.literal(600)]),
+          weight: z.union([z.literal(500), z.literal(600), z.literal(900)]),
           unicodeRange: z.string().regex(/^[uU]\+[0-9a-fA-F?]+(-[0-9a-fA-F]+)?(\s*,\s*[uU]\+[0-9a-fA-F?]+(-[0-9a-fA-F]+)?)*$/).max(16_384),
           data: typedArray<Uint8Array>(Uint8Array).refine((d) => d.byteLength > 0 && d.byteLength <= MAX_VECTOR_FONT_BYTES, { message: 'font data size out of range' }),
-        }),
+        }).refine((f) => f.weight !== 900 || f.group === 'cjk', { message: 'weight 900 is reserved for title CJK faces' }),
       )
       .min(1)
       .max(1024),
@@ -434,6 +434,8 @@ export const EMBEDDED_UNIFONT_RESOURCE_ID = 'embedded:unifont';
  * 宿主 resolveResource('font', 它) 返回 kind: 'vector-set'。不是 Unifont 的模式，isEmbeddedFontFamily 不认它
  */
 export const EMBEDDED_SANS_FONT_ID = 'embedded:sans';
+/** 四个标题字体共用的中文分片。仅供资源通道使用，不是可选的字体族。 */
+export const EMBEDDED_COVER_CJK_RESOURCE_ID = 'embedded:cover-cjk';
 /** 两个内嵌 Unifont 字体族之一（embedded:sans 不算） */
 export function isEmbeddedFontFamily(family: string): boolean {
   return family === EMBEDDED_DEFAULT_FONT_ID || family === EMBEDDED_UNIFORM_FONT_ID;

@@ -16,9 +16,11 @@ import {
 import {
   BitmapFontPayloadSchema,
   DEFAULT_FONT_ID,
+  EMBEDDED_COVER_CJK_RESOURCE_ID,
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
   FontPayloadSchema,
+  isCoverFontFamily,
   SoundMetaPayloadSchema,
   TexturePayloadSchema,
   USER_FONT_RE,
@@ -210,7 +212,7 @@ export function textureAnimation(texture: THREE.Texture): TextureAnimation | nul
 
 /**
  * 一个字体族载入后的样子：资源栈字体（提供器列表）、定长字形表（用户导入的 BDF）、
- * 矢量字体（用户导入的、embedded:sans，已经用 FontFace 注册进 Worker；css 是 CSS 的 font-family 值，名字已带引号）。取不到时为 null。
+ * 矢量字体（内嵌或用户导入，已经用 FontFace 注册进 Worker；css 是 CSS 的 font-family 值，名字已带引号）。取不到时为 null。
  */
 export type FontAsset = { kind: 'stack'; payload: FontPayload } | { kind: 'table'; payload: BitmapFontPayload } | { kind: 'vector'; css: string };
 
@@ -219,27 +221,30 @@ const vectorFaces = new Map<string, Promise<string | null>>();
 
 /** embedded:sans 注册后的两个族名（拉丁在前：同一个字两组都有时用 IBM Plex Sans 的字形） */
 export const EMBEDDED_SANS_CSS = ['allay-embedded-sans-latin', 'allay-embedded-sans-cjk'] as const;
-let embeddedSansFaces: Promise<string | null> | null = null;
+const COVER_CJK_CSS = 'allay-cover-cjk';
 
 /**
  * 注册 embedded:sans 的全部文件：每个文件一个 FontFace，带 unicode-range；500 档声明成 normal（400）、600 档声明成 bold（700），
- * 这样矢量文字的常规体和粗体各取一档、浏览器不再合成粗体。整个 Worker 只注册一次。全部载入后返回 CSS 的 font-family 值
+ * 这样矢量文字的常规体和粗体各取一档。标题独立注册 Noto Sans SC 900，常规和粗体都用这一档，不再额外加粗。
  */
-async function registerEmbeddedSans(payload: VectorFontSetPayload): Promise<string | null> {
+async function registerEmbeddedSet(payload: VectorFontSetPayload, cover: boolean): Promise<string | null> {
   const fonts = (globalThis as { fonts?: FontFaceSet }).fonts;
   if (!fonts || typeof FontFace !== 'function') return null;
-  const faces = payload.faces.map(
-    (f) => new FontFace(f.group === 'latin' ? EMBEDDED_SANS_CSS[0] : EMBEDDED_SANS_CSS[1], f.data.slice().buffer, { weight: f.weight === 500 ? '400' : '700', unicodeRange: f.unicodeRange }),
-  );
+  const faces = payload.faces.map((f) => {
+    if (cover !== (f.weight === 900)) throw new Error('unexpected embedded font face');
+    const name = cover ? COVER_CJK_CSS : f.group === 'latin' ? EMBEDDED_SANS_CSS[0] : EMBEDDED_SANS_CSS[1];
+    const weight = cover ? '400 700' : f.weight === 500 ? '400' : '700';
+    return new FontFace(name, f.data.slice().buffer, { weight, unicodeRange: f.unicodeRange });
+  });
   await Promise.all(faces.map((f) => f.load()));
   for (const f of faces) fonts.add(f);
-  return EMBEDDED_SANS_CSS.map((n) => `"${n}"`).join(', ');
+  return (cover ? [COVER_CJK_CSS] : EMBEDDED_SANS_CSS).map((n) => `"${n}"`).join(', ');
 }
 
 async function registerVectorFont(family: string, data: Uint8Array): Promise<string | null> {
   const fonts = (globalThis as { fonts?: FontFaceSet }).fonts;
   if (!fonts || typeof FontFace !== 'function') return null;
-  const css = `allay-${family.slice('user:'.length)}`;
+  const css = isCoverFontFamily(family) ? `allay-cover-${family.slice('embedded:'.length)}` : `allay-${family.slice('user:'.length)}`;
   const face = new FontFace(css, data.slice().buffer);
   await face.load();
   fonts.add(face);
@@ -624,7 +629,9 @@ export class EngineResources {
    * 取不到（资源栈里没有、文件丢了、解析失败）时为 null，由调用方退回默认字体。
    */
   font(family: string): Promise<FontAsset | null> {
-    const fixed = USER_FONT_RE.test(family) || family === EMBEDDED_UNIFONT_RESOURCE_ID || family === EMBEDDED_SANS_FONT_ID;
+    const cover = isCoverFontFamily(family);
+    const set = family === EMBEDDED_SANS_FONT_ID || family === EMBEDDED_COVER_CJK_RESOURCE_ID;
+    const fixed = USER_FONT_RE.test(family) || family === EMBEDDED_UNIFONT_RESOURCE_ID || cover || set;
     const cache = fixed ? this.fixedFonts : this.stackFonts;
     let p = cache.get(family);
     if (!p) {
@@ -633,24 +640,28 @@ export class EngineResources {
           if (raw === null) return null;
           if (raw.kind === 'font') return { kind: 'stack', payload: FontPayloadSchema.parse(raw) };
           if (raw.kind === 'bdf') return { kind: 'table', payload: BitmapFontPayloadSchema.parse(raw) };
-          if (raw.kind === 'vector' && USER_FONT_RE.test(family)) {
+          if (raw.kind === 'vector' && (USER_FONT_RE.test(family) || cover)) {
             const data = VectorFontPayloadSchema.parse(raw).data;
             let face = vectorFaces.get(family);
             if (!face) {
               face = registerVectorFont(family, data).catch(() => null);
               vectorFaces.set(family, face);
             }
-            const css = await face;
+            const [css, cjk] = await Promise.all([face, cover ? this.font(EMBEDDED_COVER_CJK_RESOURCE_ID) : null]);
             if (!css) throw new Error('the font file could not be loaded');
-            return { kind: 'vector', css: `"${css}"` };
+            return { kind: 'vector', css: cjk?.kind === 'vector' ? `"${css}", ${cjk.css}` : `"${css}"` };
           }
-          if (raw.kind === 'vector-set' && family === EMBEDDED_SANS_FONT_ID) {
+          if (raw.kind === 'vector-set' && set) {
             const payload = VectorFontSetPayloadSchema.parse(raw);
-            embeddedSansFaces ??= registerEmbeddedSans(payload).catch(() => null);
-            const css = await embeddedSansFaces;
+            let faces = vectorFaces.get(family);
+            if (!faces) {
+              faces = registerEmbeddedSet(payload, family === EMBEDDED_COVER_CJK_RESOURCE_ID).catch(() => null);
+              vectorFaces.set(family, faces);
+            }
+            const css = await faces;
             if (!css) {
-              embeddedSansFaces = null;
-              throw new Error('the embedded sans font files could not be loaded');
+              vectorFaces.delete(family);
+              throw new Error('the embedded font files could not be loaded');
             }
             return { kind: 'vector', css };
           }

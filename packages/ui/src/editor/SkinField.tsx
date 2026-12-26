@@ -20,11 +20,12 @@ export interface SkinFieldProps {
 
 const IMPORT = '__import__';
 const MANAGE = '__manage__';
-const keyOf = (v: SkinValue): string => (v.source === 'default' ? `default:${v.model}` : `user:${v.id}`);
+const keyOf = (v: SkinValue): string => v.source === 'default' ? `default:${v.model}` : v.source === 'preset' ? `preset:${v.texture}` : `user:${v.id}`;
 
 export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const editor = useEditor();
   const library = editor.skins?.library ?? [];
+  const presets = editor.skins?.presets ?? [];
   const importSkin = editor.skins?.importSkin;
   const canManage = library.length > 0 && !!editor.skins?.removeSkin;
   const [managing, setManaging] = useState(false);
@@ -32,16 +33,21 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   // 导入是异步的：等待期间用户可能切了手臂，导入完成时用最新的选择
   const model = useRef(value.model);
   model.current = value.model;
-  const known = value.source === 'default' || library.some((s) => s.id === value.id);
+  const known = value.source !== 'user' || library.some((s) => s.id === value.id);
   const nameOf = (k: string): string => {
     if (k === 'default:wide') return editor.t('skin.defaultWide');
     if (k === 'default:slim') return editor.t('skin.defaultSlim');
+    if (k.startsWith('preset:')) {
+      const texture = k.slice('preset:'.length);
+      return presets.find((p) => p.texture === texture)?.name ?? texture;
+    }
     const id = k.slice('user:'.length);
     return library.find((s) => s.id === id)?.name ?? editor.t('skin.missing');
   };
   const pick = (k: string) => {
     if (k === 'default:wide' || k === 'default:slim') onChange({ source: 'default', model: k === 'default:slim' ? 'slim' : 'wide' });
     else if (k.startsWith('user:')) onChange({ source: 'user', id: k.slice('user:'.length), model: value.model });
+    else if (k.startsWith('preset:')) onChange({ source: 'preset', texture: k.slice('preset:'.length), model: value.model });
   };
 
   return (
@@ -78,6 +84,8 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
               <SelectItem value="default:slim" title={editor.t('skin.defaultHint')}>
                 <span className="truncate">{editor.t('skin.defaultSlim')}</span>
               </SelectItem>
+              {presets.map((p) => <SelectItem key={p.texture} value={`preset:${p.texture}`}>{p.name}</SelectItem>)}
+              {value.source === 'preset' && !presets.some((p) => p.texture === value.texture) && <SelectItem value={current}>{value.texture}</SelectItem>}
             </div>
             {(library.length > 0 || !known) && (
               <div role="presentation">

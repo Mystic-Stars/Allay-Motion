@@ -22,6 +22,7 @@ function resolveAnimation(doc, values) {
       const keys = Object.keys(v);
       if (!keys.includes('source') || !keys.includes('model')) return p.default;
       if (v.source === 'default' && keys.length === 2) return v;
+      if (v.source === 'preset' && keys.length === 3 && keys.includes('texture') && typeof v.texture === 'string' && /^[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}$/.test(v.texture)) return v;
       return v.source === 'user' && keys.length === 3 && keys.includes('id') && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) ? v : p.default;
     }
     return typeof v === 'string' && v !== '' ? v : p.default;
@@ -392,7 +393,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
     });
   }
-  const textOptions = (def, text) => ({ text, size: def.size, color: def.color, shadow: def.shadow, align: 'center', ...(def.font ? { font: def.font } : {}), ...(def.outline ? { outline: def.outline } : {}), ...(def.outline && def.outlineWidth ? { outlineWidth: def.outlineWidth } : {}) });
+  const textOptions = (def, text) => ({ text, size: def.size, color: def.color, shadow: def.shadow, align: 'center', ...(def.font ? { font: def.font } : {}), ...(def.outline ? { outline: def.outline } : {}), ...(def.outline && def.outlineWidth ? { outlineWidth: def.outlineWidth } : {}), ...(def.titleStyle ? { titleStyle: def.titleStyle } : {}) });
 
   /**
    * 逐字动画（第三轮）：每个字（空格除外）一份，摆在它在整段文字里的位置，按名次错开播放图层自己的动画。

@@ -42,9 +42,11 @@ interface ResourceLayer {
 
 ## 3.3 内置层 `builtin`
 
-> **现状（2026-11-30）**：下面几条是最初的规格。M2a 取消了自制的方块、物品贴图（`docs/decisions.md` M2a），内置层空了一段时间；现在内置层里只有地下城主题模板的自建素材（用户批准的破例，`docs/decisions.md`“地下城模板的素材：自建 + Java 原版替代”）：`pnpm dungeons:gen`（`scripts/gen-dungeons-pack.ts`）确定性地生成命名空间 `allay` 下的界面框、图标、光效贴图（`textures/dungeons/...`，非像素画，模板用线性过滤取）和合成音效（`sounds/dungeons/*.wav`，事件 `allay:dungeons.*`）。内置层不算“有素材”（没有原版层和资源包时界面照样显示引导）。清单见 `docs/templates/batch-D0.md`。
+> **现状（2026-11-30）**：下面几条是最初的规格。M2a 取消了自制的方块、物品贴图（`docs/decisions.md` M2a），内置层空了一段时间；当时内置层里只有地下城主题模板的自建素材（用户批准的破例，`docs/decisions.md`“地下城模板的素材：自建 + Java 原版替代”）：`pnpm dungeons:gen`（`scripts/gen-dungeons-pack.ts`）确定性地生成命名空间 `allay` 下的界面框、图标、光效贴图（`textures/dungeons/...`，非像素画，模板用线性过滤取）和合成音效（`sounds/dungeons/*.wav`，事件 `allay:dungeons.*`）。内置层不算“有素材”（没有原版层和资源包时界面照样显示引导）。清单见 `docs/templates/batch-D0.md`。
 >
-> **默认包（2026-12-19）**：内置层同时是一个标准资源包（根目录有 `pack.mcmeta`），选择器里叫“默认资源包”。模板用到的每张自建贴图都登记成一个物品 `allay:<贴图路径>`（物品定义 `items/`、以 `builtin/generated` 为父的平面模型 `models/item/`、两种语言的名字 `lang/zh_cn.json`、`lang/en_us.json`），由 `pnpm dungeons:gen` 和贴图一起生成（名字在 `scripts/dungeons-pack/items.ts`）。这样它们出现在物品选择器的“默认资源包”一栏，也能被资源包按游戏的规矩覆盖。以后“导出默认包”就是把 `resources/builtin-pack/` 打成 zip，改完当普通资源包加回来、盖在默认包上（导出这次不做）。默认包目前没有方块。
+> **默认包（2026-12-19）**：内置层同时是一个标准资源包（根目录有 `pack.mcmeta`），选择器里叫“默认资源包”。模板用到的每张地下城自建贴图都登记成一个物品 `allay:<贴图路径>`（物品定义 `items/`、以 `builtin/generated` 为父的平面模型 `models/item/`、两种语言的名字 `lang/zh_cn.json`、`lang/en_us.json`），由 `pnpm dungeons:gen` 和贴图一起生成（名字在 `scripts/dungeons-pack/items.ts`）。这样它们出现在物品选择器的“默认资源包”一栏，也能被资源包按游戏的规矩覆盖。以后“导出默认包”就是把 `resources/builtin-pack/` 打成 zip，改完当普通资源包加回来、盖在默认包上（导出这次不做）。
+>
+> **封面素材（2026-12-26）** 在同一默认包的 `assets/cover` 下。`pnpm covers:gen` 生成九幅远景、六张 64×64 皮肤、交锋光点和布景积木的材质、模型、状态及中英文名称。`cover:stage` 的 `finish` 状态用于选择表面和几何，材质可被资源包覆盖。没有原版层时封面仍可搭景。原版层启用后，新建的封面直接使用用户资源栈中的方块和装备。布景的生成过程不读取游戏素材。完整素材由 `ASSETS_PROVENANCE.json` 与 T-COVER-10 核对。
 
 - 命名与目录结构采用现代 Java 版资源包的约定（1.13 之后的路径和文件名），这样用户资源包可以直接覆盖。
 - **第一阶段全部由脚本生成**：`scripts/gen-builtin-pack.ts` 用确定性的程序化算法画出 16×16 贴图。方块按配方生成（底色 + 噪声 + 图案：砖缝、木纹、矿点、金属块边框、羊毛纹理等），物品用代码里的 16×16 字符网格加调色板手绘。结果提交进仓库，脚本可重复运行且输出逐字节一致。

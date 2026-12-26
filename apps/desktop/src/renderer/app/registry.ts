@@ -76,10 +76,9 @@ export interface PanelDef {
   actions?: ComponentType;
   testId?: string;
   /**
-   * 在哪种工作区模式下出现（app/workspaceMode.ts）：只服务模板的写 ['template']，只服务动画的写 ['animation']；
-   * 不写就是两种都有。切换模式时不属于新模式的标签页淡出、收起
+   * 标签页适用的工程种类。封面沿用动画工作区，只有标签页按 cover 单独选。不写就都出现。
    */
-  modes?: readonly ('template' | 'animation')[];
+  modes?: readonly ('template' | 'animation' | 'cover')[];
 }
 
 // ---------------------------------------------------------------- 菜单项

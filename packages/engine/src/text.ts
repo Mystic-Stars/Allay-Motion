@@ -6,12 +6,13 @@
 // 栅格在“子像素”上做：一个字体像素 = SUB × SUB 个子像素。阴影、描边、粗体、下划线、删除线都直接画进贴图（颜色也烘进去），
 // 和游戏一样逐字形按各自的偏移量画；斜体是把每一行的四边形错切，和游戏错切字形四边形的做法相同。
 import { findBdfGlyph, glyphInkWidth, GLYPH_SPACING, SPACE_ADVANCE } from '@allay/assets';
-import type { BitmapFontPayload, FontPayload, FontProviderPayload, FontStyle, TextBitmap, TextObject, TextOptions } from '@allay/template-sdk';
+import { TitleStyleSchema, type BitmapFontPayload, type FontPayload, type FontProviderPayload, type FontStyle, type TextBitmap, type TextObject, type TextOptions, type TitleStyle } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { flipRowsInto, makeDataTexture, type Warn } from './resources';
 import { outputPixelUniform } from './pipeline';
 import { readTextDepth, solidTextObject, type SolidRegion } from './solid-text';
-import { scaleNearest, strokeMargin, strokeRgba } from './stroke-text';
+import { scaleNearest, strokeMargin, strokeRgba, type Rgba } from './stroke-text';
+import { titleResolution, titleRgba } from './title-raster';
 
 /** 一个字体像素的子像素数 */
 export const SUB = 2;
@@ -309,6 +310,7 @@ export interface ResolvedStyle {
   outlineDirections?: 4;
   /** 粗描边的宽度（字体像素，0–16）：只在有描边且给了大于 0 的值时出现，默认时不写，缓存键不变（stroke-text.ts） */
   outlineWidth?: number;
+  titleStyle?: TitleStyle;
 }
 
 const OUTLINE_RE = /^#[0-9a-fA-F]{6}$/;
@@ -336,6 +338,7 @@ export function resolveStyle(opts: TextOptions): { family: string | null; style:
   const ow = opts.outlineWidth;
   if (ow !== undefined && (typeof ow !== 'number' || Number.isNaN(ow))) throw new RangeError('outlineWidth must be a number');
   if (outline && typeof ow === 'number' && ow > 0) style.outlineWidth = Math.min(MAX_OUTLINE_WIDTH, ow);
+  if (opts.titleStyle !== undefined && opts.depth === undefined) style.titleStyle = TitleStyleSchema.parse(opts.titleStyle);
   return { family, style };
 }
 
@@ -901,6 +904,12 @@ export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, o
   const depth = readTextDepth(opts.depth);
   const obfuscated = runs.some((r) => r.obfuscated);
   if (depth !== null && obfuscated) throw new TypeError('text with depth cannot have obfuscated spans');
+  if (st.titleStyle) {
+    const W = laid.width + 2 * laid.pad, H = laid.height + 2 * laid.pad;
+    const pixels = paintText(laid, runs, { ...st, outline: null, shadow: false }, obfuscated ? obfuscationPicker(source, env?.seed ?? 0, 0) : undefined);
+    const k = titleResolution(W / SUB, H / SUB, Math.max(1, size * pixelScale), st.titleStyle, st.outlineWidth ?? 1);
+    return titleObject(scaleNearest({ data: pixels, W, H }, k / SUB), k, size, align, color, st, owned);
+  }
   if (st.outline && st.outlineWidth) return strokedBitmapText(laid, runs, st, size, align, pixelScale, owned, source, env?.seed ?? 0, depth);
   const seed = env?.seed ?? 0;
   const W = laid.width + 2 * laid.pad;
@@ -928,6 +937,25 @@ export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, o
 
 /** 贴图边长上限（粗描边按输出像素画，太大时整体缩） */
 const MAX_STROKE_SIDE = 4096;
+
+/** 倾斜只影响字面，不影响图层的旋转。给了宽度上限时长标题自动缩小，仍然只占一个文字对象。 */
+export function titleObject(fill: Rgba, k: number, size: number, align: 'left' | 'center' | 'right', color: string, style: ResolvedStyle, owned: THREE.Texture[]): TextObject {
+  const title = style.titleStyle!;
+  const img = titleRgba(fill, k, parseRgb(color), parseRgb(style.outline ?? '#000000'), style.outline ? style.outlineWidth ?? 1 : 0, title);
+  const shear = Math.tan((title.slant * Math.PI) / 180);
+  const full = img.W + img.H * Math.abs(shear);
+  const unit = Math.min(size / k, (title.fit ?? Infinity) / full);
+  const width = full * unit, height = img.H * unit;
+  const geometry = new THREE.PlaneGeometry(img.W * unit, height);
+  geometry.applyMatrix4(new THREE.Matrix4().set(1, shear, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+  geometry.translate(align === 'center' ? 0 : align === 'left' ? width / 2 : -width / 2, 0, 0);
+  const tex = makeDataTexture(img.W, img.H, img.data);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  owned.push(tex);
+  return textObjectFrom(tex, geometry, width, height);
+}
 
 /**
  * 粗描边的位图文字（TextOptions.outlineWidth）：正文按字体像素画好后最近邻放大到输出像素（像素感不变），

@@ -94,10 +94,12 @@ async function faceOf(png: Uint8Array): Promise<string | null> {
 export function skinFace(value: SkinValue): Promise<string | null> {
   const api = window.allay.skins;
   if (!api) return Promise.resolve(null);
-  const key = value.source === 'user' ? `user:${value.id}` : `default:${value.model}:${currentStamp()}`;
+  const key = value.source === 'user' ? `user:${value.id}` : `${value.source === 'preset' ? value.texture : 'default'}:${value.model}:${currentStamp()}`;
   let p = faces.get(key);
   if (!p) {
-    p = (value.source === 'user' ? api.read(value.id) : api.readDefault(value.model))
+    const bytes = value.source === 'preset' ? window.allay.resources.readTexture(value.texture).then((raw) => raw?.png)
+      : value.source === 'user' ? api.read(value.id) : api.readDefault(value.model);
+    p = bytes
       .then((bytes) => (bytes ? faceOf(bytes) : null))
       .catch(() => null);
     faces.set(key, p);

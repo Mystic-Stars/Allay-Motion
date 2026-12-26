@@ -113,6 +113,10 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await ready(page);
     await layoutSettled(page);
     const t = 0.5;
+    const library = page.getByTestId('toggle-library');
+    const wasOpen = await library.getAttribute('aria-pressed');
+    const frameSize = () => page.getByTestId('preview-frame').evaluate((el) => [el.clientWidth, el.clientHeight]);
+    const size = await frameSize();
     const before = await hash(page, t);
     await page.evaluate((x) => window.__allayTest!.setTime(x), t);
     expect(await dispatch(page, 'coverFromFrame')).toBe(true);
@@ -122,7 +126,12 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await expect(page.getByTestId('cover-strip')).toHaveCount(0);
     const doc = (await dispatch(page, 'animGet')) as { text: string };
     expect(JSON.parse(doc.text).cover).toEqual({ t });
+    // 封面库独立展开。逐字节核对前先让两边的预览画布占用相同像素数。
+    await expect(library).toHaveAttribute('aria-pressed', 'true');
+    if (wasOpen === 'false') await library.click();
+    await expect.poll(frameSize).toEqual(size);
     await layoutSettled(page);
+    await ready(page);
     expect(await hash(page, t)).toBe(before);
     // 顶栏的“导出”现在打开的是“导出封面”，取的是 cover.t
     await page.getByTestId('topbar-export').click();
@@ -148,6 +157,8 @@ test('T-COVER-8 高质量渲染：没有带灯光的场景时说明原因；有�
     await page.locator('#cover-new-name').fill('Traced');
     await page.getByTestId('cover-new-start').getByText(/空白|Blank/).click();
     await page.getByTestId('cover-new-create').click();
+    await expect(page.getByTestId('cover-strip')).toBeVisible();
+    await page.getByTestId('cover-timeline-open').click();
     await expect(page.getByTestId('anim-timeline')).toBeVisible();
     await ready(page);
     const dialog = page.getByTestId('cover-export');

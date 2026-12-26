@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { makeDataTexture, type Warn } from './resources';
 import { readTextDepth, solidTextObject } from './solid-text';
 import { strokeRgba } from './stroke-text';
-import { outlineOffsets, parseRgb, readTextOptions, textRuns, type ResolvedStyle, type Run } from './text';
+import { outlineOffsets, parseRgb, readTextOptions, textRuns, titleObject, type ResolvedStyle, type Run } from './text';
+import { titleResolution } from './title-raster';
 
 /** 一个 em 等于多少字体像素 */
 export const VECTOR_EM = 10;
@@ -168,6 +169,7 @@ function paintVector(opts: TextOptions, css: string, style: ResolvedStyle, kOf: 
   const height = Math.max(1, lines.length * lineH + Math.max(0, lines.length - 1));
   const pad = 2;
   const side = Math.max(width, height) + 2 * pad;
+  if (style.titleStyle) k = titleResolution(width + 2 * pad, height + 2 * pad, k, style.titleStyle, style.outlineWidth ?? 1);
   if (side * k > MAX_SIDE) k = MAX_SIDE / side;
 
   const W = Math.max(1, Math.ceil((width + 2 * pad) * k));
@@ -216,13 +218,14 @@ function paintVector(opts: TextOptions, css: string, style: ResolvedStyle, kOf: 
 /** ctx.text.create(opts)，矢量字体。分段时各段换颜色、粗细、斜体和效果线；乱码字（§k）不做，照原样画 */
 export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-family 值 */, style: ResolvedStyle, env: VectorTextEnv, warn: Warn, owned: THREE.Texture[]): TextObject {
   // 粗描边（outlineWidth）：只画正文，再按输出像素加一圈连续的描边（stroke-text.ts）
-  const thick = !!(style.outline && style.outlineWidth);
+  const thick = !!(style.titleStyle || (style.outline && style.outlineWidth));
   // 立体字的边是像素的边，镜头又可能凑近看：画细一倍。落影由灯投，不画
   const depth = readTextDepth(opts.depth);
   const fine = depth === null ? 1 : 2;
   const p = paintVector(opts, css, depth === null ? style : { ...style, shadow: false }, (size) => Math.max(0.25, size * fine * (Number.isFinite(env.pixelScale) && env.pixelScale > 0 ? env.pixelScale : 1)), warn, thick);
   if (!p) return emptyText();
   const { width, height, k, size, align } = p;
+  if (style.titleStyle) return titleObject(p, k, size, align, opts.color ?? '#FFFFFF', style, owned);
   const stroked = thick ? strokeRgba({ data: p.data, W: p.W, H: p.H }, parseRgb(style.outline!), style.outlineWidth! * k) : null;
   const W = stroked ? stroked.W : p.W;
   const H = stroked ? stroked.H : p.H;
