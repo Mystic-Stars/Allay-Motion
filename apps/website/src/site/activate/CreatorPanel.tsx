@@ -6,6 +6,7 @@ import { CommunityRequest } from '../../../../activation/src/community-schema';
 import { base64Url } from '../../../../desktop/src/shared/supporters';
 import { usePrefs } from '../prefs';
 import { CopyCode } from './CopyCode';
+import { DownloadBackup } from './Backup';
 import { Login, RequestError } from './ProfilePanel';
 import type { Application, Session } from './community';
 import { portalCopy } from './portalCopy';
@@ -37,6 +38,7 @@ function ApplicationForm({ session, receipt }: { session: Session; receipt?: str
         <>
           <p>{t.receiptHint}</p>
           <CopyCode id="receipt" code={receipt} label={t.receiptCopy} />
+          <DownloadBackup grant={receipt} />
           <label className="ac-opt">
             <input id="receipt-saved" type="checkbox" checked={saved} onChange={(e) => setSaved(e.currentTarget.checked)} required />
             {t.receiptSaved}

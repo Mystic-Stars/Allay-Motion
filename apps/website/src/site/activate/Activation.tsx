@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle, LockKey } from '@phosphor-icons/react';
+import { ArrowRight, CheckCircle, LockKey, Eraser } from '@phosphor-icons/react';
 import { Button } from '@allay/ui/components/button';
 import { Input } from '@allay/ui/components/misc';
 import { z } from 'zod';
 import { ACTIVATION_API } from '../../../../desktop/src/shared/supporter-links';
-import { DigestSchema, parseDeviceCode } from '../../../../desktop/src/shared/supporters';
+import { parseDeviceCode } from '../../../../desktop/src/shared/supporters';
 import { usePrefs } from '../prefs';
 import { messages } from './messages';
 import { CopyCode } from './CopyCode';
 import { portalCopy } from './portalCopy';
+import { DownloadBackup, Grant, ImportBackup } from './Backup';
 
 const ResultSchema = z.union([
   z.strictObject({
@@ -25,10 +26,14 @@ const ResultSchema = z.union([
 ]);
 type Result = z.infer<typeof ResultSchema>;
 
-export function Activation({ openProfile }: { openProfile: (value: string) => void }) {
+export function Activation({ openProfile, clear, setReady }: { openProfile: (value: string) => void; clear: () => void; setReady: (ready: boolean) => void }) {
   const { language } = usePrefs();
   const t = messages[language];
-  const grant = useRef('');
+  const [grant, setGrant] = useState('');
+  const [deviceCode, setDeviceCode] = useState('');
+  const [imported, setImported] = useState(false);
+  const [backupRequested, setBackupRequested] = useState(false);
+  const [reveal, setReveal] = useState(false);
   const controller = useRef(new AbortController());
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -37,6 +42,17 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
   const device = useRef<HTMLInputElement>(null);
   const done = result && ('code' in result || 'devices' in result);
   const error = result && !('code' in result) && !('devices' in result) ? result.status : null;
+  const ready = !!result && 'code' in result;
+  useEffect(() => {
+    setReady(ready);
+    if ((!ready && !busy) || backupRequested) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [ready, busy, backupRequested, setReady]);
   useEffect(() => {
     const request = controller.current;
     return () => request.abort();
@@ -44,9 +60,9 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const value = key.current?.value.trim() ?? '';
-    const id = device.current?.value.trim() ?? '';
-    if (!value.startsWith('AM-K1.') || !DigestSchema.safeParse(value.slice(6)).success) {
+    const value = grant.trim();
+    const id = deviceCode.trim();
+    if (!Grant.safeParse(value).success) {
       setResult({ status: 'invalid_key' });
       key.current?.focus();
       return;
@@ -70,7 +86,6 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
         signal: AbortSignal.any([controller.current.signal, AbortSignal.timeout(15000)]),
       });
       const data = ResultSchema.parse(await response.json());
-      if ('code' in data) grant.current = value;
       setResult(data);
     } catch {
       setResult({ status: 'unavailable' });
@@ -78,34 +93,47 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
       setBusy(false);
     }
   }
-  const reset = () => {
-    grant.current = '';
-    setResult(null);
-    setClaim(false);
-  };
   return (
     <section aria-live="polite" className="ac-panel" data-testid="activation-panel">
       {!done && (
         <form autoComplete="off" onSubmit={(e) => void submit(e)}>
           <h2>{t.heading}</h2>
-          <label htmlFor="grant">{t.key}</label>
+          <div className="ac-key-row">
+            <label htmlFor="grant">{t.key}</label>
+            <ImportBackup id="backup-import" disabled={busy} fill={(value) => {
+              setGrant(value);
+              setImported(true);
+              setResult(null);
+              device.current?.focus();
+            }} />
+          </div>
           <Input
             id="grant"
             type="password"
             placeholder="AM-K1.…"
             ref={key}
+            value={grant}
+            onChange={(event) => { setGrant(event.target.value); setImported(false); setResult(null); }}
             readOnly={busy}
             autoComplete="off"
             maxLength={80}
             aria-invalid={error === 'invalid_key'}
             aria-describedby="grant-hint"
           />
-          <p id="grant-hint">{t.keyHint}</p>
+          <p id="grant-hint">{imported ? t.imported : t.keyHint}</p>
+          {error === 'invalid_key' && <p className="ac-error" role="alert">{t.invalid_key}</p>}
+          <details className="ac-help">
+            <summary>{t.help}</summary>
+            <p><strong>{t.haveKey}</strong> {t.reissueHelp}</p>
+            <p><strong>{t.lostKey}</strong> {t.answer}</p>
+          </details>
           <label htmlFor="device">{t.device}</label>
           <Input
             id="device"
             placeholder="AM-D1.…"
             ref={device}
+            value={deviceCode}
+            onChange={(event) => { setDeviceCode(event.target.value); setResult(null); }}
             readOnly={busy}
             spellCheck={false}
             autoCapitalize="off"
@@ -115,12 +143,16 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
             aria-describedby="device-hint"
           />
           <p id="device-hint">{t.deviceHint}</p>
-          <label className="ac-opt">
-            <input type="checkbox" disabled={busy} checked={claim} onChange={(e) => setClaim(e.currentTarget.checked)} />
-            {t.claim}
-          </label>
-          {claim && <p>{t.claimHint}</p>}
-          {error && (
+          {error === 'invalid_device' && <p className="ac-error" role="alert">{t.invalid_device}</p>}
+          <details data-testid="manual-claim">
+            <summary>{claim ? t.claim : t.manual}</summary>
+            <p>{t.claimHint}</p>
+            <label className="ac-opt">
+              <input type="checkbox" disabled={busy} checked={claim} onChange={(e) => setClaim(e.currentTarget.checked)} />
+              {t.claim}
+            </label>
+          </details>
+          {error && error !== 'invalid_key' && error !== 'invalid_device' && (
             <p className="ac-error" role="alert">
               {t[error]}
             </p>
@@ -137,12 +169,27 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
       )}
       {result && 'code' in result && (
         <>
-          <h2>
+          <h2 className="ac-success-title">
             <CheckCircle size={25} />
             {result.status === 'issued' ? t.done : t.reissued}
           </h2>
           <p>{t.instructions}</p>
           <CopyCode code={result.code} label={t.copy} />
+          <DownloadBackup
+            grant={grant.trim()} device={deviceCode.trim()} activation={result.code}
+            claim={result.claimCode} onRequest={() => setBackupRequested(true)}
+          />
+          <details className="ac-private" onToggle={(event) => setReveal(event.currentTarget.open)}>
+            <summary>{t.manualSave}</summary>
+            {reveal && (
+              <>
+                <h3>{t.key}</h3>
+                <CopyCode code={grant.trim()} label={t.copyGrant} />
+                <h3>{t.device}</h3>
+                <CopyCode code={deviceCode.trim()} label={t.copyDevice} />
+              </>
+            )}
+          </details>
           <div className="ac-meter">
             <span>{t.used}</span>
             <b>{result.used} / 5</b>
@@ -156,12 +203,12 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
           ) : (
             claim && <p>{t.claimUnavailable}</p>
           )}
-          <Button type="button" variant="secondary" className="ac-secondary" data-testid="open-profile" onClick={() => openProfile(grant.current)}>
+          <Button type="button" variant="secondary" className="ac-secondary" data-testid="open-profile" onClick={() => openProfile(grant.trim())}>
             {portalCopy[language].open}
             <ArrowRight size={17} />
           </Button>
-          <Button variant="link" className="ac-text" type="button" onClick={reset}>
-            {t.another}
+          <Button variant="link" className="ac-text" type="button" data-testid="clear-activation" onClick={clear}>
+            <Eraser size={16} />{t.another}
           </Button>
         </>
       )}
@@ -179,7 +226,7 @@ export function Activation({ openProfile }: { openProfile: (value: string) => vo
               </b>
             </div>
           ))}
-          <Button variant="link" className="ac-text" type="button" onClick={reset}>
+          <Button variant="link" className="ac-text" type="button" onClick={() => setResult(null)}>
             {t.retry}
           </Button>
         </>
