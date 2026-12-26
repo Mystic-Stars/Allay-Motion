@@ -9,7 +9,7 @@ import { useTranslation, I18nextProvider } from 'react-i18next';
 import { Nav } from '../components/Nav';
 import { Footer } from '../components/Footer';
 import { initSiteI18n } from '../i18n';
-import { ActivationArt, brandMessages } from '@allay/ui/brand';
+import { ActivationArt, brandMessages, SupporterLandscape } from '@allay/ui/brand';
 import { initPrefs, usePrefs } from '../prefs';
 import { Activation } from './Activation';
 import { IdentityCard } from './IdentityCard';
@@ -40,6 +40,7 @@ function Portal({ reset }: { reset: () => void }) {
   const [ready, setReady] = useState(false);
   const session = useSession();
   const { profile, busy } = session;
+  const card = tab === 'profile' && !!profile?.roles.length;
   const title = tab === 'activate' && ready ? a.finish : t[tab];
   const intro = tab === 'activate' ? (ready ? a.finishHint : a.lead) : tab === 'creator' ? t.applyIntro : t.access;
   useEffect(() => {
@@ -67,7 +68,7 @@ function Portal({ reset }: { reset: () => void }) {
         if (next) go(next[0]);
       }}>
         <div className="ac-toolbar">
-          <a className="ac-back" href="../"><ArrowLeft size={15} />{a.back}</a>
+          <a className="ac-back" href="../"><ArrowLeft size={16} />{a.back}</a>
           <TabsList className="ac-tabs" aria-label={t.center}>
             {tabs.map(([name, Icon]) => (
               <TabsTrigger key={name} value={name} data-testid={'tab-' + name}>
@@ -78,60 +79,70 @@ function Portal({ reset }: { reset: () => void }) {
         </div>
         {tab === 'credits' && (
           <TabsContent value="credits" className="ac-wall">
-            <h1>{title}</h1>
+            <header className="ac-wall-banner">
+              <div className="ac-scene" aria-hidden="true"><SupporterLandscape scene="credits" /></div>
+              <div className="ac-kicker">{t.center}</div>
+              <h1>{title}</h1>
+            </header>
             <Wall />
           </TabsContent>
         )}
-          <div className="ac-workspace" hidden={tab === 'credits'} data-view={tab}>
-            <div className="ac-intro">
-              {tab === 'profile' && profile?.roles.length ? (
-                <>
-                  <h1 className="ac-card-title">{t.card}</h1>
-                  <IdentityCard profile={profile} />
-                  <div className="ac-meter">
-                    <span>{a.used}</span>
-                    <b>{profile.used} / 5</b>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="ac-art"><ActivationArt /></div>
-                  <h1>{title}</h1>
-                  <p>{intro}</p>
-                  {tab === 'activate' && (
-                    <>
-                      <ol className="ac-steps">
-                        {[a.stepDevice, a.stepIssue, a.stepPaste].map((item, i) => (
-                          <li key={i} aria-current={i === (ready ? 2 : 1) ? 'step' : undefined}>
-                            <span>{i + 1}</span>{item}
-                          </li>
-                        ))}
-                      </ol>
-                      <small>{a.notice}</small>
-                    </>
-                  )}
-                  {__SPONSOR_URL__ && tab !== 'creator' && (
-                    <a className="ac-back mt-4" href={__SPONSOR_URL__} target="_blank" rel="noopener noreferrer">
-                      {a.sponsor}<ArrowRight size={15} />
-                    </a>
-                  )}
-                </>
-              )}
-            </div>
-            <TabsContent value="activate" keepMounted>
-              <Activation clear={reset} setReady={setReady} openProfile={(value) => {
-                session.clear();
-                go('profile');
-                void session.load(value);
-              }} />
-            </TabsContent>
-            <TabsContent value="profile" className="ac-panel">
-              <ProfilePanel session={session} showCreator={() => go('creator')} />
-            </TabsContent>
-            <TabsContent value="creator" className="ac-panel">
-              <CreatorPanel session={session} activate={() => go('activate')} />
-            </TabsContent>
+        <div className="ac-workspace" hidden={tab === 'credits'}>
+          <div className="ac-intro">
+            {card && profile ? (
+              <>
+                <h1 className="ac-card-title">{t.card}</h1>
+                <IdentityCard profile={profile} />
+                <div className="ac-meter">
+                  <span>{a.used}</span>
+                  <b>{profile.used} / 5</b>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ac-kicker">{t.center}</div>
+                <h1>{title}</h1>
+                <p>{intro}</p>
+                {tab === 'activate' && (
+                  <ol className="ac-steps">
+                    {[a.stepDevice, a.stepIssue, a.stepPaste].map((item, i) => (
+                      <li key={i} aria-current={i === (ready ? 2 : 1) ? 'step' : undefined}>
+                        <span>{i + 1}</span>{item}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <div className="ac-scene" aria-hidden="true">
+                  <SupporterLandscape scene={tab} />
+                  {tab === 'activate' && <div className="ac-art"><ActivationArt /></div>}
+                </div>
+              </>
+            )}
           </div>
+          <TabsContent value="activate" keepMounted>
+            <Activation clear={reset} setReady={setReady} openProfile={(value) => {
+              session.clear();
+              go('profile');
+              void session.load(value);
+            }} />
+          </TabsContent>
+          <TabsContent value="profile" className="ac-panel">
+            <ProfilePanel session={session} showCreator={() => go('creator')} />
+          </TabsContent>
+          <TabsContent value="creator" className="ac-panel">
+            <CreatorPanel session={session} activate={() => go('activate')} />
+          </TabsContent>
+        </div>
+        {!profile && (
+          <div className="ac-note">
+            <span>{a.notice}</span>
+            {__SPONSOR_URL__ && tab !== 'creator' && (
+              <a className="ac-back" href={__SPONSOR_URL__} target="_blank" rel="noopener noreferrer">
+                {a.sponsor}<ArrowRight size={15} />
+              </a>
+            )}
+          </div>
+        )}
         {profile && (
           <div className="ac-session">
             {(tab === 'profile' || tab === 'creator') && (
@@ -167,7 +178,7 @@ function Activate() {
     <div className="ac-page">
       <Nav subpage />
       {!hidden && <Portal key={visit} reset={() => setVisit((n) => n + 1)} />}
-      <Footer />
+      <Footer compact />
     </div>
   );
 }

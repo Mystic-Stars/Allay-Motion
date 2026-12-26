@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle, LockKey, Eraser } from '@phosphor-icons/react';
+import { ArrowRight, CheckCircle, LockKey, Eraser, Key, Desktop, Eye, EyeSlash, CaretDown, Lifebuoy } from '@phosphor-icons/react';
 import { Button } from '@allay/ui/components/button';
 import { Input } from '@allay/ui/components/misc';
 import { z } from 'zod';
@@ -34,6 +34,7 @@ export function Activation({ openProfile, clear, setReady }: { openProfile: (val
   const [imported, setImported] = useState(false);
   const [backupRequested, setBackupRequested] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [visible, setVisible] = useState(false);
   const controller = useRef(new AbortController());
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -68,6 +69,7 @@ export function Activation({ openProfile, clear, setReady }: { openProfile: (val
       return;
     }
     setBusy(true);
+    setVisible(false);
     setResult(null);
     try {
       if (!(await parseDeviceCode(id))) {
@@ -101,51 +103,64 @@ export function Activation({ openProfile, clear, setReady }: { openProfile: (val
           <div className="ac-key-row">
             <label htmlFor="grant">{t.key}</label>
             <ImportBackup id="backup-import" disabled={busy} fill={(value) => {
+              setVisible(false);
               setGrant(value);
               setImported(true);
               setResult(null);
               device.current?.focus();
             }} />
           </div>
-          <Input
-            id="grant"
-            type="password"
-            placeholder="AM-K1.…"
-            ref={key}
-            value={grant}
-            onChange={(event) => { setGrant(event.target.value); setImported(false); setResult(null); }}
-            readOnly={busy}
-            autoComplete="off"
-            maxLength={80}
-            aria-invalid={error === 'invalid_key'}
-            aria-describedby="grant-hint"
-          />
+          <div className="ac-input">
+            <Key size={20} aria-hidden="true" />
+            <Input
+              id="grant"
+              type={visible ? 'text' : 'password'}
+              spellCheck={false}
+              autoCapitalize="off"
+              placeholder="AM-K1.…"
+              ref={key}
+              value={grant}
+              onChange={(event) => { setGrant(event.target.value); setImported(false); setResult(null); }}
+              readOnly={busy}
+              autoComplete="off"
+              maxLength={80}
+              aria-invalid={error === 'invalid_key'}
+              aria-describedby="grant-hint"
+            />
+            <Button type="button" variant="ghost" size="icon" aria-label={visible ? t.hideKey : t.showKey}
+              onClick={() => setVisible(!visible)} disabled={busy}>
+              {visible ? <EyeSlash size={18} /> : <Eye size={18} />}
+            </Button>
+          </div>
           <p id="grant-hint">{imported ? t.imported : t.keyHint}</p>
           {error === 'invalid_key' && <p className="ac-error" role="alert">{t.invalid_key}</p>}
           <details className="ac-help">
-            <summary>{t.help}</summary>
+            <summary><Lifebuoy size={16} />{t.help}<CaretDown size={13} /></summary>
             <p><strong>{t.haveKey}</strong> {t.reissueHelp}</p>
             <p><strong>{t.lostKey}</strong> {t.answer}</p>
           </details>
           <label htmlFor="device">{t.device}</label>
-          <Input
-            id="device"
-            placeholder="AM-D1.…"
-            ref={device}
-            value={deviceCode}
-            onChange={(event) => { setDeviceCode(event.target.value); setResult(null); }}
-            readOnly={busy}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            maxLength={80}
-            aria-invalid={error === 'invalid_device'}
-            aria-describedby="device-hint"
-          />
+          <div className="ac-input">
+            <Desktop size={20} aria-hidden="true" />
+            <Input
+              id="device"
+              placeholder="AM-D1.…"
+              ref={device}
+              value={deviceCode}
+              onChange={(event) => { setDeviceCode(event.target.value); setResult(null); }}
+              readOnly={busy}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              maxLength={80}
+              aria-invalid={error === 'invalid_device'}
+              aria-describedby="device-hint"
+            />
+          </div>
           <p id="device-hint">{t.deviceHint}</p>
           {error === 'invalid_device' && <p className="ac-error" role="alert">{t.invalid_device}</p>}
           <details data-testid="manual-claim">
-            <summary>{claim ? t.claim : t.manual}</summary>
+            <summary>{claim ? t.claim : t.manual}<CaretDown size={13} /></summary>
             <p>{t.claimHint}</p>
             <label className="ac-opt">
               <input type="checkbox" disabled={busy} checked={claim} onChange={(e) => setClaim(e.currentTarget.checked)} />
