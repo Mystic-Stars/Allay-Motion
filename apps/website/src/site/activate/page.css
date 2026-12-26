@@ -7,8 +7,52 @@
   --ac-blue: var(--primary-text);
 }
 .ac-body {
-  width: min(calc(100% - 72px), 1160px);
+  width: min(calc(100% - 72px), 1010px);
+  min-height: calc(100svh - var(--nav-h));
+  flex: 1;
   margin-inline: auto;
+  padding-block: clamp(26px, 5vh, 70px);
+}
+.ac-toolbar, .ac-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.ac-session {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ac-session button {
+  height: 38px;
+  font-size: 14px;
+}
+.ac-tabs {
+  gap: 4px;
+  border-radius: 14px;
+  padding: 5px;
+  background: var(--site-deep);
+  border: 1px solid var(--site-line);
+}
+.ac-tabs [role=tab] {
+  justify-content: center;
+  height: 40px;
+  font-size: 14px;
+  padding-inline: 16px;
+  border-radius: 9px;
+}
+.ac-tabs [role=tab][data-active] {
+  background: var(--site-card);
+  color: var(--ac-blue);
+  box-shadow: 0 2px 7px #02122c14;
+}
+.ac-wall {
+  padding-block: clamp(36px, 7vh, 84px);
+}
+.ac-wall .fw-wrap > .fw-heading {
+  font-size: 16px;
+  margin: 20px 0 38px;
 }
 .ac-back,
 .ac-button,
@@ -27,15 +71,13 @@
   outline: 2px solid var(--primary);
   outline-offset: 4px;
 }
-.ac-body {
-  min-height: calc(100svh - var(--nav-h));
-  flex: 1;
+.ac-workspace {
+  min-height: calc(100svh - var(--nav-h) - 220px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(400px, 0.98fr);
   align-items: center;
   gap: clamp(48px, 7vw, 115px);
-  max-width: 1010px;
-  padding-block: clamp(46px, 7vh, 104px);
+  padding-block: clamp(32px, 6vh, 96px);
 }
 .ac-intro {
   position: relative;
@@ -71,11 +113,30 @@
   height: 100%;
   filter: drop-shadow(0 14px 19px #0187fa28);
 }
-.ac-intro h1 {
-  font-size: clamp(42px, 5vw, 72px);
+.ac-body h1 {
+  font-size: clamp(42px, 5vw, 64px);
   line-height: 1.1;
   letter-spacing: -0.046em;
   font-weight: 600;
+}
+.ac-intro h1.ac-card-title {
+  font-size: clamp(28px, 3.4vw, 44px);
+  margin-bottom: 24px;
+}
+.ac-card canvas {
+  width: 100%;
+  border-radius: 18px;
+}
+.ac-card button,
+.ac-panel .ac-secondary {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  margin-top: 15px;
+  border-radius: 10px;
+  font-size: 15px;
+  white-space: normal;
+  padding-block: 10px;
 }
 .ac-intro > p {
   color: var(--fg-muted);
@@ -84,16 +145,47 @@
   line-height: 1.8;
   margin-top: 18px;
 }
+.ac-intro > small {
+  display: block;
+  margin-top: 10px;
+  color: var(--fg-subtle);
+  font-size: 14px;
+}
 .ac-intro details {
   margin-top: 25px;
   font-size: 14px;
   line-height: 1.7;
   color: var(--fg-muted);
 }
-.ac-intro summary {
+.ac-body summary {
   color: var(--ac-blue);
   cursor: pointer;
   width: fit-content;
+}
+.ac-panel details {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.ac-panel .ac-platform {
+  height: 44px;
+  width: 100%;
+  padding: 4px;
+  background: var(--site-deep);
+}
+.ac-platform button {
+  font-size: 15px;
+}
+.ac-panel .ac-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+}
+.ac-panel .ac-progress {
+  overflow-wrap: anywhere;
+}
+.ac-panel .ac-progress strong {
+  color: var(--ac-blue);
 }
 .ac-intro details p {
   margin-top: 9px;
@@ -105,6 +197,9 @@
   background: var(--site-card);
   box-shadow: 0 20px 70px #01102512;
   padding: clamp(24px, 3vw, 40px);
+}
+.ac-panel fieldset {
+  min-inline-size: 0;
 }
 .ac-panel h2 {
   margin: 0 0 23px;
@@ -126,6 +221,7 @@
 .ac-panel input:not([type='checkbox']),
 .ac-panel textarea {
   display: block;
+  height: auto;
   width: 100%;
   border: 1px solid var(--site-line-hi);
   background: var(--site-deep);
@@ -162,6 +258,7 @@
   font-weight: 400;
 }
 .ac-opt input {
+  flex: none;
   width: 16px;
   height: 16px;
   accent-color: var(--primary);
@@ -176,13 +273,14 @@
   font-size: 16px;
   font-weight: 600;
   min-height: 48px;
+  height: auto;
+  white-space: normal;
   transition:
     filter 0.15s,
     transform 0.15s;
 }
 .ac-button:disabled {
   opacity: 0.65;
-  cursor: wait;
 }
 .ac-button:hover:not(:disabled) {
   filter: brightness(1.08);
@@ -220,15 +318,32 @@
 .ac-text {
   font-size: 14px;
   color: var(--ac-blue);
-  display: block;
+  display: flex;
+  width: fit-content;
   margin: 22px auto 0;
 }
 @media (max-width: 780px) {
   .ac-body {
-    width: min(100% - 36px, 500px);
+    width: min(100% - 32px, 520px);
+    padding-block: 18px 30px;
   }
-
-  .ac-body {
+  .ac-toolbar {
+    gap: 12px;
+  }
+  .ac-tabs {
+    width: 100%;
+    gap: 1px;
+    padding: 3px;
+  }
+  .ac-tabs [role=tab] {
+    flex: auto;
+    padding-inline: 3px;
+    font-size: clamp(12px, 3.3vw, 14px);
+  }
+  .ac-tabs svg {
+    display: none;
+  }
+  .ac-workspace {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -241,12 +356,18 @@
     width: 107px;
     height: 66px;
     right: 0;
-    top: 16px;
+    top: -8px;
     margin: 0;
   }
-  .ac-intro h1 {
-    margin-top: 12px;
-    font-size: 36px;
+  .ac-body h1 {
+    font-size: clamp(28px, 8vw, 36px);
+    line-height: 1.3;
+  }
+  .ac-intro:has(.ac-art) h1 {
+    padding-right: 96px;
+  }
+  .ac-intro h1.ac-card-title {
+    margin-bottom: 16px;
   }
   .ac-intro > p {
     font-size: 15px;
@@ -257,7 +378,7 @@
     font-size: 13px;
   }
   .ac-panel {
-    padding: 22px;
+    padding: clamp(16px, 5vw, 24px);
     border-radius: 16px;
   }
   .ac-panel h2 {
@@ -274,6 +395,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ac-page * {
     transition: none !important;
-    transform: none !important;
+  }
+  .ac-button:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -1,33 +1,30 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@allay/ui/components/button';
+import { CaretDown, CaretUp } from '@phosphor-icons/react';
+import { usePrefs } from '../prefs';
+import { Wall, wallCopy } from '../activate/Wall';
 
 export function SupporterCredits() {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState('');
-  if (!__PUBLIC_CREDITS__.length) return null;
-  const rows = [...__PUBLIC_CREDITS__].filter((r) => !filter || r.frame === Number(filter)).sort((a, b) => a.frame - b.frame);
+  const { language } = usePrefs();
+  const [open, setOpen] = useState(false);
+  const copy = wallCopy[language];
   return (
-    <section aria-label={t('site.open.supporters')} className="mt-7">
+    <section aria-label={t('site.open.supporters')} className="mt-7 border-t border-site-line pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-base font-semibold">{t('site.open.supporters')}</h3>
-        <input
-          type="search"
-          value={filter}
-          inputMode="numeric"
-          onChange={(event) => setFilter(event.target.value.replace(/\D/g, '').slice(0, 6))}
-          className="w-36 rounded-md border border-site-line bg-control px-3 py-2 text-xs"
-          placeholder={t('site.open.findFrame')}
-          aria-label={t('site.open.findFrame')}
-        />
+        <h3 className="t-h3">{t('site.open.supporters')}</h3>
+        <a href="./activate/#profile" className="link-focus text-[14px] text-primary-text hover:underline">{copy.center}</a>
       </div>
-      <ol className="mt-3 max-h-72 overflow-auto">
-        {rows.map((row) => (
-          <li key={row.frame} className="flex items-baseline gap-5 border-t border-site-line py-2 text-sm">
-            <span className="t-mono shrink-0 text-xs text-primary-text">{t('site.open.frame', { n: String(row.frame).padStart(4, '0') })}</span>
-            <bdi className="break-all">{row.name ?? t('site.open.anonymous')}</bdi>
-          </li>
-        ))}
-      </ol>
+      <Button
+        type="button" data-testid="show-credits" variant="secondary" size="lg"
+        className="mt-4 h-10 w-full text-[14px]" aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {copy.show}
+        {open ? <CaretUp size={16} /> : <CaretDown size={16} />}
+      </Button>
+      {open && <Wall />}
     </section>
   );
 }

@@ -1,4 +1,3 @@
-declare const __PUBLIC_CREDITS__: { frame: number; name: string | null }[];
 declare const __SPONSOR_URL__: string;
 
 declare module 'virtual:allay-builtin-templates' {
