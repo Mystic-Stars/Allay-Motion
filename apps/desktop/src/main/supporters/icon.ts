@@ -1,5 +1,4 @@
 import { app, nativeImage, type BrowserWindow, type NativeImage } from 'electron';
-import { resolve } from 'node:path';
 import type { SupporterIcon } from '../../shared/supporters';
 import icons from '../../../../../packages/ui/src/brand/supporter-icons.json';
 
@@ -17,18 +16,20 @@ function renderIcon(icon: keyof typeof icons) {
   return nativeImage.createFromBitmap(pixels, { width: edge, height: edge });
 }
 
-export function iconUpdater(getWindow: () => BrowserWindow | null) {
+export function iconUpdater(getWindow: () => BrowserWindow | null, platform: NodeJS.Platform = process.platform) {
+  // 0.7.0 在 macOS 上切换后可能原生崩溃，每次启动又会读到相同选择。
+  // 在读取文件图标、创建位图之前退出。保留顶栏的 React 图标和用户设置。
+  if (platform !== 'win32') return async (_icon: SupporterIcon) => {};
   let original: Promise<NativeImage> | undefined;
   let revision = 0;
   return async (icon: SupporterIcon) => {
     if (!original && icon === 'default') return;
     const current = ++revision;
-    original ??= app.getFileIcon(process.platform === 'darwin' ? resolve(process.execPath, '../../..') : process.execPath, { size: 'large' });
+    original ??= app.getFileIcon(process.execPath, { size: 'large' });
     const fallback = await original;
     const win = getWindow();
     if (!win || win.isDestroyed() || current !== revision) return;
     const image = icon === 'default' ? fallback : renderIcon(icon);
-    if (process.platform === 'darwin') app.dock?.setIcon(image);
-    else win.setIcon(image);
+    if (!image.isEmpty()) win.setIcon(image);
   };
 }
