@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEVELOPERS, LICENSE_NAME, REPO_URL, SECTION } from '../links';
 import { useReveal } from '../motion/interactions';
+import { SupporterCredits } from './SupporterCredits';
 
 function Avatar({ src, name }: { src: string; name: string }) {
   return (
@@ -42,6 +43,7 @@ export function OpenSourceSection() {
               <GithubLogo size={16} weight="fill" />
               {t('site.open.repo')}
             </a>
+            <a href="./activate/" className="link-focus text-sm font-medium text-primary-text hover:underline" data-testid="activate-link">{t('site.open.activate')}</a>
             <span className="t-mono text-[11px] text-fg-subtle">
               {t('site.open.license')} · {LICENSE_NAME}
             </span>
@@ -84,6 +86,7 @@ export function OpenSourceSection() {
             })}
           </ul>
           <p className="mt-4 text-[12px] text-fg-subtle">{t('site.open.claudeNote')}</p>
+          <SupporterCredits />
         </div>
       </div>
     </section>
