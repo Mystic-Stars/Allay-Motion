@@ -1,0 +1,377 @@
+@import '@allay/ui/styles.css';
+@source '../../../../packages/ui/src/components/ui';
+@source './';
+
+html,
+body {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+}
+body {
+  user-select: text;
+  line-height: 1.55;
+}
+#root {
+  max-width: 1580px;
+  margin: auto;
+  padding: 0 24px 24px;
+}
+h1,
+h2,
+h3,
+strong {
+  font-weight: 600;
+}
+h1 {
+  font-size: var(--fs-timecode);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+h2 {
+  font-size: var(--fs-title);
+}
+h3 {
+  font-size: var(--fs-label);
+}
+h1 svg {
+  color: var(--primary-text);
+  width: 24px;
+  height: 24px;
+}
+p,
+small,
+header code,
+.metrics span {
+  color: var(--fg-muted);
+}
+small {
+  font-size: var(--fs-small);
+}
+code {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+hr {
+  border-color: var(--divider);
+  margin: 6px 0;
+}
+a,
+[data-slot='button'],
+.metrics button,
+label.check {
+  cursor: pointer;
+}
+a {
+  color: var(--primary-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+a:hover {
+  text-decoration: underline;
+}
+button svg,
+a svg {
+  width: 16px;
+  height: 16px;
+}
+button:disabled {
+  cursor: default;
+}
+[data-slot='button'],
+input:not([type='checkbox']),
+button[role='combobox'] {
+  min-height: 32px;
+}
+header,
+.tools,
+.copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header {
+  min-height: 72px;
+  padding: 14px 0;
+  gap: 16px;
+}
+header .end,
+nav button span {
+  margin-left: auto;
+}
+.between {
+  justify-content: space-between;
+}
+.end {
+  justify-content: flex-end;
+}
+.workspace,
+.columns,
+.metrics,
+.review {
+  display: grid;
+  align-items: start;
+  gap: 14px;
+}
+.workspace {
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 24px;
+}
+nav,
+main,
+.content,
+.stack,
+section,
+label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+}
+nav {
+  position: sticky;
+  top: 12px;
+  gap: 5px;
+}
+nav [data-slot='button'] {
+  min-height: 42px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 12px;
+  font-size: var(--fs-label);
+}
+nav [aria-current] {
+  background: var(--control);
+  color: var(--foreground);
+}
+nav [aria-current] svg {
+  color: var(--primary-text);
+}
+nav p {
+  margin: 18px 12px;
+  color: var(--fg-subtle);
+}
+main > .tools {
+  min-height: 42px;
+}
+.columns,
+.review {
+  grid-template-columns: minmax(0, 1fr) minmax(345px, 29%);
+}
+.ledger section:last-child {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.review {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+  padding: 20px 0;
+  border-top: 1px solid var(--divider);
+}
+.review .copy,
+.review p {
+  margin: 12px 0;
+}
+.review > div {
+  min-width: 0;
+}
+section,
+.notice,
+.metrics {
+  background: var(--surface-1);
+  border-radius: var(--r-panel);
+  padding: 20px;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px;
+}
+.metrics button {
+  text-align: left;
+  border-radius: var(--r-control);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.metrics button:hover,
+tbody tr:hover {
+  background: var(--surface-2);
+}
+.metrics button[aria-pressed='true'],
+tbody tr[data-current='true'] {
+  background: var(--control);
+}
+.metrics button[aria-pressed='true'] strong {
+  color: var(--primary-text);
+}
+.metrics strong {
+  font: 500 26px var(--font-num);
+}
+label {
+  gap: 6px;
+}
+label.check {
+  flex-direction: row;
+  align-items: baseline;
+}
+input[type='checkbox'] {
+  accent-color: var(--primary);
+}
+input.search,
+.tools input {
+  min-width: 140px;
+  flex: 1;
+}
+input.search {
+  max-width: 420px;
+}
+.copy {
+  display: inline-flex;
+  min-width: 0;
+  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.copy code {
+  font-size: var(--fs-small);
+}
+.copy [data-slot='button'] {
+  min-height: 24px;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 10px 8px;
+  white-space: nowrap;
+}
+td {
+  border-top: 1px solid var(--divider);
+}
+td .copy {
+  white-space: normal;
+  width: 185px;
+}
+td small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+th {
+  color: var(--fg-muted);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+td [data-slot='button']:has(code) {
+  padding: 0;
+  min-height: 24px;
+}
+.tools code + small + button {
+  margin-left: auto;
+}
+.foot {
+  border-top: 1px solid var(--divider);
+  padding-top: 12px;
+  font-size: var(--fs-small);
+}
+.empty {
+  background: var(--well);
+  border-radius: var(--r-control);
+  padding: 36px 18px;
+  text-align: center;
+}
+.ok {
+  color: var(--success);
+}
+.warn {
+  color: var(--warning);
+}
+p,
+.review,
+strong,
+[data-slot='dialog-content'] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1150px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  nav p {
+    display: none;
+  }
+}
+@media (max-width: 880px) {
+  #root {
+    padding: 0 12px 16px;
+  }
+  .columns,
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger section:last-child {
+    position: static;
+    max-height: none;
+  }
+  .ledger section:last-child:has(hr) {
+    order: -1;
+  }
+  section {
+    padding: 14px;
+  }
+  .metrics button {
+    padding: 8px;
+  }
+  .metrics strong {
+    font-size: var(--fs-timecode);
+  }
+}
+@media (max-width: 520px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  header {
+    gap: 10px;
+  }
+  header code {
+    order: 3;
+    width: 100%;
+  }
+  nav [data-slot='button'] {
+    flex: 1;
+    min-width: 45%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+}

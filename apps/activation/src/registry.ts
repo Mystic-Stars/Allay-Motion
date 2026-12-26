@@ -116,6 +116,7 @@ export class ActivationRegistry {
         });
         // 事务回调必须同步。未提交的签名不能返回给调用者。
         const reply = this.storage.transactionSync((): ActivationReply | null => {
+          if (this.admin.frozen) return { status: 'unavailable' };
           const current = this.lookup(digest);
           if (!current || current.id !== grant.id) return { status: 'invalid_key' };
           // 换机、暂停或更改身份使旧请求失效，避免在新位置重新占用名额。

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { base64Url, EntitlementSchema, parseDeviceCode } from '../../desktop/src/shared/supporters';
 import { BackupSchema, type Command, type Envelope, GrantRow } from './admin-schema';
 import type { RegistryStorage } from './registry';
+import { Community } from './community';
 
 export async function claimDigest(code: string) {
   return base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))));
@@ -14,6 +15,7 @@ const findGrant = (storage: RegistryStorage, id: string) => {
 };
 
 export class SupporterAdmin {
+  readonly community: Community;
   constructor(private readonly storage: RegistryStorage) {
     const { sql } = storage;
     sql.exec('CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, event TEXT NOT NULL, grantId TEXT, at INTEGER NOT NULL, ref TEXT) STRICT');
@@ -22,6 +24,12 @@ export class SupporterAdmin {
       'CREATE TABLE IF NOT EXISTS claims (grantId TEXT PRIMARY KEY REFERENCES grants(id), proof TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL) STRICT',
     );
     sql.exec('CREATE TABLE IF NOT EXISTS requests (nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT');
+    sql.exec('CREATE TABLE IF NOT EXISTS maintenance (flag INTEGER PRIMARY KEY CHECK (flag=1)) STRICT');
+    this.community = new Community(storage, this);
+  }
+
+  get frozen() {
+    return [...this.storage.sql.exec('SELECT 1 FROM maintenance')].length !== 0;
   }
 
   record(event: string, grantId?: string, ref?: string) {
@@ -77,13 +85,27 @@ export class SupporterAdmin {
 
   private run(cmd: Command, deviceId: string | null): object {
     const { sql } = this.storage;
+    if (this.frozen && !['freeze', 'thaw', 'backup', 'list', 'applications', 'restore'].includes(cmd.action)) return { status: 'unavailable' };
     switch (cmd.action) {
+      case 'freeze':
+      case 'thaw':
+        if (cmd.action === 'freeze') sql.exec('INSERT OR IGNORE INTO maintenance VALUES(1)');
+        else sql.exec('DELETE FROM maintenance');
+        this.record(cmd.action);
+        return { status: 'ok', frozen: this.frozen };
+      case 'applications':
+      case 'review':
+      case 'hide':
+        return this.community.manage(cmd);
       case 'issue': {
         for (const grant of cmd.grants) {
           const old = findGrant(this.storage, grant.id);
           if (old) {
             if (old.digest !== grant.digest || old.entitlement !== JSON.stringify(grant.entitlement)) throw new Error('conflicting batch');
-          } else this.addGrant(grant.id, grant.digest, grant.entitlement);
+          } else {
+            if ([...sql.exec('SELECT 1 FROM applications WHERE digest=?', grant.digest)].length) throw new Error('reserved digest');
+            this.addGrant(grant.id, grant.digest, grant.entitlement);
+          }
         }
         return { status: 'ok', count: cmd.grants.length };
       }
@@ -109,11 +131,17 @@ export class SupporterAdmin {
           bindings: [...sql.exec('SELECT * FROM bindings')],
           events: [...sql.exec('SELECT * FROM events')],
           frames: [...sql.exec('SELECT * FROM frames')],
+          profiles: [...sql.exec('SELECT * FROM profiles')],
+          applications: [...sql.exec('SELECT * FROM applications')],
+          claims: [...sql.exec('SELECT * FROM claims WHERE expires >= ?', Date.now())],
+          requests: [...sql.exec('SELECT * FROM requests WHERE expires >= ?', Date.now())],
+          frozen: this.frozen,
         });
         return { status: 'ok', data };
       }
       case 'restore': {
-        if ([...sql.exec('SELECT 1 FROM grants LIMIT 1')].length) return { status: 'not_empty' };
+        if ([...sql.exec('SELECT 1 FROM grants UNION ALL SELECT 1 FROM applications UNION ALL SELECT 1 FROM events LIMIT 1')].length)
+          return { status: 'not_empty' };
         const frames = new Map(cmd.data.frames.map((row) => [row.grantId, row.frame]));
         if (frames.size !== cmd.data.frames.length) throw new Error('duplicate frames');
         for (const g of cmd.data.grants) {
@@ -129,6 +157,23 @@ export class SupporterAdmin {
         }
         for (const f of cmd.data.frames) sql.exec('INSERT INTO frames VALUES(?,?)', f.grantId, f.frame);
         for (const b of cmd.data.bindings) sql.exec('INSERT INTO bindings VALUES(?,?,?,?)', b.grantId, b.slot, b.id, b.device);
+        for (const p of cmd.data.profiles ?? []) sql.exec('INSERT INTO profiles(grantId,name) VALUES(?,?)', p.grantId, p.name);
+        for (const a of cmd.data.applications ?? []) {
+          const [owner] = sql.exec('SELECT id FROM grants WHERE digest=?', a.digest);
+          const id = owner ? z.object({ id: z.uuidv4() }).parse(owner).id : null;
+          if (id !== a.grantId || (a.state === 'approved' && !id)) throw new Error('application owner mismatch');
+          sql.exec(
+            "INSERT INTO applications(id,digest,grantId,platform,profileUrl,videoUrl,state,note,at) VALUES(?,?,NULLIF(?,''),?,?,?,?,?,?)",
+            a.id, a.digest, a.grantId ?? '', a.platform, a.profileUrl, a.videoUrl, a.state, a.note, a.at,
+          );
+        }
+        for (const c of cmd.data.claims ?? []) {
+          if (c.expires >= Date.now()) sql.exec('INSERT INTO claims VALUES(?,?,?)', c.grantId, c.proof, c.expires);
+        }
+        for (const r of cmd.data.requests ?? []) {
+          if (r.expires >= Date.now()) sql.exec('INSERT OR IGNORE INTO requests VALUES(?,?)', r.nonce, r.expires);
+        }
+        if (cmd.data.frozen) sql.exec('INSERT OR IGNORE INTO maintenance VALUES(1)');
         for (const e of cmd.data.events)
           sql.exec("INSERT INTO events VALUES(?,?,NULLIF(?,''),?,NULLIF(?,''))", e.id, e.event, e.grantId ?? '', e.at, e.ref ?? '');
         this.record('restore');
@@ -148,7 +193,9 @@ export class SupporterAdmin {
       case 'replace':
         return { status: deviceId ? this.replace(g.id, cmd.bindingId, deviceId) : 'invalid_device' };
       case 'reset':
+        if ([...sql.exec('SELECT 1 FROM applications WHERE digest=?', cmd.digest)].length) return { status: 'conflict' };
         sql.exec('UPDATE grants SET digest=?,revision=revision+1 WHERE id=?', cmd.digest, g.id);
+        this.community.reset(g.id);
         break;
       case 'creator': {
         const current = EntitlementSchema.parse(JSON.parse(g.entitlement));
