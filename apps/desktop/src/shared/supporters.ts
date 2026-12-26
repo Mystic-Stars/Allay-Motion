@@ -5,7 +5,7 @@ export const DEVICE_PREFIX = 'AM-D1';
 export const ACTIVATION_PREFIX = 'AM-A1';
 export const MAX_ACTIVATION_LENGTH = 4096;
 export const MAX_SUPPORTER_DEVICES = 5;
-export const SupporterIconSchema = z.enum(['default', 'aurora', 'amber']);
+export const SupporterIconSchema = z.enum(['default', 'aurora', 'amber', 'obsidian', 'neon', 'retro', 'lunar', 'bloom', 'cosmos']);
 export type SupporterIcon = z.infer<typeof SupporterIconSchema>;
 
 // 字段都很短（最长 4 KiB）。先约束字符和长度，再用原样回编码排除非规范的末尾填充位。

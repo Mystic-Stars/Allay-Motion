@@ -1,6 +1,5 @@
 import { AllayHead } from '@allay/mascot';
 import { SupporterMark } from '@allay/ui/brand';
-import { useSupporterStore } from '../stores/supporterStore';
 import { Button } from '@allay/ui/components/button';
 import {
   DropdownMenu,
@@ -24,11 +23,13 @@ import { KIND_ICONS } from '../features/project/kinds';
 import { ExportFormatItems } from '../features/export/ExportFormatMenu';
 import { shortcutLabel, useShortcutFor } from '../features/commands/shortcutState';
 import { ResourceButton } from '../features/resources/ResourceButton';
+import { badgeLabel, supporterBadges } from '../features/settings/supporterBadges';
 import { useCoverActive } from '../features/cover/commands';
 import { ShaderButton } from '../features/shaders/ShaderButton';
 import { usePreviewStore } from '../stores/previewStore';
 import { hasUnsavedWork } from '../features/project/unsaved';
 import { redo, undo, useProjectStore } from '../stores/projectStore';
+import { useSupporterStore } from '../stores/supporterStore';
 import { startPageVisible, useUiStore } from '../stores/uiStore';
 import { RegistryMenuItem } from './MenuItem';
 import { trigger, useMenuGroups, type MenuId } from './registry';
@@ -126,9 +127,11 @@ export function TopBar() {
   const kind = useProjectStore((s) => projectKind({ animation: s.template?.animation?.doc }));
   const KindIcon = KIND_ICONS[kind];
   const start = useUiStore(startPageVisible);
-  const active = useSupporterStore(s => s.grants.length > 0);
-  const badge = useUiStore(s => s.settings.supporterBadge);
-  const icon = useUiStore(s => s.settings.supporterIcon);
+  const grants = useSupporterStore((s) => s.grants);
+  const badge = useUiStore((s) => s.settings.supporterBadge);
+  const style = useUiStore((s) => s.settings.supporterBadgeStyle);
+  const { selected } = supporterBadges(grants, style);
+  const icon = useUiStore((s) => s.settings.supporterIcon);
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (
@@ -140,13 +143,24 @@ export function TopBar() {
        */}
       <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
         <div className="relative flex items-center gap-2 pr-3">
-          {active && icon !== 'default' ? (
+          {grants.length > 0 && icon !== 'default' ? (
             <button type="button" className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} aria-label={t('settings.pages.about')}>
-              <SupporterMark icon={icon}/>
+              <SupporterMark icon={icon} />
             </button>
           ) : <AllayHead size={22} className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} label={t('settings.pages.about')} />}
           <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
-          {active && badge && <span className="rounded bg-primary-soft px-1.5 py-0.5 text-[10px] leading-none font-semibold text-primary-text" data-testid="support-badge">Pro</span>}
+          {badge && selected !== undefined && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="app-no-drag h-5 bg-primary-soft px-1.5 text-2xs font-semibold text-primary-text"
+              title={t('support.customize')}
+              onClick={() => useUiStore.getState().openDialog('settings', 'appearance')}
+              data-testid="support-badge"
+            >
+              <span className={typeof selected === 'number' ? 'num' : undefined}>{badgeLabel(t, selected)}</span>
+            </Button>
+          )}
         </div>
         <nav className="relative flex items-center" aria-label={t('menu.bar')}>
           {MENUS.map((m) => (

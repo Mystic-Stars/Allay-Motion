@@ -9,6 +9,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
+import { useSupporterGreeting } from '../../stores/useSupporterGreeting';
 import { DEFAULT_TEMPLATE_ID } from '../../templates/catalog';
 import { CompositionForm } from '../animation/CompositionDialog';
 import { focusTemplateSearch } from '../commands/commands';
@@ -128,6 +129,7 @@ async function startWithTemplate(): Promise<void> {
 
 export function StartPage() {
   const { t } = useTranslation();
+  const greeting = useSupporterGreeting();
   const launch = useUiStore((s) => s.startPage === 'launch');
   // 启动时初始模板装好之前先不让点：装它会换掉工程。之后打开的这一页随时能点（可能一个能用的模板都没有），离开它总是可以
   const ready = useProjectStore((s) => s.template !== null) || !launch;
@@ -166,7 +168,9 @@ export function StartPage() {
     <main className="absolute inset-0 z-10 overflow-y-auto bg-background" aria-label={t('start.title')} data-testid="start-page">
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-6 pt-6 pb-10">
         <header className="flex h-control items-center justify-between">
-          <h1 className="text-lg font-semibold text-foreground">{t('start.title')}</h1>
+          <h1 className="min-w-0 truncate pr-4 text-lg font-semibold text-foreground" title={greeting || undefined} data-testid="start-heading">
+            {greeting || t('start.title')}
+          </h1>
           <Button variant="ghost" size="sm" onClick={closeStartPage} data-testid="start-close">
             {!launch && <ArrowLeft size={ICON.sm} />}
             {t(launch ? 'start.skip' : 'start.back')}

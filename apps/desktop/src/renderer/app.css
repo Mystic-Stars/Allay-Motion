@@ -5,6 +5,28 @@
 @source "../../../../packages/mascot/src";
 @source "./";
 
+/* OLED 只在深色主题压暗中性面，切回浅色时保留黑白强调色。 */
+:root[data-theme='dark'][data-supporter-palette='oled'] {
+  --background: #000000;
+  --surface-1: #0E0E0F;
+  --surface-2: #171718;
+  --well: #070708;
+  --control: #202022;
+  --control-hi: #2D2D30;
+  --divider: #1F1F21;
+  --skeleton: #19191B;
+}
+
+/* 选中项、单选卡片和数值填充上的说明文字也要考虑半透明底。 */
+:root[data-supporter-palette] :where(
+  .bg-primary-soft,
+  [class~='has-checked:bg-primary-soft']:has(:checked),
+  .bg-primary-soft[aria-hidden='true'] ~ *
+) {
+  --fg-subtle: var(--supporter-soft-label);
+  --fg-muted: color-mix(in srgb, var(--supporter-soft-label) 70%, var(--foreground));
+}
+
 /* 窗口拖动区（6.4 顶栏：空白处可拖动，所有可交互元素标 no-drag） */
 .app-drag {
   -webkit-app-region: drag;
