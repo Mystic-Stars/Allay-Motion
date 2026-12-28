@@ -209,8 +209,7 @@
     "repo": "查看源代码",
     "license": "许可证",
     "credits": "片尾字幕",
-    "developersLabel": "开发者",
-    "claudeNote": "Claude 的标志是 Anthropic 的商标，这里只用于署名。"
+    "developersLabel": "开发者"
   },
   "footer": {
     "disclaimerLabel": "非官方声明",

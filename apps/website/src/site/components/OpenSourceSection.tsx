@@ -56,36 +56,22 @@ export function OpenSourceSection() {
           <p className="t-mono text-primary-text">{t('site.open.credits')}</p>
           <p className="t-mono mt-8 text-[10.5px] text-fg-subtle">{t('site.open.developersLabel')}</p>
           <ul className="mt-4 divide-y divide-[var(--site-line)] border-y border-[var(--site-line)]" data-testid="team">
-            {DEVELOPERS.map((d, i) => {
-              const body = (
-                <>
+            {DEVELOPERS.map((d, i) => (
+              <li key={d.name} style={{ '--i': i } as CSSProperties}>
+                <a href={d.url} target="_blank" rel="noreferrer noopener" className="group link-focus flex items-center gap-5 rounded-lg py-5">
                   <Avatar src={d.avatar} name={d.name} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[clamp(22px,2.2vw,32px)] font-semibold tracking-[-0.03em]">{d.name}</span>
-                    {d.url && <span className="t-mono mt-1 block truncate text-[10.5px] text-fg-subtle">{d.url.replace('https://', '')}</span>}
+                    <span className="t-mono mt-1 block truncate text-[10.5px] text-fg-subtle">{d.url.replace('https://', '')}</span>
                   </span>
-                  {d.url && (
-                    <ArrowUpRight
-                      size={20}
-                      className="shrink-0 text-fg-faint transition-[color,transform] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary-text"
-                    />
-                  )}
-                </>
-              );
-              return (
-                <li key={d.name} style={{ '--i': i } as CSSProperties}>
-                  {d.url ? (
-                    <a href={d.url} target="_blank" rel="noreferrer noopener" className="group link-focus flex items-center gap-5 rounded-lg py-5">
-                      {body}
-                    </a>
-                  ) : (
-                    <div className="group flex items-center gap-5 py-5">{body}</div>
-                  )}
-                </li>
-              );
-            })}
+                  <ArrowUpRight
+                    size={20}
+                    className="shrink-0 text-fg-faint transition-[color,transform] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary-text"
+                  />
+                </a>
+              </li>
+            ))}
           </ul>
-          <p className="mt-4 text-[12px] text-fg-subtle">{t('site.open.claudeNote')}</p>
           <SupporterCredits />
         </div>
       </div>

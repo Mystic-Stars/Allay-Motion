@@ -209,8 +209,7 @@
     "repo": "View source on GitHub",
     "license": "License",
     "credits": "End credits",
-    "developersLabel": "Developers",
-    "claudeNote": "The Claude mark is a trademark of Anthropic and is used here solely for attribution."
+    "developersLabel": "Developers"
   },
   "footer": {
     "disclaimerLabel": "Unofficial product notice",

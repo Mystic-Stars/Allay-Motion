@@ -193,10 +193,19 @@ test('T-WEB-5 非官方声明逐字醒目、正文不写模板数量、开发者
 
   await expect(page.locator('[data-voxel-wordmark]')).toContainText('Allay Motion');
 
-  const avatars = page.getByTestId('avatar');
-  await expect(avatars).toHaveCount(3);
-  await page.getByTestId('team').scrollIntoViewIfNeeded();
-  for (const img of await avatars.all()) {
+  const team = page.getByTestId('team');
+  await team.scrollIntoViewIfNeeded();
+  const developers = [
+    { name: 'Mystic-Stars', avatar: 'team/mystic-stars.png' },
+    { name: 'khiqwq', avatar: 'team/khiqwq.jpg' },
+  ];
+  await expect(team.getByRole('listitem')).toHaveCount(developers.length);
+  await expect(page.getByTestId('avatar')).toHaveCount(developers.length);
+  for (const { name, avatar } of developers) {
+    const link = team.getByRole('link').filter({ has: page.getByText(name, { exact: true }) });
+    await expect(link).toHaveAttribute('href', `https://github.com/${name}`);
+    const img = link.getByTestId('avatar');
+    await expect(img).toHaveAttribute('src', avatar);
     await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThanOrEqual(128);
     expect(await img.evaluate((el) => new URL((el as HTMLImageElement).src).origin === location.origin)).toBe(true);
   }

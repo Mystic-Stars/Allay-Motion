@@ -232,14 +232,6 @@
     "note": "2026-11-14 取回（GitHub 返回 https://avatars.githubusercontent.com/u/177992504?s=256&v=4，256×256 JPEG），未修改；官网不向第三方发请求，所以自托管"
   },
   {
-    "path": "apps/website/public/team/claude.png",
-    "origin": "third-party",
-    "source": "https://github.com/claude.png",
-    "author": "Anthropic（GitHub 账号 claude 的头像）",
-    "license": "Claude 的标志是 Anthropic 的商标，保留所有权利；仅用于官网“开发者”一栏的署名，不表示 Anthropic 认可本项目",
-    "note": "2026-11-14 取回（GitHub 返回 https://avatars.githubusercontent.com/u/81847?s=256&v=4，256×256 PNG），未修改；官网不向第三方发请求，所以自托管"
-  },
-  {
     "path": "packages/mascot/generated/allay-288.png",
     "origin": "vanilla-derived",
     "generator": "pnpm mascot:bake",
