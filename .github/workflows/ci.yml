@@ -2,9 +2,14 @@
 # 安装包由 release.yml 构建。这里只读仓库，第三方 action 固定到提交哈希。
 #
 # 内置模板的引擎测试（T-TPL-3、4、5）默认跑抽样验收（tests/engine/templates.spec.ts，全量压力检查用 pnpm test:engine:stress 按需触发），按模板分成 2 份（tests/engine/shard.ts）：
-# 第 1 份随 pnpm check 在 check 作业里跑，第 2 份在 templates 作业里并行跑。两份合起来是全部模板。
+# 第 1 份随 pnpm check:ci 在 check 作业里跑，第 2 份在 templates 作业里并行跑。两份合起来是全部模板。
 # 改份数时三处一起改：check 作业的 ALLAY_TPL_SHARD、templates 作业的 matrix.shard 和它的 ALLAY_TPL_SHARD
 # （tests/unit/T-TPL-SHARD.template-shards.test.ts 核对这三处对得上）。
+#
+# 端到端测试（pnpm test:e2e）不在 check 作业里跑：check 作业跑 pnpm check:ci（pnpm check 去掉最后的 test:e2e），
+# 端到端按文件分成 3 份在 e2e 作业里并行跑（tests/e2e/shard.ts 的 ALLAY_E2E_SHARD）。三份合起来是全部测试文件。
+# 改份数时两处一起改：tests/e2e/shard.ts 的 E2E_SHARD_TOTAL 和 PINNED、e2e 作业的 matrix.e2e_shard 和它的 ALLAY_E2E_SHARD
+# （tests/unit/T-E2E-SHARD.e2e-shards.test.ts 核对对得上）。本机的 pnpm check 仍然跑全部端到端。
 name: ci
 
 on:
@@ -31,7 +36,8 @@ jobs:
     name: pnpm check
     runs-on: windows-latest
     # CI 的 WebGL 是软件渲染（WARP），引擎测试比显卡上慢二三十倍（tests/engine/software.ts）
-    timeout-minutes: 180
+    # 勾选 check_removable 时要多跑一遍完整的 pnpm check（含全部端到端）
+    timeout-minutes: ${{ inputs.check_removable && 240 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,10 +67,9 @@ jobs:
       - name: pnpm ffmpeg:fetch
         run: pnpm ffmpeg:fetch
 
-      # 端到端测试自己设 ALLAY_E2E_HIDDEN：窗口不显示；测试不碰真实的游戏文件（假游戏目录、假下载服务器）
-      # 内置模板的引擎测试在这里只跑第 1 份，其余几份在 templates 作业里
-      - name: pnpm check
-        run: pnpm check
+      # 内置模板的引擎测试在这里只跑第 1 份，其余几份在 templates 作业里；端到端在 e2e 作业里
+      - name: pnpm check:ci
+        run: pnpm check:ci
         env:
           ALLAY_TPL_SHARD: 1/2
 
@@ -119,6 +124,57 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-templates-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e:
+    name: 端到端测试 ${{ matrix.e2e_shard }}/3
+    runs-on: windows-latest
+    # 每份约 22 分钟（2026-12-17 的运行按文件算的）；软件渲染下时长波动大，留足余量
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        e2e_shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 取 Electron 二进制
+        run: pnpm exec tsx scripts/ensure-electron-dist.ts
+
+      # 同 check 作业：T-UI-5 的截图基线要 1440×902 的窗口
+      - name: 显示分辨率 1920×1080
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: pnpm ffmpeg:fetch
+        run: pnpm ffmpeg:fetch
+
+      # 端到端测试自己设 ALLAY_E2E_HIDDEN：窗口不显示；测试不碰真实的游戏文件（假游戏目录、假下载服务器）
+      # 每份各自 pnpm build（只要几秒），不在作业之间传构建产物
+      - name: pnpm test:e2e
+        run: pnpm test:e2e
+        env:
+          ALLAY_E2E_SHARD: ${{ matrix.e2e_shard }}/3
+
+      - name: 上传失败时的测试记录
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-e2e-${{ matrix.e2e_shard }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
