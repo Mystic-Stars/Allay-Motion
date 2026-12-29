@@ -42,7 +42,7 @@ import type { Logger } from '../logger';
 import { replaceByRename, replaceDir } from '../atomic-write';
 import { readBounded } from '../resources/png-file';
 import { writeJsonAtomic } from '../settings-store';
-import { hashTemplateDir, hashTemplateFiles } from './dev-watcher';
+import { hashTemplateDir, hashTemplateFiles, type TemplateScan, type TemplateSnapshot } from './dev-watcher';
 import { PackageError, readPackage } from './package-reader';
 import { writeZip } from './zip-writer';
 
@@ -444,15 +444,18 @@ export class TemplateService {
   }
 
   /**
-   * 文件夹在外面被改了（监视服务报来的）：重新读 manifest.json，更新或移除这个用户模板。
-   * 返回新的条目；文件夹不在了或 manifest 不合法时为 null（不合法的原因记进日志）。
+   * 按监视器的快照或直接从磁盘刷新用户模板。过期快照返回 null，不动现有条目。
+   * 文件夹不在了或 manifest 不合法时移除条目并返回 null（不合法的原因记进日志）。
    */
-  refreshUser(id: string, version: string): Promise<TemplateEntry | null> {
+  refreshUser(id: string, version: string, snapshot?: TemplateSnapshot): Promise<TemplateEntry | null> {
     return this.serial(async () => {
+      if (snapshot && !snapshot.isCurrent()) return null;
       const existing = this.templates.get(key(id, version));
       if (existing && existing.source !== 'user') return null;
       // 先读好新的再换上：读的时候（要读全部文件算内容哈希）旧的条目一直在，别处查这个模板不会扑空
-      const stored = await this.loadUserVersion(id, version);
+      // 监视器刚读过清单、脚本和所有附件，不要在通知预览之前再串行读一遍。
+      const stored = snapshot?.scan === null ? null : await this.loadUserVersion(id, version, snapshot?.scan);
+      if (snapshot && !snapshot.isCurrent()) return null;
       if (!stored) {
         this.templates.delete(key(id, version));
         return null;
@@ -586,15 +589,15 @@ export class TemplateService {
   }
 
   /** 读一个已安装的用户模板（扫描和刷新共用）；不在、不合法时为 null */
-  private async loadUserVersion(id: string, version: string): Promise<Stored | null> {
+  private async loadUserVersion(id: string, version: string, scan?: TemplateScan): Promise<Stored | null> {
     const dir = this.versionDir(id, version);
     if (!TEMPLATE_ID_RE.test(id) || !isValidVersion(version) || !(await stat(dir).catch(() => null))?.isDirectory()) return null;
     try {
-      const parsed = parseManifest(JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')));
+      const parsed = parseManifest(JSON.parse(scan ? scan.manifest.toString('utf8') : await readFile(join(dir, 'manifest.json'), 'utf8')));
       if (!parsed.ok) throw new Error(parsed.issues.map((i) => `${i.path}: ${i.message}`).join('; '));
       const m = parsed.manifest;
       if (m.id !== id || m.version !== version) throw new Error('manifest id/version does not match its folder');
-      if (!m.extends && !existsSync(join(dir, 'template.js'))) throw new Error('template.js is missing');
+      if (!m.extends && !(scan ? scan.hasScript : existsSync(join(dir, 'template.js')))) throw new Error('template.js is missing');
       if (this.templates.get(key(id, version))?.source === 'builtin') throw new Error('shadows a built-in template');
       let trialWarnings: TrialWarning[] = [];
       try {
@@ -603,7 +606,7 @@ export class TemplateService {
       } catch {
         // 元数据丢了不影响装载
       }
-      return { source: 'user', manifest: m, files: null, dir, trialWarnings, hash: await userHash(dir, m) };
+      return { source: 'user', manifest: m, files: null, dir, trialWarnings, hash: scan?.hash ?? await userHash(dir, m) };
     } catch (error) {
       this.opts.log.warn('templates', 'skipped installed template', { id, version, error: error instanceof Error ? error.message : String(error) });
       return null;

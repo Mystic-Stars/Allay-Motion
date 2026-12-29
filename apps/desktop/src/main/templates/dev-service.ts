@@ -14,7 +14,7 @@ import type { CreateFromAnimationResult, ReadAnimationResult, ReadSourceResult, 
 import { errorCode, replaceFiles, RollbackError } from '../atomic-write';
 import type { Logger } from '../logger';
 import type { TrustedScripts } from '../trusted-scripts';
-import { hashTemplateDir, type TemplateWatcher } from './dev-watcher';
+import { hashTemplateDir, type TemplateChangeEvent, type TemplateSnapshot, type TemplateWatcher } from './dev-watcher';
 import { imageExtension, readImageFile, type TemplateService } from './service';
 import { MAX_PACKAGE_BYTES, MAX_PACKAGE_ENTRIES, type TemplateEntry } from '../../shared/templates';
 
@@ -63,7 +63,7 @@ export class TemplateDevService {
   async start(): Promise<void> {
     const { watcher, templates } = this.opts;
     templates.setWriteGuard((id, version, fn) => watcher.ownWrite(id, version, fn));
-    this.unsubscribe = watcher.onChange((event) => void this.forward(event));
+    this.unsubscribe = watcher.onChange((event, snapshot) => void this.forward(event, snapshot));
     await watcher.start();
   }
 
@@ -290,13 +290,14 @@ export class TemplateDevService {
     return { ok: true, path };
   }
 
-  private async forward(event: { id: string; version: string; change: TemplateDevChange['change']; hash: string | null }): Promise<void> {
+  private async forward(event: TemplateChangeEvent, snapshot: TemplateSnapshot): Promise<void> {
     let entry: TemplateEntry | null = null;
     try {
-      entry = await this.opts.templates.refreshUser(event.id, event.version);
+      entry = await this.opts.templates.refreshUser(event.id, event.version, snapshot);
     } catch (error) {
       this.opts.log.warn('templates', 'refresh after external change failed', { id: event.id, version: event.version, error: String(error) });
     }
+    if (!snapshot.isCurrent()) return;
     const out: TemplateDevChange = { ...event, valid: entry !== null };
     for (const l of this.listeners) {
       try {
