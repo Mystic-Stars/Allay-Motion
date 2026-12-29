@@ -320,19 +320,34 @@ export class ResumeCache {
     });
   }
 
+  private async frame(s: Session, index: number): Promise<Uint8Array> {
+    const length = s.meta.width * s.meta.height * 4;
+    const dir = await this.folder(s.meta.id);
+    // 压缩数据可能比原始像素略长。先核大小和摘要，再按精确的帧字节数限制解压。
+    const file = await readBounded(join(dir, frameName(index)), length + 1024 ** 2);
+    const packed = file.subarray(HEADER_BYTES);
+    if (!file.subarray(4, HEADER_BYTES).equals(frameDigest(s, index, file.readUInt32LE(0), packed))) throw new Error('resume checksum mismatch');
+    const data = await decompress(packed, { maxOutputLength: length });
+    if (data.byteLength !== length) throw new Error('resume size mismatch');
+    return data;
+  }
+
+  /** 只供同一次导出的编码器恢复。检查全部帧已到齐，再按原核验流程读取，不改变续渲进度。 */
+  readCompleted(jobId: string, index: number): Promise<Uint8Array | null> {
+    return this.run(async () => {
+      const s = this.active;
+      if (!s || s.jobId !== jobId || !s.verified || s.warning || s.next !== s.meta.total ||
+        !Number.isInteger(index) || index < 0 || index >= s.next) return null;
+      return this.frame(s, index).catch(() => null);
+    });
+  }
+
   read(jobId: string, index: number): Promise<Uint8Array | null> {
     return this.run(async () => {
       const s = this.active;
       if (!s || s.jobId !== jobId || !s.verified || s.warning || s.next !== index || index >= s.available) return null;
-      const length = s.meta.width * s.meta.height * 4;
       try {
-        const dir = await this.folder(s.meta.id);
-        // 压缩数据可能比原始像素略长。先核大小和摘要，再按精确的帧字节数限制解压。
-        const file = await readBounded(join(dir, frameName(index)), length + 1024 ** 2);
-        const packed = file.subarray(HEADER_BYTES);
-        if (!file.subarray(4, HEADER_BYTES).equals(frameDigest(s, index, file.readUInt32LE(0), packed))) throw new Error('resume checksum mismatch');
-        const data = await decompress(packed, { maxOutputLength: length });
-        if (data.byteLength !== length) throw new Error('resume size mismatch');
+        const data = await this.frame(s, index);
         s.next++;
         return data;
       } catch {

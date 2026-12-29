@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { replaceByRename } from '../atomic-write';
-import { AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, readWavInfo, type ExportErrorCode, type ExportFailure, type ExportPreset } from '../../shared/export';
+import { AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, isMp4Preset, readWavInfo, type ExportErrorCode, type ExportFailure, type ExportPreset } from '../../shared/export';
 import { ffmpegArgs } from './ffmpeg-args';
 
 export interface ExportJobOptions {
@@ -49,6 +49,11 @@ export class ExportJobError extends Error {
 type State = 'idle' | 'running' | 'finishing' | 'done' | 'failed' | 'canceled';
 
 const STDERR_LINES = 20;
+// 小片段保留一份有上限的内存副本。较大任务只能复用用户已启用的无损续渲缓存。
+const QSV_REPLAY_LIMIT = 16 * 1024 * 1024;
+type ReplayFrame = (index: number) => Promise<Uint8Array | null>;
+const QSV_EMPTY_FRAME = /\[h264_qsv\b[^\]]*\]\s*Invalid FrameType:\s*0\b/;
+const QSV_SHUTDOWN_MS = 2_000;
 
 /** 根据 FFmpeg 的 stderr 判断失败的种类（5.7） */
 export function classifyFfmpegError(stderr: string): ExportErrorCode {
@@ -83,6 +88,8 @@ export class ExportJob {
   private spawnError: NodeJS.ErrnoException | null = null;
   private stdinError: Error | null = null;
   private readonly frameBytes: number;
+  private qsvInput: Buffer | null = null;
+  private retried = false;
   /** FFmpeg 的输出参数（start() 里定下来；有音轨时等 writeAudio() 之后才用它启动） */
   private output: string | null = null;
   /** 有音轨且还没收到 WAV */
@@ -101,6 +108,10 @@ export class ExportJob {
   /** 临时 WAV 的路径（测试用）；没有时为 null */
   get tempAudioPath(): string | null {
     return this.tempWav;
+  }
+
+  get retriedQsv(): boolean {
+    return this.retried;
   }
 
   get framesWritten(): number {
@@ -194,10 +205,20 @@ export class ExportJob {
       throw new ExportJobError({ code: 'ffmpeg-missing', detail: errnoDetail(error) });
     }
     this.proc = proc;
+    let shutdown: ReturnType<typeof setTimeout> | undefined;
     proc.stderr.setEncoding('utf8');
     proc.stderr.on('data', (chunk: string) => {
       this.stderrLines.push(...chunk.split(/\r?\n/).filter(Boolean));
       if (this.stderrLines.length > 200) this.stderrLines = this.stderrLines.slice(-STDERR_LINES);
+      // 设备出错后 FFmpeg 有时已报告任务失败却迟迟不退出。只有本次 QSV 编码已明确失败才开始计时。
+      if (!shutdown && this.opts.h264Encoder === 'h264_qsv') {
+        const tail = this.stderrTail();
+        if (QSV_EMPTY_FRAME.test(tail) && /Task finished with error|Terminating thread with error/.test(tail)) {
+          shutdown = setTimeout(() => {
+            if (this.proc === proc && proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
+          }, QSV_SHUTDOWN_MS);
+        }
+      }
     });
     proc.stdin.on('error', (error) => {
       this.stdinError = error;
@@ -207,7 +228,10 @@ export class ExportJob {
         this.spawnError = error;
         resolve(null);
       });
-      proc.once('close', (code) => resolve(code));
+      proc.once('close', (code) => {
+        clearTimeout(shutdown);
+        resolve(code);
+      });
     });
     // 坏的二进制、找不到文件：spawn 的 error 事件在下一轮事件循环里才来，等它一下
     await new Promise<void>((resolve) => {
@@ -240,7 +264,18 @@ export class ExportJob {
     if (this.written >= this.opts.totalFrames) {
       await this.fail({ code: 'frame-mismatch', detail: `more than ${this.opts.totalFrames} frames` });
     }
-    const stdin = this.proc.stdin;
+    if (this.written === 0 && this.opts.h264Encoder === 'h264_qsv' && isMp4Preset(this.opts.preset)) {
+      const bytes = this.frameBytes * this.opts.totalFrames;
+      if (bytes <= QSV_REPLAY_LIMIT) this.qsvInput = Buffer.alloc(bytes);
+    }
+    this.qsvInput?.set(pixels, this.written * this.frameBytes);
+    await this.sendFrame(pixels);
+    this.written++;
+  }
+
+  private async sendFrame(pixels: Uint8Array): Promise<void> {
+    const proc = this.proc!;
+    const stdin = proc.stdin;
     const buf = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
     const exitedEarly = this.exited!.then(() => 'exited' as const);
     const ok = stdin.write(buf);
@@ -248,23 +283,56 @@ export class ExportJob {
       const result = await Promise.race([once(stdin, 'drain').then(() => 'drain' as const, () => 'error' as const), exitedEarly]);
       if (result !== 'drain') await this.failFromProcess();
     }
-    if (this.stdinError || this.proc.exitCode !== null || this.spawnError) await this.failFromProcess();
-    this.written++;
+    if (this.stdinError || proc.exitCode !== null || this.spawnError) await this.failFromProcess();
+  }
+
+  /** 仅处理 Intel QSV 在所有帧提交后偶发的空帧类型。沿用同一条命令和 WAV，帧数、进度不重复累加。 */
+  private async retryQsv(read: ReplayFrame): Promise<number | null> {
+    const detail = this.stderrTail();
+    for (let i = 0; i < this.opts.totalFrames; i++) {
+      const data = await read(i).catch(() => null);
+      this.checkFinishing();
+      if (!data || data.byteLength !== this.frameBytes) {
+        return this.fail({ code: 'ffmpeg-failed', detail });
+      }
+      if (i === 0) {
+        this.retried = true;
+        this.stderrLines = [];
+        this.stdinError = null;
+        await this.launch(this.tempWav);
+        this.checkFinishing();
+      }
+      await this.sendFrame(data);
+    }
+    this.proc!.stdin.end();
+    return this.exited!;
+  }
+
+  private checkFinishing(): void {
+    if (this.state !== 'finishing') throw new ExportJobError({ code: 'ffmpeg-failed', detail: 'export canceled' });
   }
 
   /** 关闭 stdin，等 FFmpeg 以 0 退出，把 .partial 改名为最终位置。返回最终路径 */
-  async finish(): Promise<string> {
+  async finish(cachedFrame?: ReplayFrame): Promise<string> {
     if (this.state !== 'running' || !this.proc) throw new Error(`cannot finish while ${this.state}`);
     if (this.written !== this.opts.totalFrames) {
       await this.fail({ code: 'frame-mismatch', detail: `wrote ${this.written} of ${this.opts.totalFrames} frames` });
     }
     this.state = 'finishing';
     this.proc.stdin.end();
-    const code = await this.exited!;
-    if (code !== 0 || this.spawnError) {
-      this.state = 'running';
-      await this.failFromProcess();
+    let code = await this.exited!;
+    this.checkFinishing();
+    const saved = this.qsvInput;
+    this.qsvInput = null;
+    if (code !== 0 && !this.spawnError && this.opts.h264Encoder === 'h264_qsv' && isMp4Preset(this.opts.preset)) {
+      const tail = this.stderrTail();
+      const read = saved ? async (i: number) => saved.subarray(i * this.frameBytes, (i + 1) * this.frameBytes) : cachedFrame;
+      if (read && QSV_EMPTY_FRAME.test(tail) && classifyFfmpegError(tail) === 'ffmpeg-failed') {
+        code = await this.retryQsv(read);
+        this.checkFinishing();
+      }
     }
+    if (code !== 0 || this.spawnError) await this.failFromProcess();
     try {
       const final = await this.place();
       await this.removeTempAudio();
@@ -302,7 +370,7 @@ export class ExportJob {
 
   private async fail(failure: ExportFailure): Promise<never> {
     await this.abort();
-    this.state = 'failed';
+    if (this.state !== 'canceled') this.state = 'failed';
     throw new ExportJobError(failure);
   }
 
@@ -317,6 +385,7 @@ export class ExportJob {
   }
 
   private async abort(): Promise<void> {
+    this.qsvInput = null;
     await this.killAndWait();
     await this.cleanup();
   }

@@ -284,13 +284,14 @@ export class ExportService {
   async finish(jobId: string): Promise<ExportFinishResult> {
     const running = this.require(jobId);
     try {
-      const path = await running.job.finish();
+      const path = await running.job.finish(running.resume ? (index) => this.resumes().readCompleted(jobId, index) : undefined);
       this.remember(jobId, path);
       this.opts.log.info('export', 'job finished', { jobId, frames: running.job.framesWritten });
       return { ok: true, path, frames: running.job.framesWritten };
     } catch (error) {
       return { ok: false, error: this.failure(error, 'finish') };
     } finally {
+      if (running.job.retriedQsv) this.opts.log.info('export', 'QSV retry', { jobId, status: running.job.status });
       await this.end(jobId, running.job.status === 'done');
     }
   }

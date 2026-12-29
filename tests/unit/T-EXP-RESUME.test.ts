@@ -92,6 +92,24 @@ describe('T-EXP-RESUME 持久无损帧', () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it('T-EXP-QSV 回放只读当前任务已全部写入的帧，仍逐帧复核摘要，不改动续渲位置', async () => {
+    await start();
+    await cache.write('first', frame(1));
+    expect(await cache.readCompleted('first', 0)).toBeNull();
+    for (let i = 2; i <= req.totalFrames; i++) await cache.write('first', frame(i));
+    expect(await cache.readCompleted('other', 0)).toBeNull();
+    expect(await cache.readCompleted('first', -1)).toBeNull();
+    expect(await cache.readCompleted('first', req.totalFrames)).toBeNull();
+    expect(await cache.readCompleted('first', 0)).toEqual(frame(1));
+    expect(await cache.readCompleted('first', 3)).toEqual(frame(4));
+    expect(await cache.readCompleted('first', 0)).toEqual(frame(1));
+    const folder = await location();
+    await copyFile(join(folder, '00001.rgba'), join(folder, '00002.rgba'));
+    expect(await cache.readCompleted('first', 2)).toBeNull();
+    await cache.end('first', false);
+    expect(await cache.readCompleted('first', 0)).toBeNull();
+  });
+
   it('已缓存的是中段才装载的素材，内容改变后从零重画，不拼接旧尾帧', async () => {
     await start();
     await cache.write('first', frame(1));
