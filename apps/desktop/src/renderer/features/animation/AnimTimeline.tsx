@@ -45,6 +45,7 @@ import { trackPointer } from './pointer';
 import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
 import { useAnimationUi, type TimelineView } from './uiState';
 import { dropTemplate, templateDragOver } from './templateLayers';
+import { inspectTemplateLayer } from './templateInspector';
 import { MaximizeButton } from '../../app/Area';
 import { ClipLibrary, takesClips } from './ClipLibrary';
 import { MotionClipBars } from './MotionClipBars';
@@ -212,9 +213,15 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
           style={{ width: NAME_W, paddingLeft: depth * 12 }}
           onClick={(e) => useAnimationUi.getState().selectLayers([layer.id], e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace', act.order())}
           onDoubleClick={() => {
+            if (layer.type === 'template') inspectTemplateLayer(layer.id);
             if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
           }}
-          title={layer.type === 'group' && layer.composite ? t('anim.composition.enter') : undefined}
+          onKeyDown={(e) => {
+            if (layer.type !== 'template' || e.target !== e.currentTarget || !e.altKey || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (!e.repeat) inspectTemplateLayer(layer.id);
+          }}
+          title={layer.type === 'template' ? t('layersFlow.editHint') : layer.type === 'group' && layer.composite ? t('anim.composition.enter') : undefined}
         >
           <span
             role="button"
@@ -223,6 +230,7 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
             aria-expanded={open}
             className="grid size-4 place-items-center rounded-sm hover:bg-control-hi"
             data-testid="anim-track-expand"
+            onDoubleClick={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               useAnimationUi.getState().toggleExpanded(layer.id);
@@ -242,7 +250,10 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
           <span className={cn('truncate', selected && 'text-foreground')}>{layer.name}</span>
         </button>
         <div className={cn('relative h-full flex-1', zoomed && 'overflow-x-clip')}>
-          <span className={cn('absolute top-1/2 h-4 -translate-y-1/2 rounded-[4px]', selected ? 'bg-fg-faint' : 'bg-control-hi', !layer.locked && 'cursor-grab active:cursor-grabbing')} style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} title={layer.locked ? undefined : t('anim.timeline.barHint')} onPointerDown={(e) => act.dragBar(layer.id, e)} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
+          <span className={cn('absolute top-1/2 h-4 -translate-y-1/2 rounded-[4px]', selected ? 'bg-fg-faint' : 'bg-control-hi', !layer.locked && 'cursor-grab active:cursor-grabbing')} style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }}
+            title={layer.locked ? undefined : layer.type === 'template' ? `${t('layersFlow.editHint')}\n${t('anim.timeline.barHint')}` : t('anim.timeline.barHint')}
+            onDoubleClick={layer.type === 'template' ? (e) => { if (e.target === e.currentTarget) inspectTemplateLayer(layer.id); } : undefined}
+            onPointerDown={(e) => act.dragBar(layer.id, e)} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
             {/* 可见区间两端可拖（锁定的图层不能） */}
             {!layer.locked && (
               <>

@@ -8,7 +8,6 @@ import { isScene } from '../../../shared/animation/scene3d';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore, withOrigin } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
-import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { localized, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { EngineHost } from '../../engine-host/EngineHost';
@@ -17,9 +16,10 @@ import { clampStillSize } from '../../engine-host/still';
 import { focusTemplateSearch } from '../commands/commands';
 import { rememberTemplate } from '../gallery/collections';
 import { formatTimecode } from '../transport/TransportBar';
-import { showTab, useAreas } from './areas';
+import { useAreas } from './areas';
+import { inspectTemplateLayer } from './templateInspector';
 import { templatePlacement } from './templatePlacement';
-import { editDuration, editTime, seekEditTime } from './composition';
+import { editDuration, editTime } from './composition';
 import { currentAnimation, editDoc, nextLayerId } from './source';
 import { useAnimationUi } from './uiState';
 
@@ -114,11 +114,7 @@ export async function insertTemplateLayer(ref: TemplateRef, locale: string, opti
     const ok = withOrigin({ labelKey: 'layersFlow.insert', source: 'ui' }, () => editDoc((doc) => doc.layers.push(layer)));
     if (!ok) return false;
     rememberTemplate(ref);
-    useAnimationUi.getState().select({ layer: id, key: null });
-    showTab('content');
-    useTransportStore.getState().setPlaying(false);
-    // 很多模板的首末帧全透明。插入后停在中间，图层和参数能马上对照着看。
-    seekEditTime((from + to) / 2);
+    inspectTemplateLayer(id, true);
     const frames = useUiStore.getState().settings.editor.showFrames;
     const range = { name, from: templateStamp(from, project.output.fps, frames), to: templateStamp(to, project.output.fps, frames) };
     notify('info', msg(placement.shortened ? 'fitRange' : placement.shifted ? 'endRange' : 'addedRange', range));

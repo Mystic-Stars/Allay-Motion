@@ -72,6 +72,7 @@ import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { TemplateLayerFields } from './TemplateLayerFields';
+import { TemplateBindingMenu } from './TemplateBindingMenu';
 import { ClipFields } from './ClipFields';
 import { PoseImport } from './pose/PoseImport';
 import { OverlayFields } from './OverlayFields';
@@ -213,6 +214,7 @@ function BindButton({ doc, target, label, canExpose = true }: { doc: AnimationDo
             {t('anim.params.exposeNew')}
           </DropdownMenuItem>
         </DropdownMenuGroup>
+        {target.kind === 'template' && <TemplateBindingMenu doc={doc} target={target} />}
         {candidates.length > 0 && <DropdownMenuSeparator />}
         {candidates.map((p) => (
           <DropdownMenuItem key={p.key} onClick={() => trigger('animBindParam', { target, key: p.key })}>

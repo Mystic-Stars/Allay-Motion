@@ -2,8 +2,12 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import bossBar from '../../packages/templates/boss-bar/manifest.json';
+import hudStatus from '../../packages/templates/hud-status/manifest.json';
+import handheld from '../../packages/templates/handheld-inspection/manifest.json';
+import { linkTemplateSource, templateBindingSources, type TemplateTarget } from '../../apps/desktop/src/renderer/features/animation/templateBindings';
 import {
-  effectiveManifest, LAYER_ASSET_PREFIX, LayerModuleSchema, LoadRequestSchema, resolveDerived, TemplateManifestSchema,
+  defaultParams, effectiveManifest, LAYER_ASSET_PREFIX, LayerModuleSchema, LoadRequestSchema, resolveDerived, TemplateManifestSchema,
   type AudioCueOptions, type LoadRequest, type ParamValues, type SetupContext, type TemplateModule,
 } from '../../packages/template-sdk/src';
 import { LayerModules } from '../../packages/engine/src/layer-templates';
@@ -128,9 +132,15 @@ async function simulate(d: AnimationDoc, draft: boolean) {
   const times: number[] = [];
   const values: ParamValues[] = [];
   const cues: { sound: string; at: number; options: AudioCueOptions }[] = [];
+  const warnings: string[] = [];
   let pending = false;
   const ctx = {
     THREE, scene, params: { [DOC_PARAM]: JSON.stringify(d), label: 'Bound' },
+    warn: (message: string) => warnings.push(message),
+    compositions: { create: () => ({
+      object: new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()),
+      scene: new THREE.Scene(), setBlend() {}, setOpacity() {}, setEffects() {}, dispose() {},
+    }) },
     stage: { width: 1920, height: 1080, aspect: 16 / 9, pixelScale: 1, fps: 30 },
     camera: new THREE.OrthographicCamera(), ease: { from: () => (x: number) => x },
     random: () => ({ next: () => 0, range: () => 0 }), audio: { cue: (sound: string, at: number, options: AudioCueOptions) => cues.push({ sound, at, options }) },
@@ -142,21 +152,40 @@ async function simulate(d: AnimationDoc, draft: boolean) {
         duration: 4, composition: { object, setBlend() {}, setOpacity: (v: number) => { material.opacity = v; } },
         update: (t: number) => { times.push(t); },
         pending: () => pending ? Promise.resolve() : null,
-        cues: [{ at: 1, sound: 'test:tone', options: { rate: 1.25, duration: 2 } }],
+        cues: [{ at: 1, sound: 'test:tone', options: { rate: 1.25, duration: 2, gainKeys: [{ t: 0.4, v: 0.5 }, { t: 1.6, v: 1.2 }] } }],
       };
     } },
   } as unknown as SetupContext;
   const instance = await template.default.setup(ctx);
-  return { instance, scene, times, values, cues, wait: () => { pending = true; } };
+  return { instance, scene, times, values, cues, warnings, wait: () => { pending = true; } };
 }
 
 describe('T-ANIM-LAYERS-3 编辑和转模板使用同一个局部时钟', () => {
+  it('T-SND-11 子模板裁去片头后保留正在播放的声音及曲线，已经播完或重映射的不发声', async () => {
+    const cut = { ...layer, sourceRange: [0.5, 1] };
+    for (const draft of [true, false]) {
+      const sim = await simulate(doc([cut]), draft);
+      expect(sim.cues).toHaveLength(1);
+      expect(sim.cues[0]).toMatchObject({ sound: 'test:tone', at: 1, options: { trimStart: 1, duration: 1, rate: 1.25 } });
+      const keys = sim.cues[0]!.options.gainKeys!;
+      expect(keys[0]!.t).toBeCloseTo(-0.6);
+      expect(keys[1]!.t).toBeCloseTo(0.6);
+      expect((await simulate(doc([{ ...layer, sourceRange: [0.75, 1] }]), draft)).cues).toEqual([]);
+    }
+    const remapped = await simulate(doc([
+      { type: 'group', composite: true, name: 'Speed', id: 'g', props: {}, remap: { keys: [{ t: 0, v: 0 }, { t: 2, v: 1 }] } },
+      { ...cut, parent: 'g' },
+    ]), true);
+    expect(remapped.cues).toEqual([]);
+    expect(remapped.warnings.some((w) => w.includes('remapped time'))).toBe(true);
+  });
+
   it.each([true, false])('转模板与草稿参数、可见、缩放、音效和延迟素材完全一致，draft=%s', async (draft) => {
     const d = AnimationDocSchema.parse({ ...fixture([{ ...layer, params: { title: { $param: 'label' }, density: 12 } }]),
       params: [{ key: 'label', type: 'text', label: 'Label', default: 'Hi' }], sounds: [{ id: 's', at: 1, sound: 'test:main' }] });
     const sim = await simulate(d, draft);
     expect(sim.values).toEqual([{ title: 'Bound', density: 12 }]);
-    expect(sim.cues).toMatchObject([{ sound: 'test:main', at: 1 }, { sound: 'test:tone', at: 1.5, options: { rate: 2.5, duration: 1 } }]);
+    expect(sim.cues).toMatchObject([{ sound: 'test:main', at: 1 }, { sound: 'test:tone', at: 1.5, options: { rate: 2.5, duration: 1, gainKeys: [{ t: 0.2, v: 0.5 }, { t: 0.8, v: 1.2 }] } }]);
     for (const time of [0.5, 1, 2, 3, 2.5, 2]) sim.instance.update(time);
     expect(sim.times).toEqual([0, 2, 3, 2]);
     const holder = sim.scene.children[0]!;
@@ -179,5 +208,67 @@ describe('T-ANIM-LAYERS-3 编辑和转模板使用同一个局部时钟', () => 
     silent.instance.update(2);
     expect(silent.cues).toEqual([]);
     expect(silent.times).toEqual([2]);
+  });
+});
+
+describe('T-ANIM-LAYERS-7 内置人物、血量与文字的实际参数定义', () => {
+  function instance(id: string, raw: unknown) {
+    const m = TemplateManifestSchema.parse(raw);
+    return {
+      id, name: id, type: 'template', template: { id: m.id, version: m.version }, props: {},
+      params: defaultParams(m.params!, { locale: 'en' }), paramTypes: Object.fromEntries(m.params!.map((p) => [p.key, p.type])),
+    };
+  }
+  const player = { id: 'actor', type: 'player', name: 'A', skin: { source: 'default', model: 'slim' }, props: {} };
+  const text = { id: 'text', type: 'text', name: 'B', text: 'First\nSecond', props: {} };
+  const skin: TemplateTarget = { kind: 'template', layer: 'first', key: 'skin', type: 'skin' };
+  const names: TemplateTarget = { kind: 'template', layer: 'boss', key: 'names', type: 'text' };
+  const hp: TemplateTarget = { kind: 'template', layer: 'hp2', key: 'healthTo', type: 'integer' };
+  const boss: TemplateTarget = { kind: 'template', layer: 'boss', key: 'to', type: 'number' };
+  const fixtureDoc = () => doc([player, text, instance('first', handheld), instance('next', handheld), instance('boss', bossBar), instance('hp1', hudStatus), instance('hp2', hudStatus)]);
+  const link = (d: AnimationDoc, k: TemplateTarget, source: string) => AnimationDocSchema.parse(linkTemplateSource(d, k, source, 'Shared'));
+
+  it('玩家皮肤与普通文字图层直接共用，默认情况下另一份同模板实例不变，解除后各自独立', async () => {
+    const d = fixtureDoc();
+    expect(templateBindingSources(d, skin).map((s) => s.id)).toEqual(['actor']);
+    expect(templateBindingSources(d, names).map((s) => s.id)).toEqual(['text']);
+    const a = link(link(d, skin, 'actor'), names, 'text');
+    expect(a.params).toMatchObject([{ type: 'skin', default: player.skin }, { type: 'text', default: text.text, multiline: true }]);
+    expect(paramUsage(a, 'skin')).toBe(2);
+    expect(paramUsage(a, 'names')).toBe(2);
+    const resolved = resolveDoc(a);
+    expect(resolved.layers[2]).toMatchObject({ params: { skin: player.skin } });
+    expect(resolved.layers[3]).toMatchObject({ params: { skin: { model: 'wide' } } });
+    expect(resolved.layers[4]).toMatchObject({ params: { names: text.text } });
+    // 保留参数表，只把交给模拟子引擎的模板层拿出来对比。人物与文字由真实的编辑器求值在上面核对。
+    const clips = AnimationDocSchema.parse({ ...a, layers: a.layers.filter((l) => l.type === 'template') });
+    for (const draft of [true, false]) {
+      const sim = await simulate(clips, draft);
+      expect(sim.values).toMatchObject([{ skin: player.skin }, { skin: { model: 'wide' } }, { names: text.text }, { healthTo: 7 }, { healthTo: 7 }]);
+    }
+    const both = link(a, { ...skin, layer: 'next' }, 'actor');
+    expect(both.params).toHaveLength(2);
+    expect(paramUsage(both, 'skin')).toBe(3);
+    const separate = unbind(both, skin)!;
+    const next = updateParam(separate, 'skin', { default: { source: 'default', model: 'wide' } })!;
+    expect(resolveDoc(next).layers.slice(2, 4)).toMatchObject([{ params: { skin: { model: 'slim' } } }, { params: { skin: { model: 'wide' } } }]);
+    expect(d.params).toHaveLength(0);
+  });
+
+  it('血量整数和 Boss 进度都能绑定，只有主动关联的同版本实例共享，错误类型和锁定来源不接受', async () => {
+    const d = fixtureDoc();
+    expect(templateBindingSources(d, hp).map((s) => s.id)).toEqual(['hp1']);
+    expect(linkTemplateSource(d, hp, 'boss', 'Bad')).toBeNull();
+    expect(linkTemplateSource(d, names, 'actor', 'Bad')).toBeNull();
+    d.layers[0]!.locked = true;
+    expect(linkTemplateSource(d, skin, 'actor', 'Bad')).toBeNull();
+    const linked = link(d, hp, 'hp1');
+    const hpDoc = updateParam(linked, 'healthTo', { default: 11 })!;
+    const shared = exposeAsParam(hpDoc, boss, 'Health ratio', 'ratio')!;
+    const result = AnimationDocSchema.parse(updateParam(shared.doc, shared.key, { default: 0.65 }));
+    expect(bindTo(result, names, shared.key)).toBeNull();
+    expect(resolveDoc(result).layers.slice(4)).toMatchObject([{ params: { to: 0.65 } }, { params: { healthTo: 11 } }, { params: { healthTo: 11 } }]);
+    const clips = AnimationDocSchema.parse({ ...result, layers: result.layers.filter((l) => l.type === 'template') });
+    expect((await simulate(clips, false)).values.slice(2)).toMatchObject([{ to: 0.65 }, { healthTo: 11 }, { healthTo: 11 }]);
   });
 });

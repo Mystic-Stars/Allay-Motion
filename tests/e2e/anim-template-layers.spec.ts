@@ -206,3 +206,120 @@ test('T-ANIM-LAYERS-5 双击只叠一层，保留原工程、片尾时长和顺�
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-LAYERS-8 从三处双击编辑正确实例，右栏收起或区域最大化时能定位，不影响改名与撤销', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir);
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { name: 'Edit clips', blank: true, duration: 5, output: { width: 320, height: 180, fps: 30 } });
+    await layoutSettled(page);
+    await ready(page);
+    await page.getByTestId('toggle-library').click();
+    await page.getByTestId('gallery-search').fill(ref.id);
+    const card = page.getByTestId(`template-${ref.id}`);
+    const time = (seconds: number) => page.evaluate((t) => window.__allayTest!.setTime(t), seconds);
+    const currentTime = () => page.evaluate(() => window.__allayTest!.transport().time);
+    const inspect = async (id: string) => {
+      await expect(page.getByTestId('anim-props')).toHaveAttribute('data-tab', 'content');
+      await expect(page.getByTestId('layer-template-params')).toHaveAttribute('data-template-instance', id);
+      await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-template-control]')?.getAttribute('data-template-control'))).toBe('cellSize');
+      await expect(page.getByTestId('param-cellSize')).toBeInViewport();
+      await expect(page.getByTestId('anim-layer-rename')).toHaveCount(0);
+    };
+    const layer = (id: string) => page.locator(`[data-testid="anim-layer"][data-layer="${id}"]`);
+    await time(1);
+    await card.click();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(1);
+    await ready(page);
+    expect(await currentTime()).toBeCloseTo(1.45);
+    await time(3);
+    await card.click();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(2);
+    await ready(page);
+    expect(await currentTime()).toBeCloseTo(3.45);
+    const initial = await documentOf(page);
+    const a = initial.layers[0]!.id;
+    const b = initial.layers[1]!.id;
+    await page.getByTestId('props-tab-transform').click();
+    await page.getByTestId('props-search').fill('does-not-match');
+    const width = () => page.getByTestId('panel-right').evaluate((el) => el.getBoundingClientRect().width);
+    await page.getByTestId('handle-right').press('End');
+    await expect.poll(width).toBeLessThan(2);
+    await expect.poll(() => page.evaluate(() => window.allay.settings.get().then((settings) => settings.layout.anim.areas.layout.side))).toBe(false);
+    await page.getByTestId('area-max-timeline').click();
+    await page.locator(`[data-testid="anim-interval"][data-layer="${a}"]`).dblclick();
+    await expect(page.getByTestId('area-max-timeline')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(width).toBeGreaterThan(240);
+    await expect(page.getByTestId('props-search')).toHaveValue('');
+    await inspect(a);
+    expect(await currentTime()).toBeCloseTo(1.45);
+    expect(await documentOf(page)).toEqual(initial);
+    await page.getByTestId('param-outReverse').click();
+    expect((await documentOf(page)).layers).toMatchObject([{ params: { outReverse: true } }, { params: { outReverse: false } }]);
+    await page.getByTestId('area-max-outliner').click();
+    await layer(b).dblclick();
+    await expect(page.getByTestId('area-max-outliner')).toHaveAttribute('aria-pressed', 'false');
+    await inspect(b);
+    expect(await currentTime()).toBeCloseTo(3.45);
+    await layer(b).press('F2');
+    const rename = page.getByTestId('anim-layer-rename');
+    await expect(rename).toBeFocused();
+    await rename.press('Escape');
+    await page.getByTestId('area-max-preview').click();
+    await time(1.5);
+    await layoutSettled(page);
+    await page.getByTestId('anim-stage-overlay').dblclick();
+    await expect(page.getByTestId('area-max-preview')).toHaveAttribute('aria-pressed', 'false');
+    await inspect(a);
+    expect(await currentTime()).toBeCloseTo(1.5);
+    await layer(b).press('Alt+Enter');
+    await inspect(b);
+    await dispatch(page, 'undo');
+    expect(await documentOf(page)).toEqual(initial);
+    await dispatch(page, 'undo');
+    expect((await documentOf(page)).layers).toEqual([initial.layers[0]]);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-ANIM-LAYERS-9 从模板参数菜单直接共用动画文字，一步撤销保留文字和模板两份原值', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir);
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { name: 'Shared', blank: true, duration: 6, output: { width: 192, height: 108, fps: 30 } });
+    const label = await dispatch(page, 'animAddLayer', { type: 'text' }) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: label, fields: { text: 'Captain' } });
+    await layoutSettled(page);
+    await page.getByTestId('toggle-library').click();
+    await page.getByTestId('gallery-search').fill('allay.builtin.boss-bar');
+    await page.getByTestId('template-allay.builtin.boss-bar').click();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(2);
+    const before = await documentOf(page);
+    const bind = page.getByTestId('anim-bind-template-names');
+    await bind.click();
+    await page.getByTestId('template-bind-source-names').hover();
+    await page.getByTestId(`template-bind-from-${label}`).click();
+    await expect(bind).toHaveAttribute('data-bound', 'names');
+    const linked = await documentOf(page);
+    expect(linked.params).toMatchObject([{ key: 'names', type: 'text', default: 'Captain' }]);
+    expect(linked.layers).toMatchObject([{ text: { $param: 'names' } }, { params: { names: { $param: 'names' } } }]);
+    const names = page.getByTestId('param-names');
+    await expect(names).toHaveValue('Captain');
+    await names.fill('Scout');
+    await names.blur();
+    await expect.poll(async () => (await documentOf(page)).params[0]?.default).toBe('Scout');
+    await dispatch(page, 'undo');
+    expect(await documentOf(page)).toEqual(linked);
+    await dispatch(page, 'undo');
+    expect(await documentOf(page)).toEqual(before);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});

@@ -37,6 +37,7 @@ import { easeEval } from './easeEval';
 import { trackPointer } from './pointer';
 import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
+import { inspectTemplateLayer } from './templateInspector';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useMeasured } from './sockets';
 import { useAnimationUi } from './uiState';
@@ -343,6 +344,10 @@ function SelectOverlay() {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
     const layer = doc.layers.find((l) => l.id === hit);
+    if (layer?.type === 'template' && !pose && !picking && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      if (e.target === e.currentTarget) inspectTemplateLayer(layer.id);
+      return;
+    }
     if (layer?.type === 'structure' && !layer.locked && !layer.repeat) {
       void pickCell(layer.id, stagePoint(e));
       return;

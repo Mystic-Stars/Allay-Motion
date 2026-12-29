@@ -6,6 +6,8 @@ import type { TemplateBundle, TemplateEntry } from '../../apps/desktop/src/share
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { insertTemplateLayer } from '../../apps/desktop/src/renderer/features/animation/templateLayers';
 import { templatePlacement } from '../../apps/desktop/src/renderer/features/animation/templatePlacement';
+import { inspectTemplateLayer, isCurrentFocus, useTemplateFocus } from '../../apps/desktop/src/renderer/features/animation/templateInspector';
+import { currentAreas, useAreas } from '../../apps/desktop/src/renderer/features/animation/areas';
 import { useAnimationUi } from '../../apps/desktop/src/renderer/features/animation/uiState';
 import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { notify } from '../../apps/desktop/src/renderer/stores/noticeStore';
@@ -44,7 +46,14 @@ beforeEach(() => {
   vi.stubGlobal('window', { allay: { templates: { read } } });
   useTemplateStore.setState({ entries: [entry], loaded: true });
   useAnimationUi.setState(useAnimationUi.getInitialState(), true);
-  useUiStore.setState({ setEditor: vi.fn(), setAnimLayout: vi.fn() });
+  useAreas.setState(useAreas.getInitialState(), true);
+  useTemplateFocus.setState({ request: null });
+  useUiStore.setState({
+    ...useUiStore.getInitialState(), setEditor: vi.fn(),
+    setAnimLayout: (patch) => useUiStore.setState(({ settings }) => ({
+      settings: { ...settings, layout: { ...settings.layout, anim: { ...settings.layout.anim, ...patch } } },
+    })),
+  }, true);
   read.mockReset().mockResolvedValue(bundle);
   vi.mocked(notify).mockClear();
   open();
@@ -118,5 +127,52 @@ describe('T-ANIM-LAYERS-6 一键把模板叠加到当前工程', () => {
     open([], { cover: { t: 0 } });
     expect(await insertTemplateLayer(ref, 'en')).toBe(false);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it('初次载入时用文档时长定位，不受旧工程空时间轴限制。双击只改选择和面板，保留已有撤销', async () => {
+    const original = doc();
+    useTransportStore.getState().setTimeline(0, null);
+    expect(await insertTemplateLayer(ref, 'en')).toBe(true);
+    expect(useTransportStore.getState()).toMatchObject({ duration: 4, time: 0.625, playing: false });
+    expect(useTemplateFocus.getState().request).toBeNull();
+    const first = doc().layers.at(-1)!.id;
+    expect(await insertTemplateLayer(ref, 'en', { at: 2 })).toBe(true);
+    const second = doc().layers.at(-1)!.id;
+    const animation = project();
+    const ui = useUiStore.getState();
+    const layout = ui.settings.layout.anim;
+    ui.setAnimLayout({ areas: { ...layout.areas, [layout.workspace]: { ...currentAreas(), layerTab: 'transform', side: false } } });
+    useAreas.setState({ max: 'timeline', query: 'old', tab: 'output' });
+    expect(inspectTemplateLayer(first)).toBe(true);
+    expect(currentAreas()).toMatchObject({ layerTab: 'content', side: true });
+    expect(useAreas.getState()).toMatchObject({ max: null, query: '', tab: null });
+    expect(useAnimationUi.getState()).toMatchObject({ layer: first, layers: [first] });
+    expect(useTransportStore.getState().time).toBe(0.625);
+    const request = useTemplateFocus.getState().request!;
+    expect(isCurrentFocus(request)).toBe(true);
+    expect(inspectTemplateLayer(second)).toBe(true);
+    expect(isCurrentFocus(request)).toBe(false);
+    expect(useTransportStore.getState().time).toBe(2.625);
+    useTransportStore.getState().setTime(2.2);
+    expect(inspectTemplateLayer(second)).toBe(true);
+    expect(useTransportStore.getState().time).toBe(2.2);
+    expect(project()).toBe(animation);
+    undo();
+    expect(doc().layers.at(-1)!.id).toBe(first);
+    undo();
+    expect(doc()).toEqual(original);
+  });
+
+  it('锁定实例不可双击编辑，无关图层、失效请求不能抢焦点', () => {
+    open([{ id: 'old', type: 'template', name: 'Old', template: ref, props: {}, locked: true }, { id: 'new', type: 'template', name: 'New', template: ref, props: {} }]);
+    expect(inspectTemplateLayer('old')).toBe(false);
+    expect(inspectTemplateLayer('new')).toBe(true);
+    const request = useTemplateFocus.getState().request!;
+    useAnimationUi.getState().selectLayers(['old']);
+    expect(isCurrentFocus(request)).toBe(false);
+    open();
+    expect(isCurrentFocus(request)).toBe(false);
+    expect(inspectTemplateLayer('box')).toBe(false);
+    expect(inspectTemplateLayer('new')).toBe(false);
   });
 });

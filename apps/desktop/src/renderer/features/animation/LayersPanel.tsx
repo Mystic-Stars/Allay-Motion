@@ -35,6 +35,7 @@ import { showTab, useAreas } from './areas';
 import { useRowWindow } from './rowWindow';
 import { EventComposer } from './EventComposer';
 import { browseLayerTemplates } from './templateLayers';
+import { inspectTemplateLayer } from './templateInspector';
 
 export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, template: FilmSlate, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
@@ -246,7 +247,14 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
         if (mode === 'replace' && !layer.locked) act.startDrag(e, entry);
       }}
       tabIndex={primary || first ? 0 : -1}
+      title={layer.type === 'template' ? t('layersFlow.outlineHint') : undefined}
+      aria-keyshortcuts={layer.type === 'template' ? 'Alt+Enter F2' : undefined}
       onKeyDown={(e) => {
+        if (layer.type === 'template' && e.target === e.currentTarget && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          if (!e.repeat) inspectTemplateLayer(layer.id);
+          return;
+        }
         if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Enter' || e.key === 'F2') {
           e.preventDefault();
@@ -256,6 +264,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
       onDoubleClick={(e) => {
         if (editing || (e.target as Element).closest('button')) return;
         if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
+        else if (layer.type === 'template') inspectTemplateLayer(layer.id);
         else rename();
       }}
       data-testid="anim-layer"

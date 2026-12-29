@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@allay/ui/components/po
 import { EditorProvider, ParamRow, BooleanField, isVisible, useEditor, type ParamPanelProps } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { ArrowClockwise, CaretDown } from '@phosphor-icons/react';
-import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BindTarget } from '../../../shared/animation/params';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
@@ -22,6 +22,7 @@ import { texturePreview } from '../params/editorServices';
 import { Group, InspectorQuery, patchLayer, Row } from './InspectorFields';
 import { currentAnimation, editDoc } from './source';
 import { installedLayerTemplate, refKey, templateDuration, templateFields } from './templateLayers';
+import { isCurrentFocus, useTemplateFocus } from './templateInspector';
 import { TimeField } from './TimeField';
 
 interface Props {
@@ -29,6 +30,38 @@ interface Props {
   resolved: Extract<ResolvedLayer, { type: 'template' }>;
   duration: number;
   bind(target: BindTarget, label: string, canExpose: boolean): ReactNode;
+}
+
+/** 等属性页和异步读取的参数都挂载后再定位。分组都收起时展开第一个，模板失联时定位到重新选择按钮。 */
+function useInspectorFocus(layer: TemplateLayer, waiting: boolean) {
+  const root = useRef<HTMLDivElement>(null);
+  const request = useTemplateFocus((s) => s.request?.layer === layer.id ? s.request : null);
+  useLayoutEffect(() => {
+    if (!request || waiting) return;
+    let frame: number;
+    const focus = (expand: boolean) => {
+      const panel = root.current;
+      if (!panel || !isCurrentFocus(request)) return;
+      const params = panel.querySelector<HTMLElement>('[data-template-controls]');
+      const row = params && Array.from(params.querySelectorAll<HTMLElement>('[data-template-control]')).find((r) => r.getClientRects().length && !r.closest('[hidden], [inert]'));
+      const closed = (params ?? panel).querySelector<HTMLButtonElement>('button[aria-expanded="false"]:not([aria-haspopup])');
+      if (expand && !row && closed) {
+        closed.click();
+        frame = requestAnimationFrame(() => focus(false));
+        return;
+      }
+      const input = row?.querySelector<HTMLElement>('textarea, input:not([type="hidden"]):not(:disabled), [role="switch"], [role="combobox"], [role="slider"]');
+      const field = input ?? row?.querySelector<HTMLElement>('[data-dim] > :last-child button:not(:disabled)') ?? row ??
+        panel.querySelector<HTMLElement>('button[aria-haspopup="dialog"]') ?? closed ?? panel;
+      field.focus({ preventScroll: true });
+      if (row && !row.contains(document.activeElement)) row.focus({ preventScroll: true });
+      (row ?? field).scrollIntoView({ block: 'center', inline: 'nearest' });
+      useTemplateFocus.setState({ request: null });
+    };
+    frame = requestAnimationFrame(() => focus(true));
+    return () => cancelAnimationFrame(frame);
+  }, [request, waiting]);
+  return root;
 }
 
 /** 保留时段、变换、父子关系及可兼容的同名参数。切换异步时不能覆盖刚刚改过的工程。 */
@@ -147,7 +180,7 @@ function LayerParams({ layer, source, revision, resolved, bind }: Omit<Props, 'd
           const label = `${layer.name} · ${localized(def.label, locale)}`.slice(0, 60);
           return (
             <div data-row="" className="flex min-w-0 items-center gap-1" key={def.key}>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1" tabIndex={-1} data-template-control={def.key}>
                 <ParamRow def={def} value={value} defaultValue={defaults[def.key] ?? null} onChange={change} clipboard={clipboard} fileNames={fileNames} />
               </div>
               {templateBindingKind(def.type) && layer.paramTypes[def.key] === def.type && bind({ kind: 'template', layer: layer.id, key: def.key, type: def.type }, label, canExpose(def, value))}
@@ -171,6 +204,7 @@ export function TemplateLayerFields({ layer, resolved, duration, bind }: Props) 
   const entries = useTemplateStore((s) => s.entries);
   const entry = entries.find((e) => e.id === id && e.version === version && !e.baseMissing);
   const [source, setSource] = useState<TemplateSource | null>();
+  const inspector = useInspectorFocus(layer, !!entry && source === undefined);
   const fps = useProjectStore((s) => s.output.fps);
   const from = layer.from ?? 0;
   const limit = Math.max(0, duration - from);
@@ -202,7 +236,7 @@ export function TemplateLayerFields({ layer, resolved, duration, bind }: Props) 
   }, [id, version, hash]);
   const name = entry ? localized(entry.manifest.name, i18n.language) : id;
   return (
-    <>
+    <div ref={inspector} data-testid="layer-template-params" data-template-instance={layer.id} role="group" aria-label={t('layersFlow.params')} tabIndex={-1}>
       <Group id="template-source" title={t('anim.layerTypes.template')} extra={version}>
         <Row label={t('layersFlow.source')}>
           <ReplaceTemplate layer={layer} entries={entries} name={name} />
@@ -228,7 +262,11 @@ export function TemplateLayerFields({ layer, resolved, duration, bind }: Props) 
         </Row>
         {layer.sourceRange && <Button variant="ghost" size="sm" onClick={() => patchLayer(layer.id, { sourceRange: undefined })}>{t('layersFlow.full')}</Button>}
       </Group>
-      {entry && source && !source.manifest.templateLayers?.length && <LayerParams layer={layer} source={source} revision={entry.contentHash} resolved={resolved} bind={bind} />}
-    </>
+      {entry && source && !source.manifest.templateLayers?.length && (
+        <div data-template-controls="">
+          <LayerParams layer={layer} source={source} revision={entry.contentHash} resolved={resolved} bind={bind} />
+        </div>
+      )}
+    </div>
   );
 }
