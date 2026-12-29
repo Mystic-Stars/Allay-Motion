@@ -1,11 +1,11 @@
 // pnpm ffmpeg:fetch：下载固定版本的 FFmpeg 构建并校验 SHA-256，放到 resources/ffmpeg/<平台>/（docs/05-export.md 5.6、09-compliance.md 9.9）。
 // 二进制不进仓库（.gitignore 已排除 resources/ffmpeg/）。
 //
-// - Windows 渠道：FFmpeg-Builds，变体 win64-lgpl（LGPLv3），发布分支 9.0 的构建，固定到具体的发布标签。
+// - Windows 渠道：FFmpeg-Builds，变体 win64-lgpl（LGPLv3），发布分支 9.1 的构建，固定到具体的发布标签。
 // - macOS：从官方源码按 LGPL 配置编译（scripts/ffmpeg-macos.ts），见 scripts/ffmpeg-build.ts 的 FFMPEG_MACOS。
 // - 已经取回且校验过（stamp 文件一致、文件都在）时直接退出，不联网。
 // - 发布页上的 autobuild 会被定期清理；资源不在了的话可以用 --from <zip> 指定本机的同一个 zip（仍然校验 SHA-256）。
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import yauzl from 'yauzl';
 
 import { FFMPEG_BUILD } from './ffmpeg-build';
+import { verifiedArchive } from './ffmpeg-archive';
 
 export { FFMPEG_BUILD };
 
@@ -42,13 +43,6 @@ function alreadyFetched(): boolean {
   } catch {
     return false;
   }
-}
-
-async function sha256Of(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  const { createReadStream } = await import('node:fs');
-  await pipeline(createReadStream(path), hash);
-  return hash.digest('hex');
 }
 
 async function download(dest: string): Promise<void> {
@@ -105,12 +99,10 @@ async function main(): Promise<void> {
   }
   const fromIdx = process.argv.indexOf('--from');
   const local = fromIdx >= 0 ? process.argv[fromIdx + 1] : undefined;
-  const tmp = join(tmpdir(), `allay-ffmpeg-${process.pid}.zip`);
-  const zipPath = local ? resolve(local) : tmp;
+  if (fromIdx >= 0 && !local) throw new Error('--from 需要指定 zip 文件。');
+  const tmp = join(tmpdir(), `allay-ffmpeg-${randomUUID()}.zip`);
   try {
-    if (!local) await download(tmp);
-    const actual = await sha256Of(zipPath);
-    if (actual !== FFMPEG_BUILD.sha256) throw new Error(`SHA-256 不符：期望 ${FFMPEG_BUILD.sha256}，实际 ${actual}`);
+    const zipPath = await verifiedArchive(FFMPEG_BUILD, tmp, download, local, process.env.ALLAY_FFMPEG_CACHE_DIR);
     rmSync(FFMPEG_DIR, { recursive: true, force: true });
     mkdirSync(FFMPEG_DIR, { recursive: true });
     await extract(zipPath, FFMPEG_DIR);
@@ -120,7 +112,7 @@ async function main(): Promise<void> {
     );
     console.log(`[ffmpeg:fetch] 完成：${FFMPEG_DIR}`);
   } finally {
-    if (!local) rmSync(tmp, { force: true });
+    rmSync(tmp, { force: true });
   }
 }
 
