@@ -1,6 +1,7 @@
 // C190 建筑剖面注解（docs/templates/survey-slices.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
+import { optionalStructure } from '../../_lib/src/optional-structure';
 import { CUES, SEG, pose } from './layout';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { shaderQuad, GLSL_NOISE, VERTEX } from '../../_lib/src/shader-kit';
@@ -112,10 +113,7 @@ const template: TemplateModule = {
     for (const [i, key] of ['building', 'structure'].entries()) {
       const image = await loadImage(ctx, i ? params.frontPhoto : params.backPhoto);
       const useModel = !image && params.showStructures === true;
-      const structure = useModel ? await ctx.resources.structure(str(params[key], ''), {
-        optional: true,
-        cutaway: i === 1
-      }) : null;
+      const structure = useModel ? await optionalStructure(ctx, str(params[key], ''), i === 1, key) : null;
       const pivot = new THREE.Group();
       gui.put(pivot, 0, 0, i * 165 - 100);
       const card = new THREE.PlaneGeometry(163, 221);

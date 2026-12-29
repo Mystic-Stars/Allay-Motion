@@ -6,6 +6,7 @@
 import type { SetupContext, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { bool, num, str } from '../../_lib/src/gui-kit';
 import { nearSides } from '../../_lib/src/structure-cutaway';
+import { optionalStructure } from '../../_lib/src/optional-structure';
 import { overlayWindows } from '../../_lib/src/timing';
 import { CENTER_OFFSET, driftOffset, HEIGHT_RATIO, popScale, popStart } from './layout';
 
@@ -55,7 +56,7 @@ const template: TemplateModule = {
       if (b > y1) y1 = b;
     };
 
-    const structure = await ctx.resources.structure(str(params.structure, ''), { optional: true, cutaway: true });
+    const structure = await optionalStructure(ctx, str(params.structure, ''), true);
     let mesh: StructureMesh | null = null;
     if (structure) {
       const size: [number, number, number] = [structure.size[0], structure.size[1], structure.size[2]];

@@ -3,6 +3,7 @@
 // 只用公开的模板接口；所有动画是 t 的闭式函数（硬性规则 2）。
 import type { ParamValue, SetupContext, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { sampleCues } from '../../_lib/src/cues';
+import { optionalStructure } from '../../_lib/src/optional-structure';
 import { bool, num, str } from '../../_lib/src/gui-kit';
 import { overlayWindows, progress } from '../../_lib/src/timing';
 import { cameraPathAt, type PathPoint } from '../../_lib/src/camera-path';
@@ -55,7 +56,7 @@ const template: TemplateModule = {
     // ---- 方块：结构，或者退路的小屋 ----
     let sink: Sink;
     let size: [number, number, number];
-    const structure = await ctx.resources.structure(str(params.structure, ''), { optional: true, cutaway: cutting });
+    const structure = await optionalStructure(ctx, str(params.structure, ''), cutting);
     if (structure) {
       size = [structure.size[0], structure.size[1], structure.size[2]];
       const mesh: StructureMesh = structure.mesh();
