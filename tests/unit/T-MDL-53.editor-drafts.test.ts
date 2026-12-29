@@ -19,11 +19,14 @@ import { blankSkin } from '../../apps/desktop/src/shared/animation/skin-paint';
 import { EditorDraftSchema, type DraftInfo, type EditorDraft, type StructureDraft } from '../../apps/desktop/src/shared/editor-drafts';
 
 const mocks = vi.hoisted(() => ({
+  paintReady: true,
   source: vi.fn<() => Promise<PaintImage[]>>(),
   preview: vi.fn(),
   bake: vi.fn(async (states: readonly string[]) => ({ baked: states.map(() => null), warnings: [] })),
 }));
-vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { setPaint: mocks.preview, paintSource: mocks.source } }));
+vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({
+  previewEngine: { setPaint: mocks.preview, paintSource: mocks.source, get paintReady() { return mocks.paintReady; } },
+}));
 vi.mock('../../apps/desktop/src/renderer/engine-host/structure-client', () => ({
   bakeStatesForEditor: mocks.bake, forgetStructure: vi.fn(), readBlockstateJson: async () => null, loadStructureForEngine: async () => null,
 }));
@@ -69,6 +72,40 @@ afterEach(() => {
 });
 
 describe('T-MDL-53 恢复绘制', () => {
+  it('T-MDL-22 撤销后立即打开皮肤编辑，等新预览画好，不能读取前一版像素', async () => {
+    project({ type: 'player', id: 'player', name: 'A', props: {} });
+    vi.useFakeTimers();
+    mocks.paintReady = false;
+    mocks.source.mockImplementation(async () => mocks.paintReady ? skinSource() : []);
+    try {
+      const opening = startPaint('player', 'skin');
+      await vi.advanceTimersByTimeAsync(150);
+      expect(mocks.source).not.toHaveBeenCalled();
+      mocks.paintReady = true;
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await opening).toBe(true);
+      expect(mocks.source).toHaveBeenCalledOnce();
+    } finally {
+      mocks.paintReady = true;
+      vi.useRealTimers();
+    }
+  });
+
+  it('T-MDL-22 异步取图期间换了同工程的皮肤，不能用上次的图覆盖新编辑', async () => {
+    project({ type: 'player', id: 'player', name: 'A', props: {} });
+    let finish!: (images: PaintImage[]) => void;
+    mocks.source.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const opening = startPaint('player', 'skin');
+    const s = useProjectStore.getState();
+    const doc = structuredClone(s.template!.animation!.doc);
+    const player = doc.layers[0]!;
+    if (player.type !== 'player') throw new Error('player missing');
+    player.skin = { source: 'user', model: 'wide', id: modelId };
+    s.setAnimationSource(sourceFromDoc(s.template!.ref, doc));
+    finish(skinSource());
+    expect(await opening).toBe(false);
+    expect(usePaintSession.getState().session).toBeNull();
+  });
   it('像素、图层、时刻与工具一起恢复；一次撤销和重做，未直接写入工程或素材库', async () => {
     project({ type: 'player', id: 'player', name: 'Player', props: {} });
     const initial = useProjectStore.getState().template;

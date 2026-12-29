@@ -112,6 +112,13 @@ export class PreviewEngine {
     }
   }
 
+  /** 参数或工作视图切换时，已装载的场景可能还不是屏幕上的那一版。 */
+  get paintReady(): boolean {
+    const revision = useProjectStore.getState().revision;
+    return !!this.host && this.hasLoaded && this.loadedRevision === revision && this.renderedRevision === revision
+      && this.renderedView === this.viewSeq && this.loadedView === this.viewSeq;
+  }
+
   async paintSource(layer: string, at?: PaintAt): Promise<PaintSource> {
     return this.host && this.hasLoaded ? this.host.paintSource(layer, at) : [];
   }

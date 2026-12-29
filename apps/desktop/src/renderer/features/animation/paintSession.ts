@@ -157,11 +157,14 @@ export function texturedContent(l: ResolvedLayer): string | null {
 const textureKey = (l: ResolvedLayer) => JSON.stringify(Object.entries(('textures' in l && l.textures) || {}).sort(([x], [y]) => (x < y ? -1 : 1)));
 const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => texturedContent(a) !== null && texturedContent(a) === texturedContent(b) && textureKey(a) === textureKey(b);
 
-/** 图层刚加上时预览还在装载：等它画出来 */
-async function sourceOf(layer: string, wait: boolean, at?: PaintAt): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
-  for (let left = wait ? 100 : 1; left > 0; left--) {
-    const found = await previewEngine.paintSource(layer, at).catch(() => []);
-    if (found.length > 0 || left === 1) return found;
+/** 刚撤销、加图层或切视图时，先等对应的场景完成渲染。已就绪但没有纹理时仍按原规则返回。 */
+async function sourceOf(layer: string, revision: number, wait: boolean, at?: PaintAt): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
+  for (let left = 100; left > 0; left--) {
+    if (useProjectStore.getState().revision !== revision) return [];
+    if (previewEngine.paintReady) {
+      const found = await previewEngine.paintSource(layer, at).catch(() => []);
+      if (previewEngine.paintReady && (found.length > 0 || !wait)) return found;
+    }
     await new Promise((done) => setTimeout(done, 100));
   }
   return [];
@@ -188,10 +191,11 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   if (!skin && modelId === null && (kind !== 'textures' || texturedContent(target) === null)) return false;
   useTransportStore.getState().setPlaying(false);
   const project = cur.source.ref.id;
+  const revision = useProjectStore.getState().revision;
   const time = draft?.time ?? useTransportStore.getState().time;
   const at = draft?.at ?? (point && { t: time, point });
-  const [all, file] = await Promise.all([sourceOf(layer, created !== null || !!draft, at), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
-  if (useProjectStore.getState().template?.ref.id !== project) return false;
+  const [all, file] = await Promise.all([sourceOf(layer, revision, created !== null || !!draft, at), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
+  if (useProjectStore.getState().revision !== revision || useProjectStore.getState().template !== cur.source) return false;
   const source = all.filter((i) => (i.id === 'skin') === (skin !== null));
   if (source.length === 0 || (modelId !== null && !file)) {
     notify('error', i18next.t(skin ? 'anim.skinPaint.notReady' : modelId !== null ? 'anim.modelEdit.notReady' : 'anim.texturePaint.notReady'));
