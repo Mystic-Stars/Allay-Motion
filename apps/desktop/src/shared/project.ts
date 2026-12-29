@@ -5,6 +5,7 @@ import { RenderModeSchema, shaderSettingsSchema, SkinValueSchema, VideoValueSche
 import { z } from 'zod';
 import { AnimationDocSchema } from './animation/schema';
 import { ProjectMediaHintsSchema } from './project-media';
+import { ProjectLockSchema } from './project-lock';
 import { DEFAULT_KEY_COLOR, ExportPresetSchema, KeyColorSchema } from './export';
 
 export const PROJECT_FORMAT_VERSION = 1;
@@ -68,6 +69,7 @@ export const ProjectDataSchema = z.strictObject({
   /** 仅用于重新取 asset: 图片，不允许凭此覆盖该模板。 */
   assetSource: AssetSourceSchema.optional(),
   mediaHints: ProjectMediaHintsSchema.optional(),
+  dependencyLock: ProjectLockSchema.optional(),
   offlineImages: OfflineImagesSchema.optional(),
   /**
    * 自建动画的文档（docs/animation-editor.md 5.1）。有它时工程的模板就是从它生成的，template 只是它的标识；
@@ -97,6 +99,7 @@ export const ProjectFileSchema = z.looseObject({
   resourceHint: z.array(z.string().max(200)).max(64).catch([]).default([]),
   assetSource: AssetSourceSchema.optional().catch(undefined),
   mediaHints: ProjectMediaHintsSchema.optional().catch(undefined),
+  dependencyLock: ProjectLockSchema.optional(),
   /** 每张图的本机授权凭据与内容摘要，旧工程和外来工程保留引用、等用户重新选择。 */
   imageProofs: z.record(z.string().max(112), ImageProof).optional().catch(undefined),
   /** 自建动画；坏了时整个工程打不开（catch 成 undefined 会把动画工程当成缺了模板的普通工程） */
@@ -134,7 +137,7 @@ export type ProjectOpenResult = { canceled: true } | ProjectOpenFailure | Opened
 /** 从恢复文件找回的工程：没存过的、原文件已经不在的没有句柄（保存时重新选位置） */
 export type ProjectRecoverResult = ProjectOpenFailure | (Omit<OpenedProject, 'handle' | 'name'> & { handle: string | null; name: string | null });
 
-export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' | 'save-too-large' | 'backup-failed' } | { canceled?: false; ok: true; handle: string; name: string; mediaHints?: ProjectData['mediaHints'] };
+export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' | 'save-too-large' | 'backup-failed' } | { canceled?: false; ok: true; handle: string; name: string; mediaHints?: ProjectData['mediaHints']; dependencyLock?: ProjectData['dependencyLock'] };
 
 /** 工程是哪一种：模板工程、自建动画、封面（带 cover 的动画文档） */
 export const PROJECT_KINDS = ['template', 'animation', 'cover'] as const;

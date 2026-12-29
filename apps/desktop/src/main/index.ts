@@ -471,7 +471,7 @@ if (!app.requestSingleInstanceLock()) {
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
     const presets = new PresetStore(userData, log, undefined, { grants, templates });
-    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, models, videos, recovery, trustedScripts });
+    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, models, videos, recovery, trustedScripts, lockSource: { templates, resources } });
     registrar.handle(IPC.host.services, () => services.list());
     registrar.handle(IPC.host.serviceAction, (_event, id, action) => services.act(id, action));
     registrar.handle(IPC.editorDrafts.list, async () => DraftListSchema.parse(await editorDrafts.list()));

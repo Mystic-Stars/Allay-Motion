@@ -23,6 +23,7 @@ import { checkpointRecoveredProject } from './recovery';
 import { selectCover } from '../cover/selection';
 import { hasUnsavedWork } from './unsaved';
 import { joinNotices, openedShaderNotices } from '../shaders/state';
+import { keepTemplateValues, lockAtOpen, projectValues, watchProjectLock } from './dependencyLocks';
 
 const t = (key: string, vars?: Record<string, unknown>) => i18next.t(key, vars ?? {});
 
@@ -36,17 +37,21 @@ function resourceHint(): string[] {
 export function projectData(s = useProjectStore.getState()): ProjectData | null {
   if (!s.template) return null;
   const fps = s.output.fps as ProjectData['output']['fps'];
+  const diff = Object.fromEntries(Object.entries(diffFromDefaults(s.template.params, s.params, { locale: i18next.language })).filter(([k]) => !(s.template!.animation && k === DOC_PARAM)));
   const mediaHints = new Map([...(s.savedMediaHints ?? []), ...(s.template.mediaHints ?? [])].map((h) => [h.kind + ':' + h.id, h]));
   return {
     name: s.name ?? t('project.untitled'),
-    template: s.template.ref,
+    template: s.template.storedProject?.ref ?? s.template.ref,
     // 自建动画的文档参数不存（文档本身存在 animation 里）
-    params: { ...Object.fromEntries(Object.entries(diffFromDefaults(s.template.params, s.params, { locale: i18next.language })).filter(([k]) => !(s.template!.animation && k === DOC_PARAM))), ...s.template.offlineStructures },
+    params: projectValues(s.template, s.params, diff),
     output: { width: s.output.width, height: s.output.height, fps },
     export: s.exportSettings,
     preview: { background: useUiStore.getState().settings.editor.background },
     audio: { spatial: useUiStore.getState().settings.editor.spatialAudio },
-    resourceHint: resourceHint(),
+    resourceHint: s.dependencyLock?.stack
+      ? [...resourceHint().filter((hint) => hint === 'builtin'), ...s.dependencyLock.stack.map((layer) => layer.kind === 'vanilla' ? 'vanilla' : ('pack:' + layer.name).slice(0, 200))].slice(0, 64)
+      : resourceHint().map((hint) => hint.slice(0, 200)).slice(0, 64),
+    ...(s.dependencyLock && { dependencyLock: s.dependencyLock }),
     // 自建动画：存最后一份合法的文档（代码视图里没改完的文本不进工程文件）
     ...(s.template.animation ? { animation: s.template.animation.doc } : {}),
     ...(s.template.animation && s.template.assets && 'id' in s.template.assets && { assetSource: s.template.assets }),
@@ -151,6 +156,7 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
     }
   }
   if (data.mediaHints) template = { ...template, mediaHints: data.mediaHints };
+  template = keepTemplateValues(template, data, params);
   if (exact && !exact()) return false;
   // 恢复草稿时先确认文件和模板都读得出，再询问是否放下手头的工程。
   if (confirmIfCurrent && (!confirmIfCurrent() || !(await confirmDiscard()) || !confirmIfCurrent())) return false;
@@ -164,6 +170,7 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
     handle: result.handle,
     locale: i18next.language,
     shader: data.shader,
+    dependencyLock: lockAtOpen(data, template.ref, resourceHint()),
     unsaved: recovered,
   });
   clearHistory();
@@ -184,8 +191,10 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
   const now = resourceHint();
   const same = now.length === data.resourceHint.length && now.every((h, i) => h === data.resourceHint[i]);
   if (!same && data.resourceHint.length > 0) infos.push(t('project.resourceHint'));
-  if (result.missingFiles.length > 0) notify('error', joinNotices([t(result.data.offlineImages ? 'mediaFlow.missingFiles' : 'project.missingFiles', { keys: result.missingFiles.slice(0, 4).join(', ') }), ...infos]));
-  else if (infos.length > 0) notify('info', joinNotices(infos));
+  if (result.missingFiles.length > 0) infos.unshift(t(result.data.offlineImages ? 'mediaFlow.missingFiles' : 'project.missingFiles', { keys: result.missingFiles.slice(0, 4).join(', ') }));
+  const show = (messages: string[]) => notify(result.missingFiles.length > 0 ? 'error' : 'info', joinNotices(messages));
+  if (infos.length > 0) show(infos);
+  watchProjectLock(projectData, true, (message) => show([...infos, message]));
   return true;
 }
 
@@ -284,7 +293,10 @@ export async function saveProject(as = false, grant?: string): Promise<{ handle:
     return null;
   }
   const current = now.revision === revision && !pendingCode();
-  if (current) now.markSaved(r.name, r.handle, r.mediaHints);
+  if (current) {
+    now.markSaved(r.name, r.handle, r.mediaHints, r.dependencyLock);
+    watchProjectLock(projectData, false);
+  }
   notify('info', t(current ? 'project.saved' : 'project.savedEarlier', { name: r.name }));
   return { handle: r.handle, current };
 }

@@ -12,6 +12,7 @@ import { archiveName } from '../resources/archive-stack';
 import { ArchiveFailure, readArchive, writeArchive, type ArchiveEntry, type ArchiveManifest } from './archive-format';
 import { ArchiveMedia, stagedFile, type ArchiveLibraries, type MediaRecord } from './archive-media';
 import { checkArchiveReferences, compareStack, compareTemplates, inventorySkins, resolveArchiveProject, type ArchiveTemplates } from './archive-locks';
+import { projectLock } from './project-lock';
 
 interface ArchiveOptions extends ArchiveLibraries {
   appVersion: string;
@@ -48,6 +49,13 @@ export class ProjectArchive {
   constructor(private readonly options: ArchiveOptions) {}
 
   async run(request: ArchiveRequest): Promise<ArchiveResult> {
+    // 普通工程的只读核对不创建或覆盖打包计划，可以和打包对话框同时存在。
+    if (request.action === 'dependencies') {
+      try {
+        const current = await projectLock(request.data, this.options, request.refresh ? 'refresh' : 'check');
+        return ArchiveResultSchema.parse({ status: 'dependencies', current });
+      } catch { return { status: 'error', error: 'read' }; }
+    }
     if (this.busy) return { status: 'error', error: 'busy' };
     this.busy = true;
     try {
@@ -59,7 +67,7 @@ export class ProjectArchive {
     } finally { this.busy = false; }
   }
 
-  private async handle(req: ArchiveRequest): Promise<ArchiveResult> {
+  private async handle(req: Exclude<ArchiveRequest, { action: 'dependencies' }>): Promise<ArchiveResult> {
     if (req.action === 'review') return this.review(req.data, req.locale);
     if (req.action === 'choose') {
       const path = await this.options.choose();
@@ -79,7 +87,10 @@ export class ProjectArchive {
   private async review(input: ProjectData, locale: string): Promise<ArchiveResult> {
     const { data, refs, locks } = await resolveArchiveProject(input, this.options.templates, locale);
     if (refs.length > MAX_ARCHIVE_MEDIA) throw new ArchiveFailure('too-large');
-    const stack = await this.options.resources.archiveStack();
+    const actualStack = await this.options.resources.archiveStack();
+    const expected = data.dependencyLock && await projectLock(data, this.options, 'save');
+    const stack = expected?.stack ?? actualStack;
+    const locked = expected?.templates.map(({ id, version, hash }) => ({ id, version, hash })) ?? locks;
     const previous = new Map(data.mediaHints?.map((h) => [h.kind + ':' + h.id, h]));
     const library = new ArchiveMedia(this.options);
     const records: MediaRecord[] = [];
@@ -90,12 +101,12 @@ export class ProjectArchive {
     }
     const token = randomUUID();
     const manifest: ArchiveManifest = {
-      formatVersion: 1, appVersion: this.options.appVersion, data, templates: locks, stack, media: records.map((r) => r.entry),
+      formatVersion: 1, appVersion: this.options.appVersion, data, templates: locked, stack, media: records.map((r) => r.entry),
     };
     this.plan = { action: 'save', token, expires: expires(), manifest, records };
     return { status: 'review', report: {
       mode: 'save', token, name: data.name, appVersion: manifest.appVersion, hasScript: hasScript(data),
-      templates: compareTemplates(locks, locks), ...compareStack(stack, stack),
+      templates: compareTemplates(locked, locks), ...compareStack(stack, actualStack),
       media: records.map((r, i) => row(r, !!refs[i]?.previewOnly)),
     } };
   }
@@ -126,6 +137,13 @@ export class ProjectArchive {
     });
     const data = remapProjectMedia(manifest.data, changes, defs);
     delete data.mediaHints;
+    delete data.dependencyLock;
+    // 兼容旧工程的提示只从本次核对过的无路径记录生成，不能把旧电脑上的目录名带给接收者。
+    data.resourceHint = [
+      ...(data.resourceHint.includes('builtin') ? ['builtin'] : []),
+      ...manifest.stack.map((l) => l.kind === 'vanilla' ? 'vanilla' : ('pack:' + l.name).slice(0, 200)),
+    ].slice(0, 64);
+    if (data.shader?.name) data.shader.name = archiveName(data.shader.name);
     if (!data.animation) delete data.assetSource;
     const outgoing = { ...manifest, data, media };
     checkArchiveReferences(outgoing, defs);
@@ -179,6 +197,7 @@ export class ProjectArchive {
         data = ProjectDataSchema.parse(mapped);
         const ready = await resolveArchiveProject(data, this.options.templates);
         if (compareTemplates(manifest.templates, ready.locks).some((l) => l.state !== 'match')) throw new ArchiveFailure('template');
+        data.dependencyLock = { formatVersion: 1, templates: ready.graph, stack: manifest.stack };
       });
       this.plan = undefined;
       return { status: 'restored', data, count };

@@ -1,5 +1,35 @@
 {
   "archiveFlow": {
+    "lock": {
+      "loading": "Checking template and resource versions…",
+      "failed": "Could not verify versions. Refresh to retry.",
+      "match": "Template and resource versions match",
+      "differences": "Versions · {{issues}} items to check",
+      "explain": "Enabled resource layers are listed from bottom to top. The preview may differ. Restore the original templates or resources and refresh. Saving preserves the original records.",
+      "notice": "Template or resource differences ({{issues}}) may affect the preview. Check File → Project media.",
+      "current": "Local preview",
+      "expected": "Saved in project",
+      "check": "Status",
+      "absent": "No record",
+      "unverified": "No fingerprint",
+      "unknownStack": "The resource stack could not be verified. Refresh or select the original game assets and packs again.",
+      "findTemplate": "Find in library",
+      "findStack": "Resource stack",
+      "usedIn": "Used by",
+      "adopt": "Use local versions",
+      "confirmTitle": "Use the current local versions?",
+      "confirmBody": "Update template versions, effective parameters and the resource stack record to match this preview. Unsupported parameters may be removed. You can undo this change. Save to write it to the project.",
+      "adopted": "Local versions adopted. You can undo this.",
+      "stale": "The project or media changed again. Check the versions again.",
+      "state": {
+        "match": "Matches",
+        "changed": "Content or version differs",
+        "missing": "Unavailable",
+        "added": "Added",
+        "order": "Order changed",
+        "unknown": "Unverified"
+      }
+    },
     "menu": "Pack or move a project…",
     "title": "Pack or move a project",
     "intro": "Save this project and files you can share as an .allaypack, or inspect a package you received. Inspection leaves your current project untouched.",

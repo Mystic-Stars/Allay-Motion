@@ -31,6 +31,7 @@ import type { Logger } from '../logger';
 import { jsonText, writeJsonAtomic } from '../settings-store';
 import type { RecoveryStore } from './recovery';
 import { ProjectHistory } from './history';
+import { projectLock, type LockSource } from './project-lock';
 import { z } from 'zod';
 import { UserVideoStore } from '../resources/videos';
 import { UserSkinStore } from '../resources/skins';
@@ -52,6 +53,7 @@ export interface ProjectServiceOptions {
   skins?: UserSkinStore;
   videos?: UserVideoStore;
   models?: UserModelStore;
+  lockSource?: LockSource;
   /** 崩溃恢复的副本（不给就没有恢复） */
   recovery?: RecoveryStore;
   /** 存盘时记下工程里认过的脚本 */
@@ -225,6 +227,7 @@ export class ProjectService {
       audio: file.audio,
       resourceHint: file.resourceHint,
       ...(file.mediaHints && { mediaHints: file.mediaHints }),
+      ...(file.dependencyLock && { dependencyLock: file.dependencyLock }),
       ...(file.assetSource && animation && { assetSource: file.assetSource }),
       ...(missingFiles.length > 0 && { offlineImages }),
       ...(animation ? { animation } : {}),
@@ -291,7 +294,7 @@ export class ProjectService {
   /** 写到一个路径（来自主进程的保存对话框或已有句柄） */
   saveTo(path: string, data: ProjectData): Promise<ProjectSaveResult> {
     return this.serial(async () => {
-      const file = await this.toFile(data);
+      const file = await this.toFile(data, true);
       // 打开时会拒绝超过上限的文件：宁可现在说存不下，也不写一份打不开的，更不能盖掉原来那份
       const serialized = jsonText(file);
       if (Buffer.byteLength(serialized) > MAX_PROJECT_BYTES) return { ok: false, error: 'save-too-large' } as const;
@@ -310,13 +313,21 @@ export class ProjectService {
       }
       const handle = this.register(path);
       await this.remember(path, projectKind(data));
-      return { ok: true, handle, name: basename(path, extname(path)), ...(file.mediaHints && { mediaHints: file.mediaHints }) } as const;
+      return { ok: true, handle, name: basename(path, extname(path)), ...(file.mediaHints && { mediaHints: file.mediaHints }),
+        ...(file.dependencyLock && { dependencyLock: file.dependencyLock }) } as const;
     });
   }
 
   /** 界面交来的内容 → 磁盘上的：file: 引用换成本机路径 */
-  private async toFile(raw: ProjectData) {
+  private async toFile(raw: ProjectData, saved = false) {
     const data = withOfflineImages(raw);
+    // 恢复稿只带已有记录。资源盘暂不可用时优先保住工程，保留原记录并让界面提示核验。
+    const dependencyLock = saved && this.opts.lockSource
+      ? await projectLock(data, this.opts.lockSource, 'save').catch(() => {
+        this.opts.log.warn('project', 'dependency versions could not be verified');
+        return data.dependencyLock ?? { formatVersion: 1 as const, templates: [], stack: null };
+      })
+      : data.dependencyLock;
     const mediaHints = await libraryHints(this.opts.userDataDir, this.opts.models, data);
     const imageProofs: NonNullable<ProjectFile['imageProofs']> = {};
     const params: Record<string, Json> = {};
@@ -363,6 +374,7 @@ export class ProjectService {
       files,
       resourceHint: data.resourceHint,
       ...(mediaHints.length && { mediaHints }),
+      ...(dependencyLock && { dependencyLock }),
       ...(data.assetSource && animation && { assetSource: data.assetSource }),
       ...(Object.keys(imageProofs).length > 0 && { imageProofs }),
       // 自建动画（docs/animation-editor.md 5.1）：旧工程没有这一项

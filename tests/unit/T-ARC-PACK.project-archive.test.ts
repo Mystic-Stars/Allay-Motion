@@ -93,6 +93,28 @@ function host(name: string, stack: ArchiveStack[] = []) {
 }
 
 describe('T-ARC-PACK 工程迁移', () => {
+  it('T-ARC-LOCK-12 普通工程转工程包再跨机还原，原有资源栈记录不随本机变化，也不复制本机路径', async () => {
+    const original: ArchiveStack[] = [{ kind: 'pack', name: 'Original', version: '23', hash: 'a'.repeat(64) }];
+    const a = host('author', [{ kind: 'pack', name: 'Original', version: '23', hash: 'b'.repeat(64) }]);
+    const b = host('reader');
+    const data: ProjectData = {
+      ...project(), dependencyLock: { formatVersion: 1, templates: [], stack: original },
+      resourceHint: ['pack:C:/private/preflight'], shader: { name: 'C:/private/lighting.zip', packId: 'f'.repeat(64), enabled: false, options: {} },
+    };
+    const review = await a.review(data);
+    expect(review.stackMatches).toBe(false);
+    expect(review.stack[0]).toMatchObject({ state: 'changed', hash: original[0]!.hash });
+    expect(await a.save(review.token, [])).toMatchObject({ status: 'saved' });
+    const raw = (await readArchive(path)).manifest;
+    expect(raw.data.dependencyLock).toBeUndefined();
+    expect(raw.data.resourceHint).toEqual(['pack:Original']);
+    expect(raw.data.shader?.name).toBe('lighting.zip');
+    expect(JSON.stringify(raw)).not.toContain('C:/private');
+    expect(raw.stack).toEqual(original);
+    const incoming = await b.choose();
+    expect(incoming.stack[0]?.state).toBe('missing');
+    expect(await b.restore(incoming.token)).toMatchObject({ status: 'restored', data: { dependencyLock: data.dependencyLock } });
+  });
   it('T-ARC-PACK-20 预检后本地复用素材被移除须重查，不接受旧清单的匹配结果', async () => {
     const a = host('a');
     const b = host('b');

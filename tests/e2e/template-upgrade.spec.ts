@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { ProjectFileSchema } from '../../apps/desktop/src/shared/project';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
@@ -12,6 +13,55 @@ import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
 const ID = 'allay.builtin.boss-bar';
 const OLD = '1.0.0';
 const PRESET = 'v0.2.0 的预设';
+
+test('T-ARC-LOCK-10 预览升级后保存保留原版本，工程素材明确采用后可撤销', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const file = join(dir, 'original.allay');
+  const disk = () => ProjectFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  writeFileSync(file, JSON.stringify({
+    formatVersion: 1, name: 'original', template: { id: ID, version: OLD },
+    params: { names: 'before', retiredField: 'preserve' },
+  }));
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file }, { args: [file] });
+  const control = (id: string) => page.getByTestId(id);
+  const save = async () => {
+    await page.evaluate(() => window.__allayTest!.dispatch('saveProject'));
+    await expect(control('project-dirty')).toHaveCount(0);
+  };
+  try {
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.project().ref?.id)).toBe(ID);
+    await ready(page);
+    const local = await page.evaluate(() => window.__allayTest!.project().ref!.version);
+    expect(local).not.toBe(OLD);
+    await page.evaluate(() => window.__allayTest!.setParams({ names: 'edited' }));
+    await expect(control('project-dirty')).toBeVisible();
+    await save();
+    expect(disk()).toMatchObject({ template: { version: OLD }, params: { names: 'edited', retiredField: 'preserve' } });
+    await control('project-menu').click();
+    await control('menu-project-media').click();
+    await expect(control('project-lock-panel')).toContainText(ID + '@' + OLD);
+    await expect(control('project-lock-panel')).toContainText(ID + '@' + local);
+    await control('project-lock-adopt').click();
+    await control('confirm-cancel').click();
+    await expect(control('project-dirty')).toHaveCount(0);
+    await control('project-lock-adopt').click();
+    await control('project-lock-confirm').click();
+    await expect(control('project-dirty')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(control('project-media-dialog')).toHaveCount(0);
+    await save();
+    expect(disk().template.version).toBe(local);
+    expect(disk().dependencyLock?.templates[0]?.hash).toMatch(/^[a-f0-9]{64}$/);
+    await page.evaluate(() => window.__allayTest!.dispatch('undo'));
+    await expect(control('project-dirty')).toBeVisible();
+    await save();
+    expect(disk()).toMatchObject({ template: { version: OLD }, params: { names: 'edited', retiredField: 'preserve' } });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
 
 async function ready(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.__allayTest!.previewUpToDate()), { timeout: 30_000 }).toBe(true);

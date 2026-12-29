@@ -1,6 +1,6 @@
 // 渲染进程里的模板来源：经 window.allay.templates 向主进程要（内置和用户模板走同一条路，AGENTS.md 硬性规则 5），
 // 交给引擎的是“生效 manifest + 源码文本”（派生模板已套上 overrides，代码来自基模板，04-templates.md 4.7）。
-import { effectiveManifest, localize, type LocalizedString, type ParamDef, type TemplateManifest } from '@allay/template-sdk';
+import { effectiveManifest, localize, type LocalizedString, type ParamDef, type ParamValues, type TemplateManifest } from '@allay/template-sdk';
 import type { AnimationDoc } from '../../shared/animation/schema';
 import type { TemplateBundle } from '../../shared/templates';
 import type { ProjectMediaHint } from '../../shared/project-media';
@@ -22,6 +22,9 @@ export interface TemplateSource {
   /** 只在这个工程里有效。模板预览沿用默认结构，但在用户确认换结构之前一直保留原编号。 */
   offlineStructures?: Record<string, string>;
   mediaHints?: ProjectMediaHint[];
+  /** 打开时记录旧版原值。临时预览用的模板可能删掉了某些字段，或以新的范围钳制了它们。 */
+  storedProject?: { ref: TemplateSource['ref']; raw: ParamValues; shown: ParamValues };
+  adoptedVersions?: boolean;
   /**
    * 自建动画（docs/animation-editor.md）：有它时这个模板是从动画文档生成的（code 是生成物），
    * 编辑器显示动画工作区。text 是文档的原文（唯一的真相），doc 是最后一份合法的文档（code 由它生成），

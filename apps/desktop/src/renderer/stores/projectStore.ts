@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
 import type { TemplateSource } from '../templates/catalog';
 import type { ProjectMediaHint } from '../../shared/project-media';
+import type { ProjectLock } from '../../shared/project-lock';
 import { DOC_PARAM } from '../../shared/animation/schema';
 import { activeCoverDoc } from '../../shared/animation/cover-versions';
 
@@ -90,6 +91,8 @@ interface ProjectState {
   savedRevision: number;
   /** 最近一次保存时由主进程补全的模型、声音摘要。不单独记进撤销历史。 */
   savedMediaHints?: ProjectMediaHint[] | undefined;
+  /** 记录工程原来的依赖。普通保存只补齐新引用，用户采用本机版本才替换原记录。 */
+  dependencyLock?: ProjectLock;
   /** 上次新建、打开、保存之后，有没保存的内容被换模板替换掉了（只能靠撤销找回） */
   leftWork: boolean;
   /** 最近一次转为模板、更新回原模板的那份动画文本：和它一样的动画已经存在模板库里，丢了不可惜 */
@@ -122,8 +125,8 @@ interface ProjectState {
    * 新建或打开工程：重置名字、句柄，清空撤销历史。
    * 打开有光影设置的工程时按工程覆盖，旧工程和新建工程沿用应用设置。
    */
-  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined; /** 装进来就算没保存（从恢复文件找回的） */ unsaved?: boolean }): void;
-  markSaved(name: string, handle: string, mediaHints?: ProjectMediaHint[]): void;
+  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined; dependencyLock?: ProjectLock; /** 装进来就算没保存（从恢复文件找回的） */ unsaved?: boolean }): void;
+  markSaved(name: string, handle: string, mediaHints?: ProjectMediaHint[], dependencyLock?: ProjectLock): void;
   /** 这份动画文本已经写进模板库 */
   markKept(text: string): void;
 }
@@ -131,11 +134,12 @@ interface ProjectState {
 export const DEFAULT_OUTPUT: OutputSettings = { width: 1920, height: 1080, fps: 60 };
 export const DEFAULT_EXPORT: ExportSettings = { preset: 'prores4444', quality: 'standard', shutterAngle: 180, key: '#00FF00' };
 
-type Tracked = Pick<ProjectState, 'template' | 'params' | 'origin'> & { output?: OutputSettings };
+type Tracked = Pick<ProjectState, 'template' | 'params' | 'origin' | 'dependencyLock'> & { output?: OutputSettings };
 
 // 普通模板不写入 output 字段，恢复快照时保留当前输出设置。
 function snapshot(s: ProjectState): Tracked {
-  return { template: s.template, params: s.params, origin: s.origin, ...(s.template?.animation && { output: s.output }) };
+  return { template: s.template, params: s.params, origin: s.origin, ...(s.template?.animation && { output: s.output }),
+    ...(s.dependencyLock && { dependencyLock: s.dependencyLock }) };
 }
 
 function sameSnapshot(a: Tracked, b: Tracked): boolean {
@@ -161,7 +165,9 @@ export const useProjectStore = create<ProjectState>()(
       origin: UI_ORIGIN,
       setTemplate: (template, params = {}, locale = 'en') =>
         set((s) => ({
-          template,
+          // 同一模板套预设不能顺手把暂时预览的新版记成原工程版本。
+          template: !template.animation && s.template?.storedProject && template.ref.id === s.template.ref.id
+            ? { ...template, storedProject: s.template.storedProject } : template,
           params: sanitizeParams(template.params, withDoc(template, params), { locale }),
           revision: s.revision + 1,
           structureRevision: s.structureRevision + 1,
@@ -228,12 +234,16 @@ export const useProjectStore = create<ProjectState>()(
             structureRevision: s.structureRevision + 1,
             savedRevision: next.unsaved ? -1 : revision,
             savedMediaHints: undefined,
+            dependencyLock: next.dependencyLock,
             leftWork: false,
             keptText: null,
             origin: UI_ORIGIN,
           };
         }),
-      markSaved: (name, handle, savedMediaHints) => set((s) => ({ name, handle, savedRevision: s.revision, leftWork: false, savedMediaHints })),
+      markSaved: (name, handle, savedMediaHints, dependencyLock) => set((s) => ({
+        name, handle, savedRevision: s.revision, leftWork: false, savedMediaHints,
+        dependencyLock: dependencyLock ?? s.dependencyLock,
+      })),
       markKept: (keptText) => set({ keptText }),
     }),
     {
@@ -251,7 +261,7 @@ export function isDirty(s: Pick<ProjectState, 'revision' | 'savedRevision'>): bo
 /** 眼前这份内容没保存、丢了可惜（不看之前换掉的，那部分见 leftWork） */
 export function hasOwnWork(s: Pick<ProjectState, 'revision' | 'savedRevision' | 'handle' | 'template' | 'params' | 'output' | 'keptText'>): boolean {
   if (!isDirty(s) || !s.template) return false;
-  if (s.handle) return true;
+  if (s.handle || s.template.adoptedVersions || s.template.storedProject) return true;
   const { width, height, fps } = s.output;
   if (width !== DEFAULT_OUTPUT.width || height !== DEFAULT_OUTPUT.height || fps !== DEFAULT_OUTPUT.fps) return true;
   if (s.template.animation) return s.template.animation.text !== s.keptText;
@@ -405,15 +415,33 @@ export function ifRevision<T>(baseRevision: number | undefined, fn: () => T): T 
  */
 export function hotSwapTemplate(next: TemplateSource, params: ParamValues, remap: (old: TemplateSource, values: ParamValues) => ParamValues): void {
   const same = (t: TemplateSource | null) => !!t && t.ref.id === next.ref.id && t.ref.version === next.ref.version;
+  const lock = useProjectStore.getState().dependencyLock;
+  // 热重载不等于接受新依赖。用旧版仍可识别的原始值加上用户真正改过的参数，保留在工程一侧。
+  const versioned = (before: TemplateSource, values: ParamValues, shown: ParamValues): TemplateSource => {
+    if (before.animation || (!before.storedProject && !lock?.templates.some((l) => l.id === before.ref.id))) return next;
+    const original = before.storedProject;
+    const raw = { ...original?.raw };
+    for (const [key, value] of Object.entries(values)) {
+      if (!original || !sameValue(value, original.shown[key])) raw[key] = value;
+    }
+    return { ...next, storedProject: { ref: original?.ref ?? before.ref, raw, shown },
+      ...(before.offlineStructures && { offlineStructures: before.offlineStructures }),
+      ...(before.mediaHints && { mediaHints: before.mediaHints }) };
+  };
   const temporalApi = useProjectStore.temporal;
   const tracking = temporalApi.getState().isTracking;
   if (tracking) temporalApi.getState().pause();
   try {
-    useProjectStore.setState((s) => ({ template: next, params, revision: s.revision + 1, structureRevision: s.structureRevision + 1 }));
+    useProjectStore.setState((s) => ({ template: s.template ? versioned(s.template, s.params, params) : next,
+      params, revision: s.revision + 1, structureRevision: s.structureRevision + 1 }));
   } finally {
     if (tracking) temporalApi.getState().resume();
   }
-  const fix = <S extends Partial<Tracked>>(st: S): S => (st.template && same(st.template) && st.params ? { ...st, template: next, params: remap(st.template, st.params) } : st);
+  const fix = <S extends Partial<Tracked>>(st: S): S => {
+    if (!st.template || !same(st.template) || !st.params) return st;
+    const values = remap(st.template, st.params);
+    return { ...st, template: versioned(st.template, st.params, values), params: values };
+  };
   temporalApi.setState((ts) => ({ pastStates: ts.pastStates.map(fix), futureStates: ts.futureStates.map(fix) }));
   if (gestureBefore && same(gestureBefore.template)) gestureBefore = fix(gestureBefore);
 }
