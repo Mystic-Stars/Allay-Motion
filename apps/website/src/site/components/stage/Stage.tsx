@@ -349,7 +349,7 @@ function ScrollStage({ requestPick }: { requestPick?: { id: string; seq: number 
   }, [driving, story, pickIds, total, cutFrame]);
 
   const viewer = (
-    <div className="studio-bezel">
+    <div className="studio-bezel pointer-events-auto">
       <span className="viewfinder-corners" aria-hidden="true" />
       <LiveViewer
         autoCycle
@@ -373,7 +373,8 @@ function ScrollStage({ requestPick }: { requestPick?: { id: string; seq: number 
       </div>
       <div className="pointer-events-none sticky top-0 z-20 -mt-[100svh] h-[100svh] overflow-hidden" style={{ perspective: '1600px' }}>
         {wide && (
-          <div className="pointer-events-auto absolute top-[calc(50%+var(--nav-h)/2)] right-[var(--gutter)] w-[min(51vw,860px)] -translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
+          // 透视旋转时部分按钮会落到定位平面后面。外层沿用 pointer-events-none，只让随画面转动的面板接收点击。
+          <div className="absolute top-[calc(50%+var(--nav-h)/2)] right-[var(--gutter)] w-[min(51vw,860px)] -translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
             <div ref={monitorRef} className="relative will-change-transform" style={{ transformStyle: 'preserve-3d', transformOrigin: '58% 50%' }}>
               <span data-allay-anchor="hero" data-allay-yield data-allay-until={SECTION.workflow} className="absolute top-[-9%] left-[-4%] size-1" aria-hidden="true" />
               {viewer}

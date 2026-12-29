@@ -136,6 +136,38 @@ test('T-WEB-2 交互链路：首屏与分镜切换、1:1 真实桌面编辑器�
   await expect(layerZero).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('T-WEB-2a 首屏监视器立起时，模板按钮的中心始终能收到指针事件', async () => {
+  const trial = await launch();
+  try {
+    const { page } = trial;
+    const hero = page.getByTestId('hero-viewer');
+    await expect(hero).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+    const chip = hero.locator('[data-template="allay.builtin.chunk-rise"]');
+    // 真实点击可能正好落在终态。逐帧核对过渡中的命中对象，不能让透明的父平面截走输入。
+    const sample = await chip.evaluate(async (button) => {
+      const stage = button.closest<HTMLElement>('[data-motion="stage"]')!;
+      const story = stage.querySelector<HTMLElement>('[data-tl-clip="workflow"]')!;
+      window.scrollTo({ top: scrollY + story.getBoundingClientRect().top, behavior: 'instant' });
+      let moving = 0;
+      for (;;) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const settled = stage.dataset.settled === 'true';
+        if (!settled) moving++;
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        if (!button.contains(hit)) return { moving, blocked: hit?.getAttribute('class') ?? 'outside' };
+        if (settled && stage.dataset.pose === 'story') return { moving, blocked: null };
+      }
+    });
+    expect(sample.blocked).toBeNull();
+    expect(sample.moving).toBeGreaterThan(0);
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await closeSession(trial);
+  }
+});
+
 test('T-WEB-3 剪辑点接缝：快速滚过剪辑点后自动落定终态并显露开场白，不遮挡后续点击', async () => {
   const { page } = s;
   const cut = page.locator('#cut');
