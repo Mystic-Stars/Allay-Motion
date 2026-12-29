@@ -363,10 +363,15 @@ test('T-UX-7 改快捷键：新按键经 dispatcher 触发命令；冲突、保�
     await expect(page.locator('[data-testid^="shortcut-row-"]')).toHaveCount(1);
     await page.getByTestId('shortcut-search').fill('');
 
-    // 安全框参考线本来没有快捷键：录一个 G
+    // G 现在是动画的移动工具。录给参考线时必须先确认冲突，不能静默抢走原绑定。
     await expect(page.getByTestId('shortcut-row-guides')).toHaveAttribute('data-shortcut', '');
+    await expect(page.getByTestId('shortcut-row-animMove')).toHaveAttribute('data-shortcut', 'G');
     await page.getByTestId('shortcut-edit-guides').click();
     await page.keyboard.press('KeyG');
+    await expect(page.getByTestId('shortcut-conflict-prompt')).toContainText('移动');
+    await expect(page.getByTestId('shortcut-row-guides')).toHaveAttribute('data-shortcut', '');
+    await page.getByTestId('shortcut-conflict-replace').click();
+    await expect(page.getByTestId('shortcut-row-animMove')).toHaveAttribute('data-shortcut', '');
     await expect(page.getByTestId('shortcut-row-guides')).toHaveAttribute('data-shortcut', 'G');
 
     // 保留键：不允许
@@ -375,7 +380,7 @@ test('T-UX-7 改快捷键：新按键经 dispatcher 触发命令；冲突、保�
     await expect(page.getByTestId('shortcut-reserved')).toBeVisible();
     await expect(page.getByTestId('shortcut-row-guides')).toHaveAttribute('data-shortcut', 'G');
 
-    // 冲突：L 已经是“循环开关”的；先取消，再替换
+    // 另一次冲突选择取消，保留 L 与刚录好的 G。
     await page.getByTestId('shortcut-edit-guides').click();
     await page.keyboard.press('KeyL');
     await expect(page.getByTestId('shortcut-conflict-prompt')).toBeVisible();
@@ -391,7 +396,7 @@ test('T-UX-7 改快捷键：新按键经 dispatcher 触发命令；冲突、保�
     await page.getByTestId('shortcut-edit-settings').click();
     await page.keyboard.press('Control+Shift+KeyP');
     await expect(page.getByTestId('shortcut-row-settings')).toHaveAttribute('data-shortcut', 'Ctrl+Shift+P');
-    await expect.poll(() => readSettings(dir).ui.shortcuts).toEqual({ guides: 'G', settings: 'Ctrl+Shift+P' });
+    await expect.poll(() => readSettings(dir).ui.shortcuts).toEqual({ guides: 'G', animMove: null, settings: 'Ctrl+Shift+P' });
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
 
@@ -423,6 +428,7 @@ test('T-UX-7 改快捷键：新按键经 dispatcher 触发命令；冲突、保�
     await page.keyboard.press('Control+Shift+KeyP');
     await page.getByTestId('settings-tab-shortcuts').click();
     await page.getByTestId('shortcut-reset-all').click();
+    await expect(page.getByTestId('shortcut-row-animMove')).toHaveAttribute('data-shortcut', 'G');
     await expect(page.getByTestId('shortcut-row-settings')).toHaveAttribute('data-shortcut', 'Ctrl+,');
     await expect(page.getByTestId('shortcut-row-guides')).toHaveAttribute('data-shortcut', '');
     await expect.poll(() => readSettings(dir).ui.shortcuts).toEqual({});
