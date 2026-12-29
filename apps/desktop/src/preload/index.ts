@@ -7,6 +7,7 @@ import type { ResourceState } from '../shared/resources';
 import type { UiSettings } from '../shared/settings';
 import type { TemplateDevChange } from '../shared/templates';
 import type { HostCommandRequest } from '../shared/host-commands';
+import type { ServiceActivity } from '../shared/service-activity';
 import type { ModelToolState } from '../shared/model-tool';
 import type { UpdateState } from '../shared/updates';
 
@@ -200,6 +201,7 @@ const api = {
     services: invoke(IPC.host.services),
     serviceAction: invoke(IPC.host.serviceAction),
     onServicesChanged: subscribe<void>(IPC.host.servicesChanged),
+    onServiceActivity: subscribe<ServiceActivity>(IPC.host.serviceActivity),
     ready: invoke(IPC.host.ready),
   },
   folders: {

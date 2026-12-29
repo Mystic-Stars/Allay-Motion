@@ -212,6 +212,7 @@ export const IPC = {
     services: 'host:services',
     serviceAction: 'host:serviceAction',
     servicesChanged: 'host:servicesChanged',
+    serviceActivity: 'host:serviceActivity',
     /** 界面就绪（首屏画完、初始模板装好、命令通道接好）：主进程据此开始执行排队的文件关联请求，并记下启动时间 */
     ready: 'host:ready',
   },

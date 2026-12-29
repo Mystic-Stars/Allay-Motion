@@ -179,6 +179,8 @@ export const UiSettingsSchema = z.object({
    * 可选模块（内嵌代码编辑器等）随它启用。没有这个字段的旧设置文件读成 false
    */
   devMode: z.boolean().catch(false).default(false),
+  /** 仅记住是否显示 Agent 光标。 */
+  showAgentActivity: z.boolean().catch(false).default(false),
   /**
    * 首次启动引导（6.10）是否已经走完或跳过。新装时为 false；没有这个字段的旧设置文件读成 true（migrateSettingsFile），
    * 老用户升级后不被拉进引导
@@ -221,6 +223,7 @@ export function defaultUiSettings(): UiSettings {
     editor: defaultEditorPrefs(),
     optionalModules: {},
     devMode: false,
+    showAgentActivity: false,
     onboardingCompleted: false,
     tourCompleted: false,
     startInEditor: false,
@@ -273,6 +276,7 @@ export const UiSettingsPatchSchema = z.strictObject({
   /** 可选模块的开关表：整体替换 */
   optionalModules: OptionalModulesSchema.optional(),
   devMode: z.boolean().optional(),
+  showAgentActivity: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
   tourCompleted: z.boolean().optional(),
   startInEditor: z.boolean().optional(),
@@ -483,6 +487,7 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     editor: { ...current.editor, ...patch.editor },
     optionalModules: patch.optionalModules ?? current.optionalModules,
     devMode: patch.devMode ?? current.devMode,
+    showAgentActivity: patch.showAgentActivity ?? current.showAgentActivity,
     onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,
     tourCompleted: patch.tourCompleted ?? current.tourCompleted,
     startInEditor: patch.startInEditor ?? current.startInEditor,

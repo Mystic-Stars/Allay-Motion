@@ -25,6 +25,7 @@ import type { CoverBatch, CoverBatchResult, CoverSaveRequest, CoverSaveResult } 
 import type { DraftInfo, DraftSlot, EditorDraft, ModelDraftResult, StoredEditorDraft } from '../shared/editor-drafts';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
 import type { ServiceAction, ServiceInfo } from '../shared/local-services';
+import type { ServiceActivity } from '../shared/service-activity';
 import type {
   AddPackResult,
   CacheUsage,
@@ -334,6 +335,7 @@ export interface AllayApi {
     services(): Promise<ServiceInfo[]>;
     serviceAction(id: string, action: ServiceAction): Promise<void>;
     onServicesChanged(callback: () => void): () => void;
+    onServiceActivity(callback: (event: ServiceActivity) => void): () => void;
     /** 界面就绪：首屏画完、初始模板装好、命令通道接好之后调用一次（M8） */
     ready(): Promise<void>;
   };

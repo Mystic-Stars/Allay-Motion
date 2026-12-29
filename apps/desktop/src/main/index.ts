@@ -284,6 +284,12 @@ if (!app.requestSingleInstanceLock()) {
   const services = new LocalServices(discoverServices(), {
     enabled: () => !!mainWindow && !mainWindow.isDestroyed(),
     templateDev: () => settings.ui.devMode,
+    activity: {
+      enabled: () => settings.ui.showAgentActivity,
+      send: (event) => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(IPC.host.serviceActivity, event);
+      },
+    },
     confirm: async (messages, action, name = '') => {
       const win = mainWindow;
       if (!win || win.isDestroyed()) return false;
