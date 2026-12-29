@@ -409,30 +409,32 @@ function outline(b: DataView, cff: Cff, gid: number): Edge[] {
   return edges;
 }
 
+/** 从上往下数，中心严格低于 y 的第一行。行号向下增大，字体坐标向上增大。 */
+const firstRowBelow = (y: number) => ASCENT_PX - Math.ceil(y / UNITS_PER_PIXEL - 0.5);
+
 /** 非零环绕规则，在像素中心采样：返回 cols × 16 的点阵（行优先，1 为有墨） */
 function sample(edges: readonly Edge[], originX: number, cols: number): Uint8Array {
   const out = new Uint8Array(cols * ROWS);
-  const xs: { x: number; w: number }[] = [];
-  for (let row = 0; row < ROWS; row++) {
-    const cy = (ASCENT_PX - row - 0.5) * UNITS_PER_PIXEL;
-    xs.length = 0;
-    for (const [x0, y0, x1, y1] of edges) {
-      if (y0 === y1) continue;
-      const lo = Math.min(y0, y1);
-      const hi = Math.max(y0, y1);
-      if (cy < lo || cy >= hi) continue;
-      xs.push({ x: x0 + ((cy - y0) / (y1 - y0)) * (x1 - x0), w: y1 > y0 ? 1 : -1 });
+  const delta = new Int32Array(out.length);
+  // 每条边只访问相交的扫描线。保留原来的 lo <= cy < hi，同一个顶点只算一次。
+  for (const [x0, y0, x1, y1] of edges) {
+    if (y0 === y1) continue;
+    const first = Math.max(0, firstRowBelow(Math.max(y0, y1)));
+    const end = Math.min(ROWS, firstRowBelow(Math.min(y0, y1)));
+    for (let row = first; row < end; row++) {
+      const cy = (ASCENT_PX - row - 0.5) * UNITS_PER_PIXEL;
+      const x = x0 + ((cy - y0) / (y1 - y0)) * (x1 - x0);
+      // 交点影响所有中心在它右侧（含相等）的列。仅记下起点，逐行累加即可。
+      const col = Math.max(0, Math.ceil((x - originX) / UNITS_PER_PIXEL - 0.5));
+      if (col < cols) delta[row * cols + col]! += y1 > y0 ? 1 : -1;
     }
-    if (xs.length === 0) continue;
-    xs.sort((a, b) => a.x - b.x);
+  }
+  for (let row = 0; row < ROWS; row++) {
+    let wind = 0;
     for (let col = 0; col < cols; col++) {
-      const cx = originX + (col + 0.5) * UNITS_PER_PIXEL;
-      let wind = 0;
-      for (const c of xs) {
-        if (c.x > cx) break;
-        wind += c.w;
-      }
-      if (wind !== 0) out[row * cols + col] = 1;
+      const i = row * cols + col;
+      wind += delta[i]!;
+      if (wind !== 0) out[i] = 1;
     }
   }
   return out;
@@ -518,8 +520,8 @@ export function otfToHex(bytes: Uint8Array): OtfBitmapFont {
   return { version: r.value, hex: lines.join(NEWLINE), glyphs: lines.length };
 }
 
-/** 分块版：每还原 chunk 个字形 await 一次 pause（主进程里用 setImmediate，解析期间不卡住界面的 IPC）；结果和同步版逐字节相同 */
-export async function otfToHexChunked(bytes: Uint8Array, pause: () => Promise<void>, chunk = 2000): Promise<OtfBitmapFont> {
+/** 分块版：默认每 128 个字形让主进程处理一次文件与 IPC 回调，避免后台封面首次用字时拖慢模板热重载。 */
+export async function otfToHexChunked(bytes: Uint8Array, pause: () => Promise<void>, chunk = 128): Promise<OtfBitmapFont> {
   const lines: string[] = [];
   const it = hexGlyphs(bytes, lines, chunk);
   let r = it.next();
