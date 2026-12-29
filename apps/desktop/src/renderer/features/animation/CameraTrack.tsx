@@ -4,7 +4,10 @@ import { VideoCamera } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { cameraKeyAt, lensAt, moveCameraKey, removeCameraKey } from '../../../shared/animation/camera-edit';
 import { SNAP_PX, snapTime } from '../../../shared/animation/edit';
-import type { CameraMotion, Perspective } from '../../../shared/animation/schema';
+import { MAIN_CAMERA, type CameraMotion, type Perspective } from '../../../shared/animation/schema';
+import { cameraIdAt, cameraPatch } from '../../../shared/animation/shots';
+import { docDuration } from '../../../shared/animation/resolve';
+import { soloCamera } from './stageTools';
 import { beginGesture, endGesture } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { trackPointer } from './pointer';
@@ -18,6 +21,7 @@ import { cameraInspector, useAnimationUi } from './uiState';
 interface Props {
   /** 哪个三维场景自己的镜头；没有时是全片的 */
   scene?: { id: string; name: string } | undefined;
+  cameraId?: string;
   camera: Perspective;
   motion: CameraMotion;
   nameWidth: number;
@@ -28,7 +32,7 @@ interface Props {
   targets: number[];
 }
 
-export function CameraTrack({ scene, camera, motion, nameWidth, duration, fps, fx, span, targets }: Props) {
+export function CameraTrack({ scene, cameraId = MAIN_CAMERA, camera, motion, nameWidth, duration, fps, fx, span, targets }: Props) {
   const { t } = useTranslation();
   const { format } = useTimeUnits();
   const time = useEditTime();
@@ -40,8 +44,12 @@ export function CameraTrack({ scene, camera, motion, nameWidth, duration, fps, f
   const select = (at: number) => {
     useTransportStore.getState().setPlaying(false);
     useAnimationUi.getState().selectLayers(scene ? [scene.id] : []);
-    if (scene) seekEditTime(at);
-    else useTransportStore.getState().setTime(at);
+    if (scene) {
+      seekEditTime(at);
+      const doc = currentAnimation()?.doc;
+      const layer = doc?.layers.find((l) => l.id === scene.id);
+      if (doc && layer?.type === 'group' && layer.shots && cameraIdAt(layer, useTransportStore.getState().time, docDuration(doc)) !== cameraId) soloCamera(layer.id, cameraId);
+    } else useTransportStore.getState().setTime(at);
     if (scroll.current !== null) cancelAnimationFrame(scroll.current);
     scroll.current = requestAnimationFrame(() => {
       scroll.current = null;
@@ -51,10 +59,13 @@ export function CameraTrack({ scene, camera, motion, nameWidth, duration, fps, f
   const write = (next: Perspective) => {
     const doc = currentAnimation()?.doc;
     if (!doc) return false;
-    return replaceDoc(scene ? { ...doc, layers: doc.layers.map((l) => (l.id === scene.id && l.type === 'group' ? { ...l, camera: next } : l)) } : { ...doc, camera: next });
+    if (!scene) return replaceDoc({ ...doc, camera: next });
+    const group = doc.layers.find((l) => l.id === scene.id);
+    if (group?.type !== 'group' || group.locked) return false;
+    return replaceDoc({ ...doc, layers: doc.layers.map((l) => l === group ? { ...group, ...cameraPatch(group, cameraId, next) } : l) });
   };
   return (
-    <div className="flex h-6 items-center" data-testid="anim-camera-track" data-scene={scene?.id}>
+    <div className="flex h-6 items-center" data-testid="anim-camera-track" data-scene={scene?.id} data-camera={cameraId}>
       <Button size="sm" variant="ghost" className="justify-start" style={{ width: nameWidth }} onClick={() => select(time)}>
         <VideoCamera size={ICON.sm} /><span className="truncate" title={scene?.name}>{scene ? t('anim.lens.sceneTrack', { name: scene.name }) : t('anim.props.camera')}</span>
       </Button>
@@ -89,7 +100,7 @@ export function CameraTrack({ scene, camera, motion, nameWidth, duration, fps, f
                 if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
                 useTransportStore.getState().setPlaying(false);
                 const live = currentAnimation()?.doc;
-                const base = live && lensAt(live, scene?.id ?? null);
+                const base = live && lensAt(live, scene?.id ?? null, cameraId);
                 if (!base?.motion) return;
                 const index = cameraKeyAt(base.motion, key.t);
                 if (index < 0) return;

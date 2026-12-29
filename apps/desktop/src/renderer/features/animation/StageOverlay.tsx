@@ -25,6 +25,7 @@ import { startTransform, useStage, viewed } from './stageTools';
 import { projectBox } from '../../../shared/animation/view-from';
 import { StageTransform } from './StageTransform';
 import { cameraTargets } from '../../../shared/animation/scene3d';
+import { cameraName } from '../../../shared/animation/shots';
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -108,11 +109,13 @@ function SelectOverlay() {
   const shapePoint = useAnimationUi((s) => s.shapePoint);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const tool = useStage((s) => s.tool);
-  const view = useStage((s) => s.view);
+  const viewing = useStage((s) => s.view);
+  const proxy = useStage((s) => s.proxy);
+  const view = viewing?.side === null ? null : viewing;
   const overlays = useStage((s) => s.overlays);
   const touched = useClientEdits((s) => s.flash);
   const original = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
-  const resolved = useMemo(() => (doc && view ? resolveShared(viewed(doc, view)) : original), [doc, view, original]);
+  const resolved = useMemo(() => (doc && (viewing || proxy) ? resolveShared(viewed(doc, viewing, proxy)) : original), [doc, viewing, proxy, original]);
   const stageH = stageSize(output).height;
   const measured = useMeasured(doc);
   const frames = useMemo(() => {
@@ -142,12 +145,13 @@ function SelectOverlay() {
   };
   useEffect(() => endNudge, []);
   if (!doc || !resolved || !original || !box) return <div ref={hostRef} className="hidden" />;
+  const solo = viewing?.side === null ? doc.layers.find((l) => l.id === viewing.scene) : undefined;
   const stage = stageSize(output);
   const k = box.width / stage.width;
   const toScreen = (p: { x: number; y: number }) => ({ x: (p.x + stage.width / 2) * k, y: (stage.height / 2 - p.y) * k });
   const toStageIn = (r: DOMRect, clientX: number, clientY: number) => ({ x: (clientX - r.left) / k - stage.width / 2, y: stage.height / 2 - (clientY - r.top) / k });
   const toStage = (clientX: number, clientY: number) => toStageIn(hostRef.current!.getBoundingClientRect(), clientX, clientY);
-  const frameOf = (id: string) => frames.find((f) => f.id === id && (!scope || scope.has(id)));
+  const frameOf = (id: string) => frames.find((f) => f.id === id && (!scope || scope.has(id)) && (!proxy || f.visible));
   /** 图层中心在画面上的位置（透视时已按深度缩放） */
   const centerOf = (f: LayerFrame) => apply(f.screen, 0, 0);
 
@@ -157,7 +161,7 @@ function SelectOverlay() {
     const f = frameOf(id);
     if (!cur || !f || ['adjust', 'bone', 'cell'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
     const base = cur.doc;
-    const tracked = cameraTargets(base).some((aim) => aim === id || descendants(base, id).includes(aim));
+    const tracked = cameraTargets(resolved, time, resolved.duration).some((aim) => aim === id || descendants(base, id).includes(aim));
     const at = editTime();
     useTransportStore.getState().setPlaying(false);
     // 起点都取当前时刻（frames 按当前时刻算）：中心、自己的缩放（世界缩放 ÷ 父级缩放）、自己的旋转。
@@ -370,7 +374,7 @@ function SelectOverlay() {
     // 什么都没选：交给全局快捷键（左右是逐帧走）
     if (!cur || !roots?.length) return;
     e.preventDefault();
-    if (cameraTargets(cur.doc).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) {
+    if (cameraTargets(resolved, time, resolved.duration).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) {
       if (!e.repeat) notify('info', t('anim.lens.dragTarget'));
       return;
     }
@@ -700,10 +704,10 @@ function SelectOverlay() {
   };
   return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>
     <div className="pointer-events-none absolute z-30" style={{ left: box.left, top: box.top, width: box.width }}>
-      {view && (
-        <p className="pointer-events-auto absolute top-2 left-2 flex items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-2.5 text-xs text-fg-muted shadow-float" role="status" data-testid="stage-view-note">
-          {t('anim.stage.viewNote', { side: t(`anim.stage.views.${view.side}`) })}
-          <button type="button" className="rounded-md bg-control px-2 py-0.5 text-foreground hover:bg-control-hi" onClick={() => trigger('animViewCamera')}>{t('anim.stage.backToCamera')}</button>
+      {viewing && (
+        <p className="pointer-events-auto absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-2.5 text-xs text-fg-muted shadow-float" role="status" data-testid="stage-view-note">
+          <span className="truncate">{viewing.side === null ? t('shotsFlow.previewing', { name: solo?.type === 'group' && solo.shots ? cameraName(solo.shots, viewing.camera) : viewing.camera }) : t('anim.stage.viewNote', { side: t(`anim.stage.views.${viewing.side}`) })}</span>
+          <button type="button" className="shrink-0 rounded-md bg-control px-2 py-0.5 text-foreground hover:bg-control-hi" onClick={() => trigger('animViewCamera')}>{t(viewing.side === null ? 'shotsFlow.back' : 'anim.stage.backToCamera')}</button>
         </p>
       )}
       <StageTransform host={hostRef} />

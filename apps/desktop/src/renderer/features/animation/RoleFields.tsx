@@ -9,6 +9,7 @@ import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, FALLS, GRIP_PARTS, isR
 import { hasLimbs } from '../../../shared/animation/limbs';
 import { trigger } from '../../app/registry';
 import { CreaturePicker } from './CreaturePicker';
+import { ContactFields } from './ContactFields';
 import { RideField } from './FlightFields';
 import { optionLabel } from './creatureLabels';
 import { GazeFields, LimbFields } from './LimbFields';
@@ -128,10 +129,11 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       <RideField layer={layer} lead={<KeySpacer />} />
       {inScene && <Row label={t('anim.role.ground')} lead={<KeySpacer />}>
         <div className="flex gap-1">
-          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundHint')} data-testid="anim-role-ground" onClick={() => trigger('animGroundLayer', { layer: layer.id })}>{t('anim.role.groundNow')}</Button>
-          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundPathHint')} data-testid="anim-role-ground-path" onClick={() => trigger('animGroundLayer', { layer: layer.id, path: true })}>{t('anim.role.groundPath')}</Button>
+          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('contactsFlow.groundHint')} data-testid="anim-role-ground" onClick={() => trigger('animGroundLayer', { layer: layer.id })}>{t('anim.role.groundNow')}</Button>
+          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('contactsFlow.groundPathHint')} data-testid="anim-role-ground-path" onClick={() => trigger('animGroundLayer', { layer: layer.id, path: true })}>{t('anim.role.groundPath')}</Button>
         </div>
       </Row>}
+      {!resting && hasLimbs(layer) && <ContactFields layer={layer.id} />}
       {joint && <Row label={t('anim.role.joint')} lead={<KeySpacer />}>
         <EnumField value={joint} label={t('anim.role.joint')} testId="anim-role-joint" onChange={(v) => select(v as typeof joint)}
           options={joints.map((value) => ({ value, label: t(`anim.role.${jointName(layer, value)}`) }))} />

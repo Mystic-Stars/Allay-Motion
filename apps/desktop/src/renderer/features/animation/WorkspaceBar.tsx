@@ -3,6 +3,7 @@
 import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ICON } from '@allay/ui/lib/icons';
+import { ListChecks } from '@phosphor-icons/react';
 import { cn } from '@allay/ui/lib/utils';
 import { CoverTypeButton } from '../cover/CoverLettering';
 import { CoverElementsButton } from '../cover/CoverElements';
@@ -197,6 +198,12 @@ export function WorkspaceBar({ coverOpen }: { coverOpen?: boolean | undefined })
         {coverOpen !== undefined && <><CoverTypeButton /><CoverElementsButton /><CoverReferenceButton /></>}
         {current === 'layout' && <LayoutTools />}
         {current !== 'light' && current !== 'layout' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
+        {current === 'animate' && coverOpen === undefined && (
+          <Button variant="ghost" size="sm" className="shrink-0 text-fg-muted" data-testid="ws-quality" onClick={() => trigger('animQualityCheck')}>
+            <ListChecks size={ICON.sm} />
+            {t('qaFlow.title')}
+          </Button>
+        )}
         {current === 'animate' && <EasePresets />}
       </div>
       <ClientEditNote />

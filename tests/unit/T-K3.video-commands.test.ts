@@ -1,0 +1,56 @@
+import { beforeAll, expect, it } from 'vitest';
+import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
+import { initI18n } from '../../apps/desktop/src/renderer/i18n';
+import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
+import { useAnimationUi } from '../../apps/desktop/src/renderer/features/animation/uiState';
+import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
+import { clearHistory, redo, undo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
+import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { VideoAccess } from '../../apps/desktop/src/renderer/engine-host/video-client';
+
+beforeAll(async () => {
+  await initI18n('zh-CN');
+  for (const command of ANIMATION_COMMANDS) registerCommand(command);
+});
+
+it('T-K3-14 屏幕在上，底片固定在最下方。添加、清空、绑定和改默认值分别可以撤销，宿主跟随工程参数授权', async () => {
+  const source = sourceFromDoc(draftRef(), newAnimationDoc('K3'));
+  const output = { width: 320, height: 180, fps: 24 } as const;
+  useProjectStore.getState().reset({ template: source, output, name: 'K3', handle: null });
+  useAnimationUi.getState().setInside(null);
+  clearHistory();
+  const state = useProjectStore.getState;
+  const doc = () => state().template!.animation!.doc;
+  const video = { id: 'a'.repeat(64), offset: 0.25, speed: -1, loop: true };
+  const id = await dispatch('animAddVideo', { referenceOnly: false });
+  expect(doc().layers.at(-1)).toMatchObject({ id, referenceOnly: false, type: 'image', video: null, width: 1152, height: 648 });
+  await dispatch('animUpdateLayer', { layer: id, fields: { video } });
+  expect(doc().layers.at(-1)).toMatchObject({ video });
+  const access = new VideoAccess(true);
+  const current = () => ({ code: state().template!.code, manifest: state().template!.manifest, params: state().params, output, resourceStamp: 'k3' });
+  access.load(current());
+  expect(access.allows(video.id)).toBe(true);
+  await dispatch('animUpdateLayer', { layer: id, fields: { video: null } });
+  access.update(state().params);
+  expect(access.allows(video.id)).toBe(false);
+  undo();
+  expect(doc().layers.at(-1)).toMatchObject({ video });
+  const target = { kind: 'field', field: 'video', layer: id };
+  await dispatch('animExposeParam', { target, label: '视频' });
+  expect(doc().params).toMatchObject([{ key: 'video', type: 'video', default: video }]);
+  access.load(current());
+  expect(access.allows(video.id)).toBe(true);
+  await dispatch('animUpdateParam', { key: 'video', patch: { default: null } });
+  expect(doc().params[0]!.default).toBeNull();
+  access.load(current());
+  expect(access.allows(video.id)).toBe(false);
+  undo();
+  expect(doc().params[0]!.default).toEqual(video);
+  const plate = await dispatch('animAddVideo', { referenceOnly: true });
+  expect(doc().layers[0]).toMatchObject({ id: plate, pinned: true, referenceOnly: true, width: 1920, height: 1080 });
+  expect(doc().layers.at(-1)!.id).toBe(id);
+  undo();
+  expect(doc().layers.some((layer) => layer.id === plate)).toBe(false);
+  redo();
+  expect(doc().layers[0]!.id).toBe(plate);
+});

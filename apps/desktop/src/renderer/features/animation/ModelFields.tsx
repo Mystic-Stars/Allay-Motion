@@ -36,7 +36,8 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
   latest.current = set;
   const id = useRef(layer.id);
   id.current = layer.id;
-  const choose = (model: string) => latest.current({ model, animation: undefined });
+  // 重连同一份模型时保留动作名。目标模型没有这个动作时下拉仍显示原名，用户可改选。
+  const choose = (model: string) => latest.current({ model });
   const pick = (v: string) => {
     if (v !== IMPORT) return v === layer.model ? undefined : choose(v);
     const from = layer.id;
@@ -96,6 +97,7 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
           </Select>
         </Row>
       )}
+      {info && clip !== undefined && !clips.includes(clip) && <p className="text-xs text-warning">{t('mediaFlow.modelClip', { clip })}</p>}
       {clip !== undefined && (
         <>
           <Row label={t('anim.model.loop')}>

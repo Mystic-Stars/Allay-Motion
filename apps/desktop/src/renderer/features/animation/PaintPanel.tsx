@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { boneBranch, MAX_BONE_NAME, MAX_BONES, MAX_BOX_POSITION, MAX_BOX_SIZE, MAX_BOXES, type Box, type BoxBone, type Vec3 } from '../../../shared/animation/box-model';
 import { line, withoutOuter, type Pixel } from '../../../shared/animation/skin-paint';
 import { EditorServicesProvider } from '../params/editorServices';
+import { DraftStatus } from '../drafts/DraftStatus';
 import { Group, Row } from './InspectorFields';
 import { trackPointer } from './pointer';
 import { addModelBone, addToModel, attachSelected, beginStroke, editModelBone, editSelected, endStroke, finishPaint, leavePaint, paintPixels, patchPaint, redoStroke, removeModelBone, removeSelected, selectModelBone, undoStroke, usePaintSession, type EditedImage, type PaintState, type PaintTool } from './paintSession';
@@ -288,6 +289,7 @@ export function PaintPanel() {
           </Group>
           {shaping && model?.shape && <><BoxFields boxes={model.shape.boxes} bones={model.shape.bones} selected={model.selected} /><BoneFields bones={model.shape.bones} selected={model.bone} /></>}
         </ScrollArea>
+        <DraftStatus slot="paint" />
         <div className="flex shrink-0 items-center gap-2 border-t border-border p-3.5">
           <span className="min-w-0 flex-1 text-xs text-fg-subtle">{t(`${words}.saveHint`)}</span>
           <Button variant="ghost" disabled={session.saving} onClick={() => void leavePaint()} data-testid="skin-paint-cancel">

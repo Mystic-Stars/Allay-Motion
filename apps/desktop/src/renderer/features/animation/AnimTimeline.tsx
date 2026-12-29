@@ -11,12 +11,13 @@ import { propLabel } from './InspectorFields';
 import { ScriptMark } from './ScriptMark';
 import { Diamond } from './Diamond';
 import { CameraTrack } from './CameraTrack';
+import { SceneCameraTracks } from './ShotTrack';
 import { frameCount } from '@allay/engine/frames';
 import { Button } from '@allay/ui/components/button';
 import { ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsOutLineHorizontal, CaretDown, CaretRight, CaretUp, Funnel, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
+import { ArrowsOutLineHorizontal, CaretDown, CaretRight, CaretUp, Funnel, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Repeat, SkipBack, SkipForward } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KEY_EPSILON, keysOf, layerKeyTimes, loopKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef, type ResolvedTrack } from '../../../shared/animation/edit';
@@ -43,23 +44,27 @@ import { currentAnimation, replaceDoc } from './source';
 import { trackPointer } from './pointer';
 import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
 import { useAnimationUi, type TimelineView } from './uiState';
+import { dropTemplate, templateDragOver } from './templateLayers';
 import { MaximizeButton } from '../../app/Area';
 import { ClipLibrary, takesClips } from './ClipLibrary';
+import { MotionClipBars } from './MotionClipBars';
+import { takesMotions } from '../../../shared/animation/motion-clips';
 import { setAreas, useAnimArea } from './areas';
 import { matchLayers } from './LayersPanel';
 import { useRowWindow } from './rowWindow';
 import { useTimeUnits } from './TimeField';
 import { TimelineTools, tagInk } from './TimelineTools';
 import { moveRemapKey } from '../../../shared/animation/remap';
-import { timeShifts, type ResolvedLayer } from '../../../shared/animation/resolve';
+import { docDuration, timeShifts, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { markerLabel } from './commands-timeline';
 import { moveMarker, setWorkArea } from '../../../shared/animation/markers';
+import { previewAudio } from '../../audio/app-audio';
+import { AudioTracks } from './AudioTracks';
 
 export const NAME_W = 168;
 const ROW_H = 24;
 /** 播放条的高度：时间轴收起时只留它 */
 export const TRANSPORT_H = 48;
-const DEFAULT_SOUND = 'minecraft:ui.button.click';
 
 /** 缩放按钮、Ctrl+滚轮每一下的倍数 */
 const ZOOM_STEP = 1.25;
@@ -130,7 +135,7 @@ function LoopGhosts({ track, start, span, duration }: { track: ResolvedTrack | u
 }
 
 /** 这个图层在时间轴上有东西可调：关键帧，或时间重映射的点 */
-const hasKeys = (l: Layer, r: ResolvedLayer) => (l.type === 'group' && !!l.remap) || Object.values(r.props).some((track) => keysOf(track).length > 0);
+const hasKeys = (l: Layer, r: ResolvedLayer) => (l.type === 'group' && !!l.remap) || (takesMotions(l) && !!l.motionClips) || Object.values(r.props).some((track) => keysOf(track).length > 0);
 
 /** 时间轴列哪些图层；按工作区记住 */
 function TrackFilterMenu() {
@@ -164,6 +169,7 @@ interface RowActions {
 }
 
 interface TrackRowProps {
+  motions: boolean;
   layer: Layer;
   r: ResolvedLayer;
   depth: number;
@@ -187,7 +193,7 @@ function sameRow(a: TrackRowProps, b: TrackRowProps): boolean {
 }
 
 /** 一个图层：名字、可见区间条、合并的菱形，展开后每条属性一行 */
-const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, keys, start, span, duration, zoomed, act }: TrackRowProps) {
+const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, keys, start, span, duration, zoomed, act, motions }: TrackRowProps) {
   const { t } = useTranslation();
   const { format } = useTimeUnits();
   const fx = (tt: number) => (tt - start) / span;
@@ -263,6 +269,7 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
           })}
         </div>
       </div>
+      {(motions || open) && takesMotions(layer) && layer.motionClips && <MotionClipBars layer={layer} nameWidth={NAME_W} rowHeight={ROW_H + 2} start={start} span={span} duration={duration} />}
       {layer.type === 'group' && layer.remap && (
         <div className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-remap-track">
           <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>{t('anim.composition.remap')}</span>
@@ -324,7 +331,8 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const selectedLayers = useAnimationUi((s) => s.layers);
   const selKeys = useAnimationUi((s) => s.keys);
   const inside = useAnimationUi((s) => s.inside);
-  const selSound = useAnimationUi((s) => s.sound);
+  const [listen, setListen] = useState(false);
+  useEffect(() => () => previewAudio.endScrub(), []);
   const expanded = useAnimationUi((s) => s.expanded);
   const view = useAnimationUi((s) => s.view);
   const filter = useAnimArea('rows');
@@ -400,10 +408,13 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
     if (e.button !== 0) return;
     useTransportStore.getState().setPlaying(false);
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
-    seekEditTime(timeAt(e.clientX));
-    const move = (ev: PointerEvent) => seekEditTime(timeAt(ev.clientX));
-    const up = () => {
+    const seek = (clientX: number) => {
+      seekEditTime(timeAt(clientX));
+      if (listen && !inside) void previewAudio.scrub(useTransportStore.getState().time);
     };
+    seek(e.clientX);
+    const move = (ev: PointerEvent) => seek(ev.clientX);
+    const up = () => previewAudio.endScrub();
     trackPointer(e, { move, up }, { live: true });
   };
 
@@ -760,38 +771,6 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
     return null;
   };
 
-  // ---- 音效轨 ----
-  const dragSound = (id: string, at: number) => (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    useAnimationUi.getState().selectSound(id);
-    const cur = currentAnimation();
-    if (!cur) return;
-    const x0 = e.clientX;
-    const base = cur.doc;
-    let started = false;
-    const move = (ev: PointerEvent) => {
-      if (!started && Math.abs(ev.clientX - x0) < 3) return;
-      if (!started) {
-        beginGesture();
-        started = true;
-      }
-      let to = frame(at + ((ev.clientX - x0) / laneWidth()) * span);
-      if (useAnimationUi.getState().snap && !ev.altKey) to = snapTime(to, snapPoints([]).filter((p) => Math.abs(p - at) > KEY_EPSILON), snapTol());
-      const i = base.sounds.findIndex((s) => s.id === id);
-      if (i < 0) return;
-      const next = structuredClone(base);
-      next.sounds[i]!.at = to;
-      next.sounds.sort((a, b) => a.at - b.at);
-      replaceDoc(next);
-    };
-    const up = () => {
-      if (started) endGesture();
-      else seekEditTime(at);
-    };
-    trackPointer(e, { move, up });
-  };
-
   const rulerWidth = laneRef.current?.getBoundingClientRect().width || 600;
   const step = tickFrames(span, rulerWidth, fps);
   const ticks: number[] = [];
@@ -808,7 +787,8 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const offsets = [0];
   for (const { l, r } of layers) {
     const extra = (l.type === 'group' && l.remap ? 1 : 0) + (expanded[l.id] ? ANIM_PROPS.filter((p) => keysOf(r.props[p]).length > 0).length : 0);
-    offsets.push(offsets.at(-1)! + ROW_H + extra * (ROW_H - 2));
+    const items = (view === 'clips' || expanded[l.id]) && takesMotions(l) ? l.motionClips?.length ?? 0 : 0;
+    offsets.push(offsets.at(-1)! + ROW_H + extra * (ROW_H - 2) + items * (ROW_H + 2));
   }
   const rows = useRowWindow(tracksRef, offsets, zoom ? 32 : 24);
   const path = inside ? compositionPath(doc, inside) : [];
@@ -817,6 +797,8 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const primary = selectedLayers.at(-1);
   const lensId = primary && (sceneOf(doc, primary) ?? primary);
   const lensScene = layers.map(({ l }) => l).find((l): l is Extract<Layer, { type: 'group' }> => l.id === lensId && l.type === 'group' && !!l.scene3d);
+  const boards = !inside && !doc.cover && view === 'keys' ? doc.layers.filter((l): l is Extract<Layer, { type: 'group' }> => l.type === 'group' && !!l.shots) : [];
+  const visibleScene = lensScene ?? boards.find((l) => l.id === lensId) ?? (boards.length === 1 ? boards[0] : undefined);
   const selByLayer = new Map<string, KeyRef[]>();
   for (const k of selKeys) selByLayer.set(k.layer, [...(selByLayer.get(k.layer) ?? []), k]);
   useLayoutEffect(() => {
@@ -839,7 +821,12 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const extra = view === 'graph' ? '@max-[860px]/timeline:hidden' : '@max-[640px]/timeline:hidden';
 
   return (
-    <section aria-label={t('anim.timeline.region')} className="@container/timeline flex h-full shrink-0 flex-col rounded-xl bg-surface-1" data-testid="anim-timeline" data-view={view}>
+    <section aria-label={t('anim.timeline.region')} className="@container/timeline flex h-full shrink-0 flex-col rounded-xl bg-surface-1" data-testid="anim-timeline" data-view={view}
+      onDragOver={(e) => templateDragOver(e.nativeEvent)}
+      onDrop={(e) => {
+        const r = laneRef.current?.getBoundingClientRect();
+        dropTemplate(e.nativeEvent, r && e.clientX >= r.left && e.clientX <= r.right ? timeAt(e.clientX) : editTime());
+      }}>
       <div role="toolbar" aria-label={t('transport.region')} className="flex h-12 shrink-0 items-center gap-1 pr-2.5 pl-3" data-testid="transport">
         <Button variant="ghost" size="icon" className={extra} aria-label={t('transport.toStart')} disabled={!ready} onClick={() => seekEditTime(0)}>
           <SkipBack size={ICON.md} weight={ICON_WEIGHT.active} />
@@ -1021,8 +1008,9 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
             <CameraTrack camera={doc.camera} motion={doc.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
               fx={fx} span={span} targets={markers.map((m) => m.t)} />
           )}
-          {lensScene?.camera?.motion && (
-            <CameraTrack key={lensScene.id} scene={lensScene} camera={lensScene.camera} motion={lensScene.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
+          {visibleScene?.camera && (
+            <SceneCameraTracks key={visibleScene.id} scene={visibleScene} main={!inside && view === 'keys' && !doc.cover} fullDuration={docDuration(doc)} showKeys={visibleScene.id === lensId}
+              nameWidth={NAME_W} duration={duration} fps={fps}
               fx={fx} span={span} targets={markers.map((m) => m.t)} />
           )}
           <div id="anim-tracks" ref={tracksRef} onPointerDown={startBox} data-testid="anim-tracks">
@@ -1034,40 +1022,12 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
             )}
             {rows.before > 0 && <div style={{ height: rows.before }} />}
             {layers.slice(rows.start, rows.end).map(({ l, r, depth }) => (
-              <TrackRow key={l.id} layer={l} r={r} depth={depth} open={!!expanded[l.id]} selected={selectedLayers.includes(l.id)}
+              <TrackRow key={l.id} layer={l} r={r} depth={depth} open={!!expanded[l.id]} selected={selectedLayers.includes(l.id)} motions={view === 'clips'}
                 keys={selByLayer.get(l.id) ?? NO_KEYS} start={range.start} span={span} duration={duration} zoomed={!!zoom} act={act} />
             ))}
             {rows.after > 0 && <div style={{ height: rows.after }} />}
-            {/* 音效轨 */}
-            {!inside && <div className="mt-1 flex items-center border-t border-divider pt-1" style={{ height: ROW_H + 4 }} data-testid="anim-sound-track">
-              <div className="flex shrink-0 items-center gap-1.5 pr-2 text-xs text-fg-muted" style={{ width: NAME_W }}>
-                <SpeakerHigh size={ICON.xs} className="ml-[22px] shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{t('anim.sounds.track')}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={t('anim.sounds.add')} title={t('anim.sounds.add')} data-testid="anim-sound-add" onClick={() => trigger('animAddSound', { sound: DEFAULT_SOUND })}>
-                  <Plus size={ICON.xs} />
-                </Button>
-              </div>
-              <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
-                <span className="absolute top-1/2 h-px w-full bg-divider" />
-                {resolved.sounds.map((s, i) => {
-                  const id = doc.sounds[i]?.id;
-                  if (!id) return null;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-label={t('anim.sounds.atLabel', { t: format(s.at) })}
-                      aria-pressed={selSound === id}
-                      data-testid="anim-sound"
-                      data-sound={id}
-                      className={cn('absolute top-1/2 z-[1] h-4 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px]', selSound === id ? 'bg-primary' : 'bg-cue hover:brightness-125')}
-                      style={{ left: `${fx(s.at) * 100}%` }}
-                      onPointerDown={dragSound(id, s.at)}
-                    />
-                  );
-                })}
-              </div>
-            </div>}
+            {!inside && <AudioTracks doc={doc} resolved={resolved} nameWidth={NAME_W} fps={fps} start={range.start} span={span}
+              listen={listen} onListen={() => { previewAudio.endScrub(); setListen(!listen); }} onScrub={scrub} />}
           </div>
           {/* 框选的框 */}
           {box && bodyRef.current && (

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { clipDefaults, clipOf, clipRange, travels } from '../../../shared/animation/clips';
 import { isBuiltinClip } from '../../../shared/animation/clip-library';
 import { OVERLAY_SLOTS } from '../../../shared/animation/roles';
-import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
+import { MAX_MOTION_CLIPS, OVERLAY_POSE, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useModelBones } from '../models/modelBones';
 import { builtinClips, figureOf } from './ClipLibrary';
@@ -14,6 +14,8 @@ import { Group, Row } from './InspectorFields';
 import { MotionDialog } from './MotionDialog';
 import { loadMotions, useMotionLibrary } from './motionLibrary';
 import { MotionPreview } from './MotionPreview';
+import { MotionClipFields } from './MotionClipFields';
+import { motionNameKey } from './motionActions';
 import { useAnimationUi } from './uiState';
 
 const NEUTRAL = { speed: 1, repeat: 1, mirror: false, hold: 0, inPlace: false };
@@ -36,6 +38,7 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   const keys = useAnimationUi((s) => s.keys).filter((k) => mine.has(k.layer));
   const some = new Set(keys.map((k) => k.t)).size > 1;
   const own = saved.find((c) => c.id === clip);
+  const clipName = own?.name ?? motions.find((m) => m.id === clip)?.name ?? (clip ? t(motionNameKey(clip)) : '');
   const set = (patch: Partial<typeof options>) => setOptions({ ...options, ...patch });
   const seconds = (key: 'fadeIn' | 'hold' | 'fadeOut', max: number) => (
     <Row label={t(`anim.clips.${key}`)}>
@@ -43,10 +46,11 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
     </Row>
   );
   return (
+    <>
     <Group id="clips" title={t('anim.clips.title')}>
       {clip && <Row label={t('anim.clips.clip')}>
         <EnumField value={clip} label={t('anim.clips.clip')} testId="anim-clip"
-          options={[...saved.map((c) => ({ value: c.id, label: c.name })), ...motions.map((c) => ({ value: c.id, label: c.category ? `${c.category} · ${c.name}` : c.name })), ...builtin.map((id) => ({ value: id, label: t(`anim.clips.names.${id}`) }))]}
+          options={[...saved.map((c) => ({ value: c.id, label: c.name })), ...motions.map((c) => ({ value: c.id, label: c.category ? `${c.category} · ${c.name}` : c.name })), ...builtin.map((id) => ({ value: id, label: t(motionNameKey(id)) }))]}
           onChange={(id) => {
             pick(id);
             set(clipDefaults(id));
@@ -72,15 +76,19 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
       {seconds('fadeIn', 10)}
       {seconds('hold', 300)}
       {seconds('fadeOut', 10)}
+      {layer.type !== 'model' && <Button variant="secondary" className="mt-1 w-full" data-testid="motion-insert" disabled={layer.locked || !content || (layer.motionClips?.length ?? 0) >= MAX_MOTION_CLIPS}
+        title={t('clipsFlow.insertHint')} onClick={() => trigger('animInsertMotionClip', { layer: layer.id, clip, name: clipName, ...options })}>{t('clipsFlow.insert')}</Button>}
       <div className="grid grid-cols-2 gap-[5px] py-1">
         <Button variant="secondary" disabled={layer.locked || !clip} data-testid="anim-clip-place" onClick={() => trigger('animPlaceClip', { layer: layer.id, clip, ...options, ...(bones.length > 0 && { bones: bones.map((b) => b.name) }) })}>{t('anim.clips.place')}</Button>
         <Button variant="secondary" disabled={!some && !clipRange(doc, layer.id)} data-testid="anim-clip-save" onClick={() => setSaving(true)}>{t(some ? 'anim.clips.saveKeys' : 'anim.clips.save')}…</Button>
       </div>
-      {layer.type !== 'model' && <Button variant="secondary" className="w-full" disabled={layer.locked || !content || (layer.overlays?.length ?? 0) >= OVERLAY_SLOTS} title={t('anim.overlays.addHint')} data-testid="anim-overlay-add"
-        onClick={() => trigger('animAddOverlay', { layer: layer.id, clip, name: own?.name ?? motions.find((m) => m.id === clip)?.name ?? t(`anim.clips.names.${clip}`), speed: options.speed, repeat: options.repeat, mirror: options.mirror, fadeIn: options.fadeIn, hold: options.hold, fadeOut: options.fadeOut })}>{t('anim.overlays.add')}</Button>}
+      {layer.type !== 'model' && <Button variant="secondary" className="w-full" disabled={layer.locked || !content || !OVERLAY_POSE.some((p) => content.tracks[p]) || (layer.overlays?.length ?? 0) >= OVERLAY_SLOTS} title={t('anim.overlays.addHint')} data-testid="anim-overlay-add"
+        onClick={() => trigger('animAddOverlay', { layer: layer.id, clip, name: clipName, speed: options.speed, repeat: options.repeat, mirror: options.mirror, fadeIn: options.fadeIn, hold: options.hold, fadeOut: options.fadeOut })}>{t('anim.overlays.add')}</Button>}
       {own && <Button size="sm" variant="ghost" className="text-danger" data-testid="anim-clip-remove" onClick={() => trigger('animRemoveClip', { id: own.id })}>{t('anim.clips.remove')}</Button>}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t(isBuiltinClip(clip) && !own && layer.type === 'model' ? 'anim.clips.modelHint' : 'anim.clips.hint')}</p>
       {saving && <MotionDialog edit={{ kind: 'keys', layer: layer.id, ...(some && { keys }) }} onClose={() => setSaving(false)} />}
     </Group>
+    {layer.type !== 'model' && <MotionClipFields doc={doc} role={layer} />}
+    </>
   );
 }

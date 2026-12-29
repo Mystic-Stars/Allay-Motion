@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { isScene } from '../../../shared/animation/scene3d';
+import { previewCamera, shotCamera } from '../../../shared/animation/shots';
 import { compositionLimit, DOC_PARAM, type AnimationDoc, type CameraPose } from '../../../shared/animation/schema';
 import type { TransformKind } from '../../../shared/animation/stage-transform';
 import { canGhost, withOnion, type OnionOptions } from '../../../shared/animation/onion';
@@ -11,6 +12,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewEngine } from '../preview/previewEngine';
 import { easeEval } from './easeEval';
+import { proxyDoc, type LayerProxy } from './layerProxy';
 import { useAnimationUi } from './uiState';
 
 export type StageTool = 'select' | TransformKind;
@@ -34,10 +36,19 @@ interface SceneView {
   project: string;
 }
 
+interface SoloCamera {
+  side: null;
+  scene: string;
+  camera: string;
+  project: string;
+}
+
 interface StageState {
   tool: StageTool;
   active: ActiveTransform | null;
-  view: SceneView | null;
+  view: SceneView | SoloCamera | null;
+  /** 分层预览。只改交给预览和选框的临时文档 */
+  proxy: LayerProxy | null;
   /** 选框、手柄、空对象的标记画不画 */
   overlays: boolean;
   /** 洋葱皮：选中角色前后几个关键姿势的残影 */
@@ -50,7 +61,7 @@ interface StageState {
   /** 缓动面板 */
   easeMenu: boolean;
 }
-export const useStage = create<StageState>(() => ({ tool: 'select', active: null, view: null, overlays: true, onion: false, onionRange: { before: 2, after: 2 }, numbers: false, addAt: null, easeMenu: false }));
+export const useStage = create<StageState>(() => ({ tool: 'select', active: null, view: null, proxy: null, overlays: true, onion: false, onionRange: { before: 2, after: 2 }, numbers: false, addAt: null, easeMenu: false }));
 
 /** 指针最后在哪：按键开始的变换、添加菜单从这里起 */
 export const pointer = { x: 0, y: 0 };
@@ -63,9 +74,17 @@ export function startTransform(kind: TransformKind, from: Omit<ActiveTransform, 
 const projectId = () => useProjectStore.getState().template?.ref.id ?? '';
 
 /** 现在看的那份文档：换了角度时是一份临时的，图层的次序和原来一样 */
-export function viewed(doc: AnimationDoc, view = useStage.getState().view): AnimationDoc {
-  if (!view || view.project !== projectId() || !isScene(doc.layers.find((l) => l.id === view.scene))) return doc;
-  return applyView(doc, view.scene, view.pose);
+export function viewed(doc: AnimationDoc, view = useStage.getState().view, proxy = useStage.getState().proxy): AnimationDoc {
+  const edited = proxyDoc(doc, proxy);
+  if (!view || view.project !== projectId() || !isScene(edited.layers.find((l) => l.id === view.scene))) return edited;
+  if (view.side === null) return previewCamera(edited, view.scene, view.camera);
+  return applyView(edited, view.scene, view.pose);
+}
+
+/** 只看一个机位，不改导出时用的切镜顺序。 */
+export function soloCamera(scene: string, camera: string): void {
+  const l = useProjectStore.getState().template?.animation?.doc.layers.find((item) => item.id === scene);
+  if (l?.type === 'group' && l.shots && shotCamera(l, camera)) useStage.setState({ view: { side: null, scene, camera, project: projectId() } });
 }
 
 /** 能换角度看的场景：选中的那个场景（或它里面的图层），或唯一的那个 */
@@ -110,7 +129,7 @@ export function startStageView(): void {
     return seen && seen !== doc ? { ...params, [DOC_PARAM]: JSON.stringify(seen) } : params;
   });
   useStage.subscribe((s, prev) => {
-    if (s.view !== prev.view || s.onion !== prev.onion || (s.onion && s.onionRange !== prev.onionRange)) previewEngine.viewChanged();
+    if (s.view !== prev.view || s.proxy !== prev.proxy || s.onion !== prev.onion || (s.onion && s.onionRange !== prev.onionRange)) previewEngine.viewChanged();
   });
   // 换了选中的角色，残影跟着换
   let ghosts: string | null = null;
@@ -120,8 +139,12 @@ export function startStageView(): void {
     ghosts = next;
   });
   // 换了工程、场景没了：回到镜头
-  useProjectStore.subscribe((s) => {
-    const { view } = useStage.getState();
-    if (view && (view.project !== (s.template?.ref.id ?? '') || !isScene(s.template?.animation?.doc.layers.find((l) => l.id === view.scene)))) useStage.setState({ view: null });
+  useProjectStore.subscribe((s, prev) => {
+    const { view, proxy } = useStage.getState();
+    const doc = s.template?.animation?.doc;
+    if (proxy && (!doc || s.epoch !== prev.epoch || s.template?.ref.id !== prev.template?.ref.id || (doc !== prev.template?.animation?.doc && proxyDoc(doc, proxy) === doc))) useStage.setState({ proxy: null });
+    if (!view) return;
+    const layer = s.template?.animation?.doc.layers.find((l) => l.id === view.scene);
+    if (s.epoch !== prev.epoch || view.project !== (s.template?.ref.id ?? '') || !isScene(layer) || (view.side === null && (layer?.type !== 'group' || !layer.shots || !shotCamera(layer, view.camera)))) useStage.setState({ view: null });
   });
 }

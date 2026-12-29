@@ -20,6 +20,7 @@ import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
 import { attachLayer } from '../../../shared/animation/attach';
 import { measuredNow, withSockets } from './sockets';
+import { viewed } from './stageTools';
 import { usePreviewStore } from '../../stores/previewStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { ModelIdSchema } from '../../../shared/models';
@@ -91,7 +92,7 @@ function editSelection(action: 'from' | 'to' | 'split' | (typeof ALIGNMENTS)[num
     ? splitLayers(cur.doc, ids, t, i18next.t('anim.layers.splitSuffix'), editDuration(cur.doc))
     : action === 'from' || action === 'to'
       ? trimLayers(cur.doc, ids, action, t, editDuration(cur.doc))
-      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
+      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: viewed(cur.source.animation!.doc), outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
   if ('error' in result) {
     notify('error', i18next.t(`anim.layerEdit.${result.error}`));
     return false;
@@ -110,7 +111,7 @@ function centerInFrame(): boolean {
   let raw = cur.source.animation!.doc;
   for (const layer of selectedRoots(doc, selectedLayers())) {
     for (const axis of ['centerX', 'centerY'] as const) {
-      const r = alignLayers(doc, [layer.id], axis, time, useProjectStore.getState().output, easeEval, { raw, outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
+      const r = alignLayers(doc, [layer.id], axis, time, useProjectStore.getState().output, easeEval, { raw: viewed(raw), outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
       if ('error' in r) {
         notify('error', i18next.t(`anim.layerEdit.${r.error}`));
         return false;

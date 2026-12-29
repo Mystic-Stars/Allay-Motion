@@ -10,6 +10,7 @@ import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { trigger } from '../../app/registry';
 import { skinFace } from '../skins/skinLibrary';
 import { Group, patchLayer, Row } from './InspectorFields';
+import { DialogueButton } from './speech/DialogueButton';
 
 type Player = Extract<ResolvedLayer, { type: 'player' }>;
 type Face = NonNullable<Player['expression']>;
@@ -33,6 +34,7 @@ export function FaceFields({ layer, track }: { layer: Player; track(prop: (typeo
   };
   return (
     <Group id="face" title={t('anim.face.title')}>
+      <DialogueButton />
       <Row label={t('anim.face.on')}>
         <BooleanField value={!!face} label={t('anim.face.on')} testId="anim-face-on" onChange={(on) => patchLayer(layer.id, { expression: on ? { blink: { every: 3.5 } } : undefined })} />
       </Row>

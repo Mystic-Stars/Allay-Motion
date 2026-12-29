@@ -2,7 +2,7 @@
 // 拖到一条轨道上就从松手的时刻开始。放上去的是普通关键帧，和检查器里的“放到播放头”是同一条命令。
 import { Button } from '@allay/ui/components/button';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@allay/ui/components/context-menu';
-import { Input } from '@allay/ui/components/misc';
+import { Input, ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { DownloadSimple, MagnifyingGlass, PersonSimpleRun, X } from '@phosphor-icons/react';
@@ -19,6 +19,7 @@ import { useModelBones } from '../models/modelBones';
 import { importMotions, loadMotions, motionCategories, motionOf, useMotionLibrary } from './motionLibrary';
 import { exportMotions, MotionDialog, reportImport, type MotionEdit } from './MotionDialog';
 import { MotionPreview } from './MotionPreview';
+import { motionNameKey } from './motionActions';
 import { layerAtPoint } from './PickWhip';
 import { trackPointer } from './pointer';
 import { useAnimationUi } from './uiState';
@@ -49,6 +50,7 @@ export function ClipLibrary({ doc, timeAt }: { doc: AnimationDoc; timeAt(clientX
   const saved = doc.clips ?? [];
   const motions = useMotionLibrary((s) => s.list);
   const [query, setQuery] = useState('');
+  const [asClip, setAsClip] = useState(false);
   const [shown, setShown] = useState<{ id: string; item: Element; box: DOMRect } | null>(null);
   const [edit, setEdit] = useState<MotionEdit | null>(null);
   useEffect(() => void loadMotions(), []);
@@ -60,12 +62,17 @@ export function ClipLibrary({ doc, timeAt }: { doc: AnimationDoc; timeAt(clientX
   const groups = [
     group('saved', t('anim.clips.groups.saved'), saved.map((c) => ({ id: c.id, name: c.name, saved: true }))),
     ...motionCategories(motions).map((c) => group(`motions:${c}`, c ? t('anim.motions.group', { name: c }) : t('anim.motions.title'), motions.filter((m) => m.category === c).map((m) => ({ id: m.id, name: m.name, motion: m })))),
-    ...Object.entries(CLIP_GROUPS).map(([key, ids]) => group(key, t(`anim.clips.groups.${key}`), ids.filter((id) => !fits || fits.includes(id)).map((id) => ({ id, name: t(`anim.clips.names.${id}`) })))),
+    ...Object.entries(CLIP_GROUPS).map(([key, ids]) => group(key, t(key === 'face' || key === 'gesture' ? `clipsFlow.groups.${key}` : `anim.clips.groups.${key}`), ids.filter((id) => !fits || fits.includes(id)).map((id) => ({ id, name: t(motionNameKey(id)) })))),
   ].filter((g) => g.items.length > 0);
   const content = useMemo(() => (shown ? motions.find((m) => m.id === shown.id) ?? clipOf(doc, shown.id) : null), [shown, motions, doc]);
   const usable = (layer: ClipLayer, id: string) => saved.some((c) => c.id === id) || motionOf(id) !== null || builtinClips(layer).includes(id);
-  const place = (layer: ClipLayer, clip: string, at?: number) =>
-    trigger('animPlaceClip', { layer: layer.id, clip, ...(at !== undefined && { at }), ...(layer.id === target?.id && bones.length > 0 && { bones: bones.map((b) => b.name) }) });
+  const place = (layer: ClipLayer, clip: string, at?: number) => {
+    const input = { layer: layer.id, clip, ...(at !== undefined && { at }) };
+    if (asClip && layer.type !== 'model') {
+      const name = saved.find((c) => c.id === clip)?.name ?? motions.find((c) => c.id === clip)?.name ?? t(motionNameKey(clip));
+      trigger('animInsertMotionClip', { ...input, name });
+    } else trigger('animPlaceClip', { ...input, ...(layer.id === target?.id && bones.length > 0 && { bones: bones.map((b) => b.name) }) });
+  };
   const under = (ev: PointerEvent, clip: string) => {
     const hit = layerAtPoint(ev.clientX, ev.clientY);
     const layer = doc.layers.find((l) => l.id === hit?.id);
@@ -92,6 +99,10 @@ export function ClipLibrary({ doc, timeAt }: { doc: AnimationDoc; timeAt(clientX
   };
   return (
     <div className="flex w-44 shrink-0 flex-col border-r border-divider" data-testid="clip-library">
+      {target?.type !== 'model' && <ToggleGroup className="mx-2.5 mt-1 shrink-0" aria-label={t('clipsFlow.placement')} value={[asClip ? 'instance' : 'keys']} onValueChange={(v: string[]) => v[0] && setAsClip(v[0] === 'instance')}>
+        <ToggleGroupItem value="keys" data-testid="motion-place-keys">{t('anim.timeline.keys')}</ToggleGroupItem>
+        <ToggleGroupItem value="instance" data-testid="motion-place-instance" title={t('clipsFlow.insertHint')}>{t('clipsFlow.clip')}</ToggleGroupItem>
+      </ToggleGroup>}
       <p className="shrink-0 truncate px-3.5 pt-1.5 pb-1.5 text-xs text-fg-subtle" title={target ? t('anim.clips.libraryFor', { name: target.name }) : t('anim.clips.libraryHint')}>{t(target ? 'anim.clips.libraryShort' : 'anim.clips.libraryPick')}</p>
       <div className="flex shrink-0 items-center gap-1 px-2.5 pb-1">
         <div className="relative min-w-0 flex-1">
@@ -115,7 +126,7 @@ export function ClipLibrary({ doc, timeAt }: { doc: AnimationDoc; timeAt(clientX
             <ul>
               {g.items.map((c) => {
                 const button = (
-                  <button type="button" aria-disabled={!target || !usable(target, c.id)} title={t('anim.clips.libraryItem')} data-testid={`clip-item-${c.id}`}
+                  <button type="button" aria-disabled={!target || !usable(target, c.id)} title={t(asClip && target?.type !== 'model' ? 'clipsFlow.insertHint' : 'anim.clips.libraryItem')} data-testid={`clip-item-${c.id}`}
                     className={cn('flex h-7 w-full cursor-grab items-center gap-1.5 rounded-md px-2 text-left text-sm hover:bg-control', target && usable(target, c.id) ? 'text-foreground' : 'text-fg-muted')}
                     onPointerMove={(e) => !drag && shown?.id !== c.id && setShown({ id: c.id, item: e.currentTarget, box: e.currentTarget.getBoundingClientRect() })}
                     onFocus={(e) => e.currentTarget.matches(':focus-visible') && setShown({ id: c.id, item: e.currentTarget, box: e.currentTarget.getBoundingClientRect() })}

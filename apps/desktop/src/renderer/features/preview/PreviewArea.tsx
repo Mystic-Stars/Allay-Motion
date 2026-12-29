@@ -1,8 +1,10 @@
-import { onModelsChanged } from '../../engine-host/resource-client';
+import { forgetTemplateAssets, onModelsChanged } from '../../engine-host/resource-client';
+import { templateDropTarget, watchTemplateLayers } from '../animation/templateLayers';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
 import { MaximizeButton } from '../../app/Area';
 import { StageAddMenu, StageNumbers, StageTools, StageViewControls, STAGE_TOOLS_RESERVE } from '../animation/StageControls';
 import { ScriptNotice } from '../animation/ScriptNotice';
+import { ProxyNotice } from '../animation/PreviewPerformance';
 import { StageOverlay } from '../animation/StageOverlay';
 import { CoverReference } from '../cover/CoverReference';
 import { useAnimationUi } from '../animation/uiState';
@@ -38,7 +40,7 @@ import { copyText } from '../../app/diagnostics';
 // 引擎装载超过 180 ms 时出现悦灵的加载编排；模板出错时显示错误卡片（一句说明、“重置参数”、“复制诊断信息”）。
 
 /** 动画编辑器里预览够宽就把工具条并进标题行，省下的高度给画面；窄了（如“代码”工作区）放不下，仍悬浮在下面 */
-const INLINE_FROM = 600;
+const INLINE_FROM = 680;
 
 /** 预览工具条：缩放、三种背景、参考线、高质量预览。inline 时在标题行里，不要底色和阴影 */
 function Toolbar({ zoomPct, inline }: { zoomPct: number | null; inline: boolean }) {
@@ -245,6 +247,12 @@ export function PreviewArea() {
 
   // 模型库里的模型换了内容：重新装载，动画跟着变
   useEffect(() => onModelsChanged(() => previewEngine.reload()), []);
+  useEffect(() => animation && areaRef.current ? templateDropTarget(areaRef.current) : undefined, [animation]);
+  useEffect(() => watchTemplateLayers((refs) => {
+    for (const ref of refs) forgetTemplateAssets(ref);
+    previewEngine.retry();
+  }), []);
+  useEffect(() => window.allay.videos?.onChanged(([id]) => previewEngine.videoChanged(id)), []);
 
   // 高质量预览：预览也做子帧累积（标准画质）
   useEffect(() => {
@@ -286,8 +294,8 @@ export function PreviewArea() {
       scrollable={editor.zoom === '100'}
       title={
         <>
-          <b className="text-base font-semibold">{t('preview.title')}</b>
-          {templateName && <span className="truncate text-fg-subtle">{templateName}</span>}
+          <b className={cn('text-base font-semibold', animation && '@max-[420px]/preview:hidden')}>{t('preview.title')}</b>
+          {templateName && <span className={cn('truncate text-fg-subtle', animation && '@max-[680px]/preview:max-w-[max(0px,100cqw_-_430px)]')}>{templateName}</span>}
         </>
       }
       info={
@@ -313,7 +321,10 @@ export function PreviewArea() {
           ) : null}
         </AllayLoader>
       </div>
-      {onboarding && !failed && (!template?.animation?.doc.cover || (status.kind === 'ready' && status.warnings.length > 0)) && <ResourceOnboarding />}
+      {/* 不依赖原版素材就能画好的模板、封面可以直接编辑，缺图时仍显示素材引导。 */}
+      {onboarding && !failed && ((animation && !template?.animation?.doc.cover) || (status.kind === 'ready' && status.warnings.length > 0)) && (
+        <ResourceOnboarding key={animation ? 'animation' : 'template'} compact={!!animation} />
+      )}
       <ErrorCard />
       <DevOverlay />
       {template?.animation?.doc.cover && <CoverReference failed={failed} />}
@@ -324,6 +335,7 @@ export function PreviewArea() {
       {animation && !failed && <StageTools />}
       {animation && !failed && <StageNumbers />}
       {animation && <StageAddMenu />}
+      {animation && <ProxyNotice inline={inline} />}
     </PreviewViewport>
   );
 }

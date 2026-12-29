@@ -6,11 +6,13 @@ import { viewedFrom, viewScene, type SceneView } from '../../shared/animation/vi
 import { MAX_FRAME_EDGE, MAX_IMAGE_BYTES } from '../../shared/local-animation';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError } from '../engine-host/EngineHost';
 import { layersUsing, missingAssetsOf, renderFailureOf } from '../engine-host/render-failure';
+import { budgetWarnings } from '../engine-host/structure-check';
 import { denoiserWeights, videoSamples } from '../engine-host/path-trace';
 import { createResolver } from '../engine-host/resource-client';
 import { loadShader } from '../engine-host/shaders';
 import { openStill, STILL_FAST } from '../engine-host/still';
 import { easeEval } from '../features/animation/easeEval';
+import { renderQualityNotes } from '../features/animation/qualityReview';
 import { QUALITY_SUBFRAMES, renderMode } from '../features/export/exportRunner';
 import type { useProjectStore } from '../stores/projectStore';
 import type { TemplateSource } from '../templates/catalog';
@@ -127,8 +129,15 @@ async function draw(project: Project, locale: string, opts: FrameOptions, alive:
       if (!image) return 'too-large' as const;
       frames.push({ t, ...image });
     }
-    const missing = missingAssetsOf([...session.warnings, ...(await host.warnings())]);
+    const warnings = [...session.warnings, ...(await host.warnings())];
+    const missing = missingAssetsOf(warnings);
     const notes = missing.map((asset) => `Not drawn, because the ${asset.kind} is not in the library of the app: ${doc ? layersUsing(doc, asset).map((l) => l.id).join(', ') : ''}`.slice(0, 500));
+    for (const issue of budgetWarnings(warnings, doc)) {
+      notes.push(`Layer ${issue.layerId} was omitted. Its structure exceeds ${issue.limit} ${issue.kind === 'drawCalls' ? 'draw calls' : 'triangles'}. ${issue.shatter ? 'Disable shatter or use a smaller area.' : 'Use a smaller area.'}`);
+    }
+    // 换角度后画幅、可见图层都已不同，只有使用工程镜头时才附送抽查结果。
+    if (doc && !opts.view && alive()) notes.push(...await renderQualityNotes(doc, output, opts.times, MAX_NOTES - notes.length, alive));
+    if (!alive()) return null;
     return { width: session.width, height: session.height, frames, ...(notes.length > 0 && { notes: notes.slice(0, MAX_NOTES) }) };
   } catch (error) {
     if (late) throw new EngineUnresponsiveError('render_frames', RENDER_TIMEOUT_MS);

@@ -10,6 +10,7 @@ import { GAZE_PROPS, LIMB_NAMES, LIMBS, type Limb } from '../../../shared/animat
 import { isPartLayer, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { boneTip } from './BoneOverlay';
+import { ContactFields } from './ContactFields';
 import { useEditDoc } from './composition';
 import { Row } from './InspectorFields';
 
@@ -80,7 +81,7 @@ export function LimbFields({ layer, joint, lead, track }: { layer: Role; joint: 
   const foot = limb === 'rightFoot' || limb === 'leftFoot';
   const aim = layer.ik?.[limb];
   const button = (id: string, command: string, args: Record<string, unknown>) => (
-    <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t(`anim.limbs.${id}Hint`)} data-testid={`anim-limb-${id}`} onClick={() => trigger(command, { layer: layer.id, ...args })}>{t(`anim.limbs.${id}`)}</Button>
+    <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t(id === 'walk' ? 'contactsFlow.walkHint' : `anim.limbs.${id}Hint`)} data-testid={`anim-limb-${id}`} onClick={() => trigger(command, { layer: layer.id, ...args })}>{t(`anim.limbs.${id}`)}</Button>
   );
   return (
     <>
@@ -91,9 +92,10 @@ export function LimbFields({ layer, joint, lead, track }: { layer: Role; joint: 
         <div className="flex gap-1">
           {button('hold', 'animHoldLimb', { limb })}
           {aim && button('release', 'animHoldLimb', { limb, release: true })}
-          {foot && (layer.action === 'walk' || layer.action === 'run') && button('walk', 'animPlantFeet', {})}
+          {foot && (layer.action === 'walk' || layer.action === 'run' || layer.motionClips?.some((c) => !c.off && c.contacts)) && button('walk', 'animPlantFeet', {})}
         </div>
       </Row>
+      {!foot && <ContactFields key={limb} layer={layer.id} hand={limb} />}
     </>
   );
 }

@@ -29,6 +29,8 @@ import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../feat
 import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
+import { reviewExternalExport } from '../features/export/external';
+import { currentStamp } from '../stores/resourceStore';
 import { useModelTool } from '../features/models/modelTool';
 import { madeByClient, replacedByClient, sweepClientModels } from '../features/models/clientModels';
 import { clientSkin, dropSkin } from '../features/skins/clientSkins';
@@ -42,7 +44,8 @@ import type { MeasuredBounds, SocketMatrix } from '../../shared/animation/stage-
 import { saveProject } from '../features/project/actions';
 import { recordClientStep, undoClientStep } from '../features/animation/clientEdits';
 import { loadStructureForEngine } from '../engine-host/structure-client';
-import { groundStructures, type GroundStructure } from '../../shared/animation/ground';
+import { groundBlocks, groundStructures, type GroundStructure } from '../../shared/animation/ground';
+import { loadGroundBlocks } from '../features/animation/groundBlocks';
 import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d';
 import { usePreviewStore } from '../stores/previewStore';
 import { editorState, selectForUser, userBusy } from './localEditor';
@@ -68,6 +71,7 @@ type Access = {
   /** 本连接请用户存过的文件：再存时不用重新选位置 */
   savedHandle?: string | null;
   taskId?: string;
+  reviewing?: AbortController;
   unsubscribe?: () => void;
 };
 let access: Access | undefined;
@@ -87,6 +91,7 @@ function release(owner: Access) {
   if (access !== owner) return;
   access = undefined;
   owner.unsubscribe?.();
+  owner.reviewing?.abort();
   stopHigh(owner);
   letGo();
   if (owner.taskId) void dispatch('exportTask.cancel', { taskId: owner.taskId }, { source: 'main' }).catch(() => undefined);
@@ -157,6 +162,8 @@ function blocksOf(doc: AnimationDoc, id: string): string[] {
 async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
   const ids = operations.flatMap((op) => (op.op === 'ground' || op.op === 'plantFeet' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : op.op === 'blockMotion' ? blocksOf(doc, op.id) : []));
   const out = new Map<string, GroundStructure>();
+  const roles = new Set(operations.flatMap((op) => op.op === 'ground' || op.op === 'plantFeet' ? [op.id] : []));
+  await loadGroundBlocks([...roles].flatMap((id) => groundBlocks(resolveShared(doc), id).map((b) => b.state)), out);
   for (const id of new Set(ids)) {
     const structure = await loadStructureForEngine(id);
     if (structure) out.set(id, structure);
@@ -488,7 +495,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     case 'edit_layers': {
       const { operations } = action.args;
       const library = operations.some((op) => (op.op === 'placeClip' || op.op === 'addOverlay') && MotionIdSchema.safeParse(op.clip).success);
-      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'attach' || op.op === 'blockMotion')) return write(owner, project, action);
+      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'plantFeet' || op.op === 'attach' || op.op === 'blockMotion')) return write(owner, project, action);
       if (library) await loadMotions();
       const structures = await structuresFor(template.animation.doc, operations);
       const sockets = await socketsFor(template.animation.doc, operations);
@@ -590,6 +597,21 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
         previewEngine.requestRender(action.args.t);
         return { time: useTransportStore.getState().time };
       }
+      if (owner.reviewing || userBusy()) return { error: 'busy' };
+      const stamp = currentStamp();
+      const current = () => {
+        const now = useProjectStore.getState();
+        return held() && now.revision === project.revision && now.exportSettings === project.exportSettings
+          && currentStamp() === stamp && !userBusy() && !exportTaskActive();
+      };
+      const ctrl = new AbortController();
+      owner.reviewing = ctrl;
+      // 预检无需外部客户端参与。等待期间撤权、改动工程或本机启动导出都不能继续。
+      const accepted = await reviewExternalExport(ctrl.signal, current).catch(() => false);
+      delete owner.reviewing;
+      if (!held()) return { error: 'inactive' };
+      if (!current()) return { error: 'busy' };
+      if (!accepted) return { error: 'unavailable' };
       const task = await invoke('exportTask.start') as { taskId: string };
       if (!held()) {
         await invoke('exportTask.cancel', task);

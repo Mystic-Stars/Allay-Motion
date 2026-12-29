@@ -5,6 +5,9 @@ import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { defineCommand, dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { renderFrames } from '../../apps/desktop/src/renderer/app/localFrames';
 import { localAnimationCommand } from '../../apps/desktop/src/renderer/app/localAnimation';
+import * as structureClient from '../../apps/desktop/src/renderer/engine-host/structure-client';
+import type { BakedBlock } from '../../packages/assets/src';
+import { reviewExternalExport } from '../../apps/desktop/src/renderer/features/export/external';
 import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
 import { draftRef, setAnimationText, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { previewEngine } from '../../apps/desktop/src/renderer/features/preview/previewEngine';
@@ -14,6 +17,7 @@ import { AnimationDocSchema, newAnimationDoc, type AnimationDoc } from '../../ap
 import { AnimationAction, type LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
 
 vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { retry: vi.fn(), requestRender: vi.fn() } }));
+vi.mock('../../apps/desktop/src/renderer/features/export/external', () => ({ reviewExternalExport: vi.fn(async () => true) }));
 vi.mock('../../apps/desktop/src/renderer/app/localFrames', () => ({ renderFrames: vi.fn(async () => ({ width: 64, height: 36, frames: [{ t: 0, mimeType: 'image/png', data: 'AAAA' }] })) }));
 vi.mock('../../apps/desktop/src/renderer/features/project/actions', async (load) => ({ ...await load<object>(), saveProject: vi.fn() }));
 
@@ -234,6 +238,33 @@ describe('T-DEV-4 读写当前动画', () => {
     const bone = await edit([{ op: 'add', layer: { type: 'model', id: 'm' } }, { op: 'add', layer: { type: 'bone', id: 'b', parent: 'm', bone: 'arm' } }, { op: 'setIk', id: 'b' }]);
     expect(bone).toMatchObject({ ids: ['m', 'b'], notes: [expect.stringContaining('goalX')] });
     expect(await edit([{ op: 'add', layer: { type: 'null', id: 'n' } }, { op: 'setIk', id: 'b', target: 'n' }])).not.toHaveProperty('notes');
+  });
+
+  it('T-ANIM-CONTACTS 单独调用 plantFeet 也先读地面模型，与检查器的目标键一致', async () => {
+    const source = AnimationDocSchema.parse({ ...newAnimationDoc('Walk'), duration: 2, layers: [
+      { id: 'room', name: 'Room', type: 'group', composite: true, scene3d: true },
+      { id: 'tile', name: 'Tile', parent: 'room', type: 'block', size: 400, props: { y: 50 }, block: 'test:platform', state: { type: 'bottom' } },
+      { id: 'a', name: 'A', type: 'player', parent: 'room', action: 'walk', size: 100, props: { y: 100, z: { keys: [{ t: 0, v: -100 }, { t: 2, v: 100 }] } } },
+    ] });
+    open('Walk', source);
+    await grant();
+    const face = { dir: 'up', pos: [0, 0.5, 0, 0, 0.5, 1, 1, 0.5, 1, 1, 0.5, 0] };
+    const block = { parts: [{ choices: [{ quads: [face] }] }] } as unknown as BakedBlock;
+    const bake = vi.spyOn(structureClient, 'bakeStatesForEditor').mockResolvedValue({ baked: [block], warnings: [] });
+    try {
+      expect(await edit([{ op: 'plantFeet', id: 'a' }])).toHaveProperty('revision');
+      expect(bake).toHaveBeenCalledWith(['test:platform[type=bottom]']);
+      const result = doc();
+      expect(result.layers[2]!.props.leftFootGoalY).toHaveProperty('keys.0.v', 50);
+      undo();
+      expect(doc()).toEqual(source);
+      expect(await dispatch('animPlantFeet', { layer: 'a' })).toBe(true);
+      expect(doc()).toEqual(result);
+      undo();
+      expect(doc()).toEqual(source);
+    } finally {
+      bake.mockRestore();
+    }
   });
 
   it('属性链接的算式：写得进去，写错指到算式；某些时刻除以零时在返回里说', async () => {
@@ -523,6 +554,35 @@ describe('T-DEV-4 读写当前动画', () => {
     }
   });
 
+  it('T-EXP-PREFLIGHT 等待风险确认期间若撤权或工程被修改，不启动外部导出', async () => {
+    const begin = vi.fn(() => ({ taskId: randomUUID() }));
+    const remove = registerCommand(defineCommand({ id: 'exportTask.start', titleKey: 'test', effect: 'read', run: begin }));
+    try {
+      open();
+      await grant();
+      Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
+      vi.mocked(reviewExternalExport).mockImplementationOnce(async () => {
+        project().setExportSettings({ shutterAngle: 17 });
+        return true;
+      });
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'busy' });
+      let started!: () => void;
+      const ready = new Promise<void>((done) => { started = done; });
+      vi.mocked(reviewExternalExport).mockImplementationOnce((signal) => new Promise((done) => {
+        signal.addEventListener('abort', () => done(true), { once: true });
+        started();
+      }));
+      const waiting = invoke({ name: 'start_export', args: {} });
+      await ready;
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'busy' });
+      await invoke('revoke');
+      expect(await waiting).toEqual({ error: 'inactive' });
+      expect(begin).not.toHaveBeenCalled();
+    } finally {
+      remove();
+    }
+  });
+
   it('仅返回本次任务的进度，撤权只取消本连接的导出', async () => {
     const taskId = randomUUID();
     const cancel = vi.fn((_input: { taskId: string }) => undefined);
@@ -538,6 +598,9 @@ describe('T-DEV-4 读写当前动画', () => {
       await grant();
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ error: 'unavailable' });
       Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
+      vi.mocked(reviewExternalExport).mockResolvedValueOnce(false);
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'unavailable' });
+      expect(await invoke({ name: 'get_export', args: {} })).toEqual({ error: 'unavailable' });
       expect(await invoke({ name: 'start_export', args: {} })).toEqual({ ok: true });
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ status: 'rendering', progress: 0.5 });
       // 失败时说原因，不带原文里的路径
