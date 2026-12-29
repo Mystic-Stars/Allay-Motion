@@ -1,8 +1,10 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
-import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
+import type { ShaderDimension, ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
 import type { ImportModelResult, UserModelInfo } from '../shared/models';
 import type { ImportMotionsResult, MotionEntry, MotionPatch, SaveMotion, SaveMotionResult } from '../shared/motions';
+import type { ExportMotionPackResult, ImportMotionPackResult, MotionPack } from '../shared/motion-pack';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
+import type { ChannelStyleEntry, ChannelStyleSummary, SaveChannelStyle } from '../shared/channel-styles';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
   ChooseFolderResult,
@@ -10,14 +12,17 @@ import type {
   ExportStartRequest,
   ExportStartResult,
   ExportStepResult,
+  ReplayFrameResult,
   FfmpegInfo,
   H264Probe,
 } from '../shared/export';
+import type { ResumeEntry, ResumeStatus, ResumeUpdate } from '../shared/export-resume';
 import type { AppInfo, PickedFile, SupporterCopyTarget, TitleBarColors } from '../shared/ipc-contract';
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
 import type { ImportWorldResult, InspectWorldResult, OpenWorldResult, WorldBoxRequest, WorldTile, WorldTileRequest } from '../shared/worlds';
 import type { RecipeList } from '../shared/recipes';
-import type { CoverSaveRequest, CoverSaveResult } from '../shared/cover';
+import type { CoverBatch, CoverBatchResult, CoverSaveRequest, CoverSaveResult } from '../shared/cover';
+import type { DraftInfo, DraftSlot, EditorDraft, ModelDraftResult, StoredEditorDraft } from '../shared/editor-drafts';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
 import type { ServiceAction, ServiceInfo } from '../shared/local-services';
 import type {
@@ -43,10 +48,14 @@ import type {
   UserFontData,
   UserFontInfo,
 } from '../shared/resources';
-import type { ProjectData, ProjectOpenResult, ProjectRecoverResult, ProjectSaveResult, RecentProject, RecoveryInfo } from '../shared/project';
+import type { ArchiveRequest, ArchiveResult } from '../shared/project-archive';
+import type { ProjectData, ProjectOpenResult, ProjectRecoverResult, ProjectSaveResult, ProjectVersion, RecentProject, RecoveryInfo } from '../shared/project';
+import type { ExportSpace } from '../shared/export-space';
+import type { QueueOperation, QueueResult } from '../shared/export-queue';
 import type { UiSettings, UiSettingsPatch } from '../shared/settings';
 import type { FolderChooseResult, FolderInfo, FolderKind, FoldersInfo } from '../shared/folders';
 import type { ModelToolAction, ModelToolBounds, ModelToolFinishResult, ModelToolOpenResult, ModelToolState } from '../shared/model-tool';
+import type { MediaImageState, MediaFolderTarget, MediaFolderResult } from '../shared/project-media';
 import type { UpdateState } from '../shared/updates';
 import type { SupporterState, DeviceReply, LocalActivationReply } from '../shared/supporters';
 import type {
@@ -102,13 +111,18 @@ export interface AllayApi {
     /** 弹出主进程的文件对话框；取消时为 null */
     pickImage(): Promise<PickedFile | null>;
     /** 只能读 pickImage 授权过的引用 */
-    read(ref: string): Promise<Uint8Array>;
+    read(ref: string): Promise<Uint8Array | null>;
   };
   export: {
     /** 启动 FFmpeg；还没选过输出文件夹时先弹主进程的文件夹对话框，用户取消时 canceled 为真 */
     start(req: ExportStartRequest): Promise<ExportStartResult>;
     /** 写一帧直通 alpha 的 RGBA8；数据进了 FFmpeg（必要时等到 drain）才返回 */
     writeFrame(jobId: string, pixels: Uint8Array): Promise<ExportStepResult>;
+    /** 只允许顺序重放本次任务核验过的缓存前缀，像素不离开主进程。 */
+    replayFrame(jobId: string, index: number): Promise<ReplayFrameResult>;
+    updateResume(jobId: string, update: ResumeUpdate): Promise<ResumeStatus>;
+    listResumes(): Promise<ResumeEntry[] | null>;
+    discardResume(id: string): Promise<boolean>;
     /** 有音轨的任务（start 时 audio 为真）：交来混好的 48 kHz 立体声 16 位 WAV，主进程随后启动 FFmpeg。在第一帧之前调用 */
     writeAudio(jobId: string, wav: Uint8Array): Promise<ExportStepResult>;
     finish(jobId: string): Promise<ExportFinishResult>;
@@ -118,6 +132,10 @@ export interface AllayApi {
     probeEncoders(force: boolean): Promise<H264Probe | null>;
     /** 当前的输出文件夹（显示用）；还没选过时为 null */
     outputFolder(): Promise<string | null>;
+    /** 已授权的输出文件夹和临时目录的可用字节数，网页演示为 null。 */
+    freeSpace(): Promise<ExportSpace | null>;
+    /** 用户主动保存的本机导出队列。网页演示不保存。 */
+    queue(request: QueueOperation): Promise<QueueResult | null>;
     /** 弹出主进程的文件夹对话框，选中的记进设置 */
     chooseFolder(): Promise<ChooseFolderResult>;
     /** 在文件夹中显示这个任务的输出（只认导出完成的任务） */
@@ -128,9 +146,22 @@ export interface AllayApi {
   cover: {
     /** 保存一张编码好的封面：主进程弹保存对话框（缺省在导出文件夹），原子写入；取消时 canceled 为真 */
     save(req: CoverSaveRequest): Promise<CoverSaveResult>;
+    beginBatch(plan: CoverBatch): Promise<CoverBatchResult>;
+    writeBatch(id: string, req: CoverSaveRequest): Promise<CoverSaveResult>;
+    finishBatch(id: string): Promise<void>;
     /** 在文件夹中显示（只认这个进程里保存成功的封面） */
     reveal(id: string): Promise<void>;
   };
+  /** 网页演示不写本机草稿。 */
+  editorDrafts?: {
+    list(): Promise<DraftInfo[]>;
+    write(draft: EditorDraft): Promise<DraftInfo | null>;
+    clear(slot: DraftSlot): Promise<void>;
+    read(id: string): Promise<StoredEditorDraft | null>;
+    resume(id: string): Promise<boolean>;
+    discard(id: string): Promise<boolean>;
+    recordModel(): Promise<ModelDraftResult>;
+  } | null;
   resources: {
     /** 资源栈的完整状态（各层、原版层来源、下载进度、resourceStamp） */
     layers(): Promise<ResourceState>;
@@ -234,11 +265,19 @@ export interface AllayApi {
     /** 写用户模板的 template.js（内容版本对不上时返回 conflict）；写完监视服务照常发现、走热重载 */
     writeSource(req: WriteSourceRequest): Promise<WriteSourceResult>;
     /** 把动画文档转成一个新的用户模板（manifest.json、template.js、animation.json） */
-    createFromAnimation(req: { text: string }): Promise<CreateFromAnimationResult>;
+    createFromAnimation(req: { text: string; assetSource?: { id: string; version: string } }): Promise<CreateFromAnimationResult>;
     readAnimation(id: string, version: string): Promise<ReadAnimationResult>;
     updateFromAnimation(req: { id: string; version: string; text: string }): Promise<CreateFromAnimationResult>;
     /** 用户模板文件夹在应用之外被改动（应用自己的写入不触发）；返回取消订阅的函数 */
     onChanged(callback: (change: TemplateDevChange) => void): () => void;
+  };
+  channelStyles: {
+    list(): Promise<ChannelStyleSummary[]>;
+    read(id: string): Promise<ChannelStyleEntry | null>;
+    save(req: SaveChannelStyle): Promise<ChannelStyleEntry>;
+    remove(id: string): Promise<boolean>;
+    skinTexture(id: string): Promise<string | null>;
+    pickImages(): Promise<PickedFile[] | null>;
   };
   presets: {
     list(): Promise<PresetEntry[]>;
@@ -260,8 +299,11 @@ export interface AllayApi {
     importFile(): Promise<ImportMotionsResult>;
     /** 弹出主进程的保存对话框，把这几个动作导出成一个文件 */
     exportFile(ids: readonly string[]): Promise<ExportFileResult>;
+    importPack(): Promise<ImportMotionPackResult>;
+    exportPack(pack: MotionPack): Promise<ExportMotionPackResult>;
   };
   project: {
+    archive(request: ArchiveRequest): Promise<ArchiveResult>;
     /** 弹出主进程的打开对话框 */
     open(): Promise<ProjectOpenResult>;
     /** 文件关联（M8）：主进程经命令通道发来的令牌换成打开的工程；令牌不认识或用过了时 missing */
@@ -272,6 +314,10 @@ export interface AllayApi {
     /** 弹出保存对话框。grant 是外部客户端的授权编号：写盘前授权已收回时不写，按取消返回 */
     saveAs(data: ProjectData, grant?: string): Promise<ProjectSaveResult>;
     recents(): Promise<RecentProject[]>;
+    inspectImages(ids: string[]): Promise<MediaImageState[]>;
+    relinkFolder(targets: MediaFolderTarget[]): Promise<MediaFolderResult>;
+    versions(handle: string): Promise<ProjectVersion[]>;
+    openVersion(handle: string, versionId: string): Promise<ProjectRecoverResult>;
     /** 写一份没保存的工程的副本；data 为 null 是已经不需要了，删掉 */
     writeRecovery(handle: string | null, data: ProjectData | null): Promise<void>;
     /** 上次没有正常退出时留下的副本；没有时为 null */
@@ -299,7 +345,7 @@ export interface AllayApi {
   };
   gl: {
     /** 打开独立的 OpenGL 渲染进程。成功时端口随后以 window 的 message 事件送到，id 相同 */
-    connect(id: number, packId: string, options: Record<string, string>): Promise<{ ok: true } | { ok: false; reason: string }>;
+    connect(id: number, packId: string, options: Record<string, string>, dimension?: ShaderDimension): Promise<{ ok: true } | { ok: false; reason: string }>;
   };
   /** 自动更新：联网、下载和安装都在主进程，界面只看状态、发指令 */
   updates: {

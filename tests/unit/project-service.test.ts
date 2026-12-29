@@ -32,6 +32,18 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('工程文件', () => {
+  it('T-EXP-MP4 保存成片预设时保留独立的抠像底色，旧工程仍按原预设打开', async () => {
+    const svc = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
+    const file = join(dir, 'finished.allay');
+    const project = data();
+    project.export = { ...project.export, preset: 'opaque-mp4', key: '#167BC2' };
+    expect(await svc.saveTo(file, project)).toMatchObject({ ok: true });
+    expect(await svc.openPath(file)).toMatchObject({ ok: true, data: { export: project.export } });
+    const old = join(dir, 'legacy.allay');
+    writeFileSync(old, JSON.stringify({ ...project, formatVersion: 1, export: { preset: 'greenscreen-mp4', quality: 'standard', shutterAngle: 180 } }));
+    expect(await svc.openPath(old)).toMatchObject({ ok: true, data: { export: { preset: 'greenscreen-mp4', key: '#00FF00' } } });
+  });
+
   it('对话框开着时收回授权，选完位置也不写；已经开始写的写完', async () => {
     const svc = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
     const file = join(dir, 'a.allay');

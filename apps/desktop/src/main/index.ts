@@ -20,6 +20,8 @@ import { ExportService } from './export/export-service';
 import { CoverService } from './export/cover-service';
 import { createIpcRegistrar } from './ipc';
 import { MotionStore } from './motion-store';
+import { EditorDraftStore } from './editor-drafts';
+import { DraftListSchema, DraftInfoSchema, ModelDraftResultSchema } from '../shared/editor-drafts';
 import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
 import { EMBEDDED_UNIFONT_FILE, EmbeddedUnifont, UserFontStore } from './resources/fonts';
@@ -137,6 +139,11 @@ if (!app.requestSingleInstanceLock()) {
   const covers = new CoverService({
     testTarget: testSwitches.exportTarget,
     defaultFolder: () => exports.outputFolder(),
+    pickFolder: async (folder) => {
+      if (!mainWindow) return null;
+      const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'], ...(folder && { defaultPath: folder }) });
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    },
     pickPath: async (defaultPath, format) => {
       if (!mainWindow) return null;
       const filters = format === 'png' ? [{ name: 'PNG', extensions: ['png'] }] : [{ name: 'JPEG', extensions: ['jpg', 'jpeg'] }];
@@ -217,7 +224,6 @@ if (!app.requestSingleInstanceLock()) {
   // 模板：内置的来自 resources/templates/（pnpm templates:build 的产物），用户的在 userData/templates/（4.8、4.9）。
   // 测试可以换成自己生成的目录（只在未打包时生效，同其他测试开关）
   const templates = new TemplateService({ builtinDir: testSwitches.templatesDir ?? join(bundledResources, 'templates'), userDataDir: userData, appVersion: app.getVersion(), log });
-  const presets = new PresetStore(userData, log);
   const motions = new MotionStore(userData, log);
   const templatesReady = templates.init().then(
     () => startup.mark('templates-ready'),
@@ -256,6 +262,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // 关窗口、退出、装更新之前确认未保存的改动；崩溃恢复的副本（docs/decisions.md“关窗口不丢工作”）
   const recovery = new RecoveryStore(userData, log);
+  const editorDrafts = new EditorDraftStore(userData, log);
   const closeGuard = new CloseGuard({
     enabled: !hiddenForTests || testSwitches.closeGuard,
     log,
@@ -359,7 +366,7 @@ if (!app.requestSingleInstanceLock()) {
     services.stopAll();
     updates.stop();
     glHost.stop();
-    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), models.close(), skins.close(), closeGuard.keepRecovery ? undefined : structureStore.removeDrafts(), recovery.close(closeGuard.keepRecovery)]).finally(() => {
+    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), models.close(), skins.close(), closeGuard.keepRecovery ? undefined : structureStore.removeDrafts(), recovery.close(closeGuard.keepRecovery), editorDrafts.close(closeGuard.keepRecovery)]).finally(() => {
       resources.close();
       templateDev.close();
       flushed = true;
@@ -404,6 +411,7 @@ if (!app.requestSingleInstanceLock()) {
     const modelTool = new ModelToolService({
       found: testSwitches.modelTool ? { id: 'test', tool: testSwitches.modelTool } : discoverModelTool(),
       dir: join(userData, 'model-tool'),
+      drafts: editorDrafts,
       log,
       models,
       view: createModelToolView({ getMainWindow: () => mainWindow, log, muted: hiddenForTests }),
@@ -415,7 +423,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       testOrigin: testSwitches.modelTool?.origin ?? null,
     });
-    app.on('before-quit', () => modelTool.close());
+    // 退出确认还没回答时保留组件和草稿，点“取消”才能回到同一次编辑。
+    app.on('before-quit', () => { if (!closeGuard.mustAsk) modelTool.close(closeGuard.keepRecovery); });
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });
     const updateIcon = iconUpdater(() => mainWindow);
     const applyIcon = (active: boolean) => {
@@ -455,9 +464,17 @@ if (!app.requestSingleInstanceLock()) {
     // 监视在模板列表就绪之后开始，不阻塞窗口（只读一遍现有用户模板的文件算哈希）
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
-    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos, recovery, trustedScripts });
+    const presets = new PresetStore(userData, log, undefined, { grants, templates });
+    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, models, videos, recovery, trustedScripts });
     registrar.handle(IPC.host.services, () => services.list());
     registrar.handle(IPC.host.serviceAction, (_event, id, action) => services.act(id, action));
+    registrar.handle(IPC.editorDrafts.list, async () => DraftListSchema.parse(await editorDrafts.list()));
+    registrar.handle(IPC.editorDrafts.write, async (_event, draft) => DraftInfoSchema.nullable().parse(await editorDrafts.write(draft)));
+    registrar.handle(IPC.editorDrafts.clear, (_event, slot) => editorDrafts.clear(slot));
+    registrar.handle(IPC.editorDrafts.read, (_event, id) => editorDrafts.read(id));
+    registrar.handle(IPC.editorDrafts.resume, (_event, id) => editorDrafts.resume(id));
+    registrar.handle(IPC.editorDrafts.discard, (_event, id) => editorDrafts.discard(id));
+    registrar.handle(IPC.editorDrafts.recordModel, async () => ModelDraftResultSchema.parse(await modelTool.recordDraft()));
     registerHandlers({
       registrar,
       settings,
@@ -542,12 +559,18 @@ if (!app.requestSingleInstanceLock()) {
     // 页面重新加载（开发时）：等新页面再次 host.ready 才继续执行文件关联的请求
     mainWindow.webContents.on('did-start-loading', () => {
       closeGuard.pageLoading();
+      void exports.cancelAll().catch(() => log.warn('export', 'cleanup after page reload failed'));
       void recovery.rotate();
+      modelTool.leave(true);
+      void editorDrafts.rotate();
       services.stopAll();
       openFiles.markNotReady();
     });
     mainWindow.webContents.on('render-process-gone', () => {
       closeGuard.rendererGone();
+      modelTool.leave(true);
+      // 页面已不能再发送取消请求，主进程收回 FFmpeg、临时文件与续渲缓存的占用。
+      void exports.cancelAll().catch(() => log.warn('export', 'cleanup after renderer exit failed'));
       services.stopAll();
     });
     const win = mainWindow;

@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkToolUrl, discoverModelTool, ModelToolService } from '../../apps/desktop/src/main/model-tool';
+import { EditorDraftStore } from '../../apps/desktop/src/main/editor-drafts';
 import { readBody, serveComponent, type ComponentSession, type ModelToolView } from '../../apps/desktop/src/main/model-tool-view';
 import { openZip } from '../../apps/desktop/src/main/resources/zip';
 import { UserModelStore } from '../../apps/desktop/src/main/resources/models';
@@ -55,13 +56,14 @@ async function setup(handler: RequestListener = (_req, res) => res.end(BODY)) {
   const view = fakeView();
   const onCrashed = vi.fn();
   const models = new UserModelStore(join(dir, 'library'), () => undefined);
+  const drafts = new EditorDraftStore(dir, log);
   service = new ModelToolService({
-    found: { id: 'fake', tool }, dir: join(dir, 'tool'), log, models, view, onCrashed,
+    found: { id: 'fake', tool }, dir: join(dir, 'tool'), log, models, view, onCrashed, drafts,
     onChanged: (s) => states.push(s), testOrigin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
   });
   const saved = await models.save('robot/1', Buffer.from(JSON.stringify(robotModel())));
   if (!('ok' in saved) || !saved.ok) throw new Error('fixture');
-  return { s: service, states, view, onCrashed, models, model: saved.model.id };
+  return { s: service, states, view, onCrashed, models, drafts, model: saved.model.id };
 }
 const app = () => join(dir, 'tool/fake');
 
@@ -116,6 +118,54 @@ describe('T-MDL-81 下载', () => {
 });
 
 describe('T-MDL-82 打开、交回', () => {
+  it('组件只交回改过的模型，正常放弃清除草稿，崩溃能拿到最后一份校验通过的副本', async () => {
+    const { s, view, drafts, model, models } = await setup();
+    const write = vi.spyOn(drafts, 'write');
+    expect(await s.recordDraft()).toBe('clean');
+    await s.act('download');
+    await s.open(model, 'en');
+    view.dirty.mockResolvedValueOnce(false);
+    expect(await s.recordDraft()).toBe('clean');
+    expect(view.collect).not.toHaveBeenCalled();
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...robotModel(), name: 'draft' }));
+    view.collect.mockResolvedValue(bytes);
+    const info = await s.recordDraft();
+    if (!info || info === 'clean') throw new Error('no draft');
+    expect(await s.recordDraft()).toEqual(info);
+    expect(write).toHaveBeenCalledTimes(1);
+    view.collect.mockResolvedValueOnce(Buffer.from('broken'));
+    expect(await s.recordDraft()).toBeNull();
+    expect(await drafts.list()).toEqual([]);
+    expect(await models.list()).toHaveLength(1);
+    view.open.mock.calls[0]![3]('crashed');
+    expect(await drafts.list()).toEqual([info]);
+    expect(await drafts.read(info.id)).toEqual({ kind: 'component', name: 'robot/1', model: bytes });
+    await s.open(model, 'en');
+    expect(await s.recordDraft()).toMatchObject({ kind: 'component' });
+    s.leave();
+    expect(await drafts.list()).toEqual([info]);
+  });
+
+  it('记录草稿与完成同时发起，组件一次只接收一个结果请求，完成仍取新的内容', async () => {
+    const { s, view, model, models } = await setup();
+    await s.act('download');
+    await s.open(model, 'en');
+    let answer!: (bytes: Uint8Array) => void;
+    const pending = new Promise<Uint8Array>((resolve) => { answer = resolve; });
+    const bytes = (name: string) => new TextEncoder().encode(JSON.stringify({ ...robotModel(), name }));
+    view.collect.mockImplementationOnce(() => pending).mockResolvedValueOnce(bytes('final'));
+    const recording = s.recordDraft();
+    await vi.waitFor(() => expect(view.collect).toHaveBeenCalledTimes(1));
+    const finishing = s.finish();
+    await Promise.resolve();
+    expect(view.collect).toHaveBeenCalledTimes(1);
+    answer(bytes('recorded'));
+    await recording;
+    const result = await finishing;
+    if (!result.ok) throw new Error('finish failed');
+    expect(new Uint8Array((await models.read(result.model.id))!)).toEqual(bytes('final'));
+  });
+
   it('每次打开前再校验；被改过就删掉、不打开', async () => {
     const { s, view, model } = await setup();
     await s.act('download');

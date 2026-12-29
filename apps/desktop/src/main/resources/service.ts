@@ -101,6 +101,7 @@ import {
   type VanillaLayerExtras,
 } from './vanilla';
 import { ZipRejectedError } from './zip';
+import { fingerprintStack } from './archive-stack';
 
 export interface ResourceServiceOptions {
   userDataDir: string;
@@ -306,6 +307,22 @@ export class ResourceService {
 
   get resourceStamp(): string {
     return this.stamp;
+  }
+
+  /** 只为工程迁移生成已启用层的无路径清单。按资源栈顺序，原版和资源包均不复制。 */
+  async archiveStack() {
+    await (this.vanillaOpened ?? this.opened);
+    const stamp = this.stamp;
+    const result = await fingerprintStack(this.state().layers, (id) => {
+      const vanilla = this.vanillaLayers.get(id)?.install;
+      if (vanilla) return { file: vanilla.jarPath, index: vanilla.assetIndexPath };
+      const source = this.settings.packs.find((p) => p.id === id)?.source;
+      if (source?.kind === 'zip') return { file: packZipPath(this.opts.userDataDir, source.file) };
+      if (source?.kind === 'linked') return { file: source.path };
+      return { folder: this.packs.get(id) };
+    });
+    if (this.stamp !== stamp) throw new Error('resource stack changed');
+    return result;
   }
 
   private emit(): void {
@@ -776,9 +793,9 @@ export class ResourceService {
   }
 
   /** 导入音效文件（路径来自主进程的文件对话框） */
-  importSounds(paths: readonly string[]): Promise<ImportSoundsResult> {
+  importSounds(paths: readonly string[], archiveName?: string): Promise<ImportSoundsResult> {
     return this.serial(async () => {
-      const { ids, skipped } = await importSoundFiles(importedRoot(this.opts.userDataDir), paths);
+      const { ids, skipped } = await importSoundFiles(importedRoot(this.opts.userDataDir), paths, archiveName);
       if (ids.length === 0) return { ok: false, error: 'unsupported' } as const;
       await this.openImported();
       this.rebuild();

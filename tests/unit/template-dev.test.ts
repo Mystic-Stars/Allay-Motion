@@ -275,6 +275,42 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
     expect(await svc.readAsset({ id: r.entry.id, version: '1.0.0' }, 'image-pic.png')).not.toBeNull();
   });
 
+  it('T-MEDIA-6 本机图转模板、重新编辑并另存新模板，原模板卸载后副本仍能取图', async () => {
+    const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
+    const { encodePng } = await import('../../scripts/mascot-bake/png');
+    const image = join(base, 'channel.png');
+    const bytes = encodePng({ width: 4, height: 4, data: new Uint8Array(64).fill(240) });
+    writeFileSync(image, bytes);
+    const file = 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const doc = AnimationDocSchema.parse({ ...newAnimationDoc('Logo'), layers: [{ type: 'image', id: 'logo', image: file, name: 'Logo', props: {} }] });
+    const first = await dev.createFromAnimation(serializeAnimation(doc), () => image);
+    if (!first.ok) throw new Error(first.error);
+    const source = { id: first.entry.id, version: first.entry.version };
+    const loaded = await dev.readAnimation(source);
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(await dev.createFromAnimation(loaded.text)).toMatchObject({ ok: false, error: 'invalid' });
+    const copy = await dev.createFromAnimation(loaded.text, undefined, source);
+    if (!copy.ok) throw new Error(copy.error);
+    expect(copy.entry.id).not.toBe(source.id);
+    expect(await svc.remove(source.id, source.version)).toBe(true);
+    const next = { id: copy.entry.id, version: copy.entry.version };
+    expect(await dev.readAnimation(next)).toMatchObject({ ok: true, inSync: true, text: loaded.text });
+    expect(Buffer.from((await svc.readAsset(next, 'image-logo.png'))!)).toEqual(Buffer.from(bytes));
+  });
+
+  it('T-MEDIA-13 公开模板不读或带出封面其他构图版本的私人图片', async () => {
+    const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
+    const scene = { ...newAnimationDoc('Private'), cover: { t: 0 } };
+    const hidden = { ...scene, layers: [{ id: 'pic', name: 'P', type: 'image', image: 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301', props: {} }] };
+    const doc = AnimationDocSchema.parse({ ...scene, cover: { t: 0, versions: [{ id: 'v1', name: 'Other', width: 640, height: 360, fps: 30, doc: hidden }] } });
+    const result = await dev.createFromAnimation(serializeAnimation(doc), () => { throw new Error('不应读取其他版本的图'); });
+    if (!result.ok) throw new Error(result.error);
+    const dir = svc.userTemplateDir(result.entry.id, result.entry.version)!;
+    expect(existsSync(join(dir, 'assets'))).toBe(false);
+    expect(readFileSync(join(dir, 'animation.json'), 'utf8')).not.toContain('versions');
+    expect(readFileSync(join(dir, 'template.js'), 'utf8')).not.toContain('3f2504e0');
+  });
+
   it('更新时有文件正被读取：读完就更新成功；一直占着就报 io，三个文件和图片都是原来的，日志有错误码、没有路径', async () => {
     const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
     const warned: unknown[] = [];

@@ -18,7 +18,7 @@ const inflateAsync = promisify(inflate);
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /** 读、校验，把每张贴图真的解一遍：解压量按声明的尺寸封顶，坏图在入库前就说清楚是哪张 */
-async function inspect(bytes: Buffer): Promise<ParsedModel> {
+export async function inspectModelFile(bytes: Buffer): Promise<ParsedModel> {
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -117,7 +117,7 @@ export class UserModelStore {
     }
     if (!bytes) return { ok: false, error: 'too-large', detail: `> ${MAX_MODEL_BYTES / 1024 / 1024} MB` };
     try {
-      return { bytes, model: await inspect(bytes) };
+      return { bytes, model: await inspectModelFile(bytes) };
     } catch (error) {
       return failure(error);
     }
@@ -128,7 +128,7 @@ export class UserModelStore {
     return this.serial(async () => {
       const bytes = Buffer.from(data);
       try {
-        return await this.add(ModelNameSchema.parse(name), { bytes, model: await inspect(bytes) });
+        return await this.add(ModelNameSchema.parse(name), { bytes, model: await inspectModelFile(bytes) });
       } catch (error) {
         return failure(error);
       }

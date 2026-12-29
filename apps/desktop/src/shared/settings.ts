@@ -8,7 +8,7 @@ import {
   type ResourceStackSettings,
   type VanillaSourceEntry,
 } from '@allay/assets';
-import { shaderSettingsSchema } from '@allay/template-sdk';
+import { shaderSettingsSchema, TemplateIdSchema } from '@allay/template-sdk';
 import { AnimLayoutPatchSchema, AnimLayoutSchema, defaultAnimLayout } from './anim-layout';
 import { defaultEditorAppSettings, EditorAppSettingsSchema } from './code-window';
 import { z } from 'zod';
@@ -74,6 +74,12 @@ export const PREVIEW_ZOOMS = ['fit', '100'] as const;
 export const RECENT_KINDS = ['color', 'block', 'item', 'texture'] as const;
 export const RECENT_MAX = 12;
 export const MAX_GROUP_TEMPLATES = 200;
+export const MAX_FAVORITE_TEMPLATES = 512;
+export const MAX_RECENT_TEMPLATES = 24;
+// 收藏和最近使用记模板 id，版本升级后仍能找到，同一模板只占一个名额。
+const templateIds = (limit: number) => z.array(TemplateIdSchema).max(limit).refine((ids) => new Set(ids).size === ids.length, 'duplicate template id');
+const FavoriteTemplates = templateIds(MAX_FAVORITE_TEMPLATES);
+const RecentTemplates = templateIds(MAX_RECENT_TEMPLATES);
 const HexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const RecentValueSchema = z.string().min(1).max(256);
 /** 分组折叠状态：模板 id → 分组 key → 是否折叠。条目数有上限，防止设置文件无限长大 */
@@ -100,6 +106,8 @@ export interface EditorPrefs {
   showFrames: boolean;
   groups: Record<string, Record<string, boolean>>;
   recent: Record<RecentKind, string[]>;
+  favoriteTemplates: string[];
+  recentTemplates: string[];
 }
 
 export function defaultEditorPrefs(): EditorPrefs {
@@ -114,6 +122,8 @@ export function defaultEditorPrefs(): EditorPrefs {
     showFrames: false,
     groups: {},
     recent: { color: [], block: [], item: [], texture: [] },
+    favoriteTemplates: [],
+    recentTemplates: [],
   };
 }
 
@@ -128,6 +138,8 @@ export const EditorPrefsSchema = z.object({
   showFrames: z.boolean().catch(false).default(false),
   groups: GroupStateSchema.catch({}),
   recent: RecentSchema.catch(() => defaultEditorPrefs().recent),
+  favoriteTemplates: FavoriteTemplates.catch(() => []).default(() => []),
+  recentTemplates: RecentTemplates.catch(() => []).default(() => []),
 });
 
 // ---- 可选模块的开关表（docs/code-editing-and-mcp-plan.md 3.1 第 4 条）----
@@ -254,6 +266,8 @@ export const UiSettingsPatchSchema = z.strictObject({
       showFrames: z.boolean().optional(),
       groups: GroupStateSchema.optional(),
       recent: RecentSchema.optional(),
+      favoriteTemplates: FavoriteTemplates.optional(),
+      recentTemplates: RecentTemplates.optional(),
     })
     .optional(),
   /** 可选模块的开关表：整体替换 */

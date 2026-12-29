@@ -12,7 +12,8 @@ import { basename, extname, join } from 'node:path';
 import { isSafeRelativePath, parseBdf, parseUnifontOtfChunked, parseUnihex, type BitmapFontTables, type UnihexOverride, type UnihexTables } from '@allay/assets';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import { z } from 'zod';
-import { replaceByRename } from '../atomic-write';
+import { replaceByRename, replaceFiles } from '../atomic-write';
+import { assertArchiveIndex } from './archive-index';
 
 /** unifont.zip 里的条目数、单个 .hex 的大小上限（原版的 .hex 约 3–10 MB） */
 const MAX_HEX_ENTRIES = 64;
@@ -198,6 +199,13 @@ export class UserFontStore {
     return m ? join(this.dir, `${m[1]}.${format}`) : null;
   }
 
+  /** 只在主进程内读取已登记的原文件，BDF 也保留原始字节。 */
+  async archiveSource(id: string) {
+    const entry = (await this.list()).find((f) => f.id === id);
+    const path = entry && this.fileOf(entry.id, entry.format);
+    return entry && path ? { path, name: entry.name, format: entry.format } : null;
+  }
+
   async list(): Promise<UserFontInfo[]> {
     if (this.index) return [...this.index];
     let parsed: UserFontInfo[];
@@ -224,7 +232,7 @@ export class UserFontStore {
   }
 
   /** 导入一个字体文件（路径来自主进程自己的对话框）：先复制成临时文件，对副本校验、算哈希，再改名 */
-  async importFile(src: string): Promise<ImportFontResult> {
+  async importFile(src: string, displayName?: string): Promise<ImportFontResult> {
     const ext = extname(src).toLowerCase();
     if (!(USER_FONT_EXTENSIONS as readonly string[]).includes(ext)) return { ok: false, error: 'unsupported' };
     try {
@@ -245,6 +253,16 @@ export class UserFontStore {
       if (format === 'bdf') parseBdf(bytes.toString('utf8'));
       const id = `user:${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}`;
       const file = this.fileOf(id, format)!;
+      if (displayName !== undefined) {
+        const previous = await this.list();
+        await assertArchiveIndex(this.dir, IndexSchema, previous);
+        if (previous.some((f) => f.id === id)) return { ok: false, error: 'unreadable' };
+        const font = IndexSchema.element.parse({ id, name: displayName, format });
+        const next = [...previous, font];
+        await replaceFiles(this.dir, [[basename(file), bytes], ['index.json', JSON.stringify(next, null, 2)]]);
+        this.index = next;
+        return { ok: true, font };
+      }
       await replaceByRename(tmp, file);
       const font: UserFontInfo = { id, name: basename(src).slice(0, 200), format };
       const list = (await this.list()).filter((f) => f.id !== id);

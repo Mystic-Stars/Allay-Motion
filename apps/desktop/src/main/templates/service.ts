@@ -40,6 +40,7 @@ import {
 } from '../../shared/templates';
 import type { Logger } from '../logger';
 import { replaceByRename, replaceDir } from '../atomic-write';
+import { readBounded } from '../resources/png-file';
 import { writeJsonAtomic } from '../settings-store';
 import { hashTemplateDir, hashTemplateFiles } from './dev-watcher';
 import { PackageError, readPackage } from './package-reader';
@@ -507,6 +508,15 @@ export class TemplateService {
     return full.slice(0, 16);
   }
 
+  /** 工程迁移需完整指纹。用户包可能正被外部编辑器修改，按磁盘上的内容复核。 */
+  async archiveHash(id: string, version: string): Promise<string | null> {
+    const s = this.templates.get(key(id, version));
+    if (!s) return null;
+    if (!s.dir) return s.hash;
+    const hash = await hashTemplateDir(s.dir);
+    return hash === s.hash ? hash : null;
+  }
+
   /** extends 指向的模板：满足版本范围的最高版本（可能本身是派生模板） */
   private findBase(m: TemplateManifest): Stored | null {
     const ext = m.extends;
@@ -630,17 +640,22 @@ async function listDir(dir: string, prefix = ''): Promise<string[]> {
 /** 派生模板里带的图片上限（单张） */
 export const MAX_DERIVED_IMAGE_BYTES = 16 * 1024 * 1024;
 
+/** 派生模板、动画和预设使用相同的单图上限和文件头检查。 */
+export function imageExtension(bytes: Uint8Array): 'png' | 'jpg' | 'webp' | null {
+  if (bytes.byteLength < 12 || bytes.byteLength > MAX_DERIVED_IMAGE_BYTES) return null;
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return 'png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
 /** 读用户选的图片：只认 PNG、JPEG、WebP（按文件头判断，不看扩展名） */
 export async function readImageFile(path: string): Promise<{ bytes: Uint8Array; ext: 'png' | 'jpg' | 'webp' } | null> {
   try {
-    const info = await stat(path);
-    if (!info.isFile() || info.size > MAX_DERIVED_IMAGE_BYTES || info.size < 12) return null;
-    const bytes = new Uint8Array(await readFile(path));
-    const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-    if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return { bytes, ext: 'png' };
-    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { bytes, ext: 'jpg' };
-    if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return { bytes, ext: 'webp' };
-    return null;
+    const bytes = await readBounded(path, MAX_DERIVED_IMAGE_BYTES);
+    const ext = bytes && imageExtension(bytes);
+    return bytes && ext ? { bytes, ext } : null;
   } catch {
     return null;
   }

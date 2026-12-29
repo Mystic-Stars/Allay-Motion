@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { realpath, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
 import type { AppInfo, PickedFile } from '../shared/ipc-contract';
@@ -6,7 +6,12 @@ import type { AddPackResult, ChooseGameDirResult, ImportFontResult, ImportSounds
 import { IPC } from '../shared/ipc-channels';
 import { TITLEBAR_OVERLAY_HEIGHT } from '../shared/theme-colors';
 import { UnknownJobError, type ExportService } from './export/export-service';
+import { ExportQueueStore } from './export/queue-store';
 import type { FileGrants } from './file-grants';
+import { MediaFolderResultSchema, MediaImageStatesSchema } from '../shared/project-media';
+import { MAX_IMAGE_BYTES, ordinaryImage } from './project/image-links';
+import { relinkMediaFolder } from './project/media-folder';
+import { readBounded } from './resources/png-file';
 import { IpcRejected, type createIpcRegistrar } from './ipc';
 import type { EmbeddedUnifont, UserFontStore } from './resources/fonts';
 import { z } from 'zod';
@@ -27,8 +32,11 @@ import type { SettingsStore } from './settings-store';
 import type { ThumbCache } from './thumb-cache';
 import type { ExportFileResult, StageResult } from '../shared/templates';
 import type { PresetStore } from './templates/preset-store';
+import { ChannelStyleStore } from './templates/channel-style-store';
 import type { CloseGuard } from './close-guard';
 import type { ProjectService } from './project/service';
+import { ProjectArchive } from './project/archive';
+import { ARCHIVE_EXTENSION } from '../shared/project-archive';
 import { PROJECT_EXTENSION, type ProjectOpenResult, type ProjectSaveResult } from '../shared/project';
 import type { TemplateService } from './templates/service';
 import type { TemplateDevService } from './templates/dev-service';
@@ -39,12 +47,11 @@ import type { TrustedScripts } from './trusted-scripts';
 import type { GlHost } from './gl-host';
 import type { UpdateService } from './updates/service';
 
-const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
-
 import type { CodeWindowService } from './code-window';
 import type { ExternalEditorService } from './external-editor';
 import type { ModelToolService } from './model-tool';
-import type { MotionStore } from './motion-store';
+import { readMotionPack, writeMotionPack, type MotionStore } from './motion-store';
+import { MOTION_PACK_EXT, type ExportMotionPackResult, type ImportMotionPackResult } from '../shared/motion-pack';
 import { MOTION_EXT, type ImportMotionsResult } from '../shared/motions';
 import { ModelToolFinishResultSchema, ModelToolOpenResultSchema, ModelToolStateSchema } from '../shared/model-tool';
 import { UnknownCoverError, type CoverService } from './export/cover-service';
@@ -157,15 +164,18 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     });
     const path = result.filePaths[0];
     if (result.canceled || !path) return null;
-    return { ref: grants.grant(path), name: basename(path) };
+    // 用户可能通过目录联接选择图片。在签发时就固定真实文件，之后联接改指向不会扩大授权。
+    const actual = await realpath(path).catch(() => null);
+    return actual && await ordinaryImage(actual) ? { ref: grants.grant(actual), name: basename(path) } : null;
   });
 
   handle(IPC.files.read, async (_event, ref) => {
+    if (projects.images.isOffline(ref)) return null;
     const path = grants.resolve(ref);
     if (!path) throw new IpcRejected('unknown file reference');
-    const info = await stat(path);
-    if (!info.isFile() || info.size > MAX_IMAGE_BYTES) throw new IpcRejected('file not readable');
-    return new Uint8Array(await readFile(path));
+    if (!(await ordinaryImage(path))) return null;
+    const bytes = await readBounded(path, MAX_IMAGE_BYTES);
+    return bytes ? new Uint8Array(bytes) : null;
   });
 
   // ---- resources（03-assets.md）----
@@ -416,7 +426,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   // 内嵌代码编辑（只写用户模板的 template.js）与自建动画转为模板（2026-11）
   handle(IPC.templates.readSource, (_event, id, version) => templateDev.readSource({ id, version }));
   handle(IPC.templates.writeSource, (_event, req) => templateDev.writeSource(req));
-  handle(IPC.templates.createFromAnimation, (_event, req) => templateDev.createFromAnimation(req.text, (ref) => grants.resolve(ref)));
+  handle(IPC.templates.createFromAnimation, (_event, req) => templateDev.createFromAnimation(req.text, (ref) => grants.resolve(ref), req.assetSource));
   handle(IPC.templates.readAnimation, (_event, id, version) => templateDev.readAnimation({ id, version }));
   handle(IPC.templates.updateFromAnimation, (_event, req) => templateDev.updateFromAnimation(req, (ref) => grants.resolve(ref)));
 
@@ -446,6 +456,24 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.host.ready, () => onRendererReady());
 
   // ---- project（1.9）----
+  let archive: ProjectArchive | undefined;
+  handle(IPC.project.archive, (_event, request) => {
+    const testPath = projectPathForTests && testHooks ? projectPathForTests + '.' + ARCHIVE_EXTENSION : null;
+    archive ??= new ProjectArchive({
+      userDataDir: app.getPath('userData'), appVersion: app.getVersion(), grants, images: projects.images,
+      models, skins, videos, structures: structures.store, fonts, resources, templates,
+      save: async (name) => testPath ?? pickSavePath(getMainWindow(), await folders.projectSavePath(name), ARCHIVE_EXTENSION),
+      choose: async () => {
+        if (testPath) return testPath;
+        const win = getMainWindow();
+        if (!win) return null;
+        const defaultPath = await folders.projectOpenPath();
+        const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: ARCHIVE_EXTENSION, extensions: [ARCHIVE_EXTENSION] }], ...(defaultPath ? { defaultPath } : {}) });
+        return result.canceled ? null : result.filePaths[0] ?? null;
+      },
+    });
+    return archive.run(request);
+  });
   const pickProjectToOpen = async (): Promise<string | null> => {
     if (projectPathForTests) return projectPathForTests;
     const win = getMainWindow();
@@ -477,6 +505,17 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.project.saveAs, (_event, data, grant): Promise<ProjectSaveResult> =>
     projects.savePicked(() => pickProjectToSave(data.name), data, () => grant === undefined || editGranted(grant)));
   handle(IPC.project.recents, () => projects.recents());
+  handle(IPC.project.inspectImages, async (_event, ids) => MediaImageStatesSchema.parse(await projects.images.inspect(ids)));
+  handle(IPC.project.relinkFolder, async (_event, targets) => {
+    const win = getMainWindow();
+    if (!win) return { canceled: true } as const;
+    const choice = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    const dir = choice.filePaths[0];
+    if (choice.canceled || !dir) return { canceled: true } as const;
+    return MediaFolderResultSchema.parse(await relinkMediaFolder({ projects, grants, structures, skins, models, textures, videos, fonts, resources }, dir, targets));
+  });
+  handle(IPC.project.versions, (_event, handle) => projects.versions(handle));
+  handle(IPC.project.openVersion, (_event, handle, id) => projects.openVersion(handle, id));
   handle(IPC.project.writeRecovery, (_event, handle, data) => {
     if (handle && !projects.pathOf(handle)) throw new IpcRejected('unknown project handle');
     return projects.writeRecovery(handle, data);
@@ -484,6 +523,22 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.project.recoveryInfo, () => projects.recoveryInfo());
   handle(IPC.project.restoreRecovery, () => projects.restoreRecovery());
   handle(IPC.project.discardRecovery, () => projects.discardRecovery());
+
+  const styles = new ChannelStyleStore(app.getPath('userData'), grants, skins);
+  handle(IPC.channelStyles.list, () => styles.list());
+  handle(IPC.channelStyles.read, (_event, id) => styles.read(id));
+  handle(IPC.channelStyles.save, (_event, req) => styles.save(req));
+  handle(IPC.channelStyles.remove, (_event, id) => styles.remove(id));
+  handle(IPC.channelStyles.skinTexture, (_event, id) => styles.skinTexture(id));
+  handle(IPC.channelStyles.pickImages, async () => {
+    const win = getMainWindow();
+    if (!win) return null;
+    const picked = await dialog.showOpenDialog(win, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    return picked.canceled ? null : styles.grantImages(picked.filePaths);
+  });
 
   // ---- presets（4.7）----
   handle(IPC.presets.list, () => presets.list());
@@ -508,6 +563,17 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
 
   // ---- motions（个人动作库，docs/animation-editor.md 6.22.1）----
   handle(IPC.motions.list, () => motions.list());
+  handle(IPC.motions.importPack, async (): Promise<ImportMotionPackResult> => {
+    const win = getMainWindow();
+    if (!win) return { canceled: true };
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Motion pack', extensions: [MOTION_PACK_EXT] }] });
+    const path = result.filePaths[0];
+    return result.canceled || !path ? { canceled: true } : readMotionPack(path);
+  });
+  handle(IPC.motions.exportPack, async (_event, pack): Promise<ExportMotionPackResult> => {
+    const path = await pickSavePath(getMainWindow(), `motions.${MOTION_PACK_EXT}`, MOTION_PACK_EXT);
+    return path ? writeMotionPack(path, pack) : { canceled: true };
+  });
   handle(IPC.motions.save, (_event, motion) => motions.save(motion));
   handle(IPC.motions.update, (_event, id, patch) => motions.update(id, patch));
   handle(IPC.motions.remove, (_event, id) => motions.remove(id));
@@ -543,12 +609,12 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.folders.reset, (_event, kind) => folders.reset(kind));
 
   // ---- gl：光影的独立渲染进程 ----
-  handle(IPC.gl.connect, async (event, id, packId, options) => {
+  handle(IPC.gl.connect, async (event, id, packId, options, dimension) => {
     try {
       // 着色器源码只从主进程自己扫描到的包里来，不经过引擎 Worker（1.6）
       const data = await resources.readShaderPack(packId);
       if (!data) throw new Error('the shader pack is no longer available');
-      const port = await glHost.connect({ data, options });
+      const port = await glHost.connect({ data, options, dimension });
       event.sender.postMessage(IPC.gl.port, id, [port]);
       return { ok: true };
     } catch (error) {
@@ -566,17 +632,36 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.export.ffmpegInfo, () => exports.ffmpegInfo());
   handle(IPC.export.start, (_event, req) => exports.start(req));
   handle(IPC.export.writeFrame, (_event, jobId, pixels) => knownJob(() => exports.writeFrame(jobId, pixels)));
+  handle(IPC.export.replayFrame, (_event, jobId, index) => knownJob(() => exports.replayFrame(jobId, index)));
+  handle(IPC.export.updateResume, (_event, jobId, update) => knownJob(() => exports.updateResume(jobId, update, (id) => videos.resumeStamp(id))));
+  handle(IPC.export.listResumes, () => exports.listResumes());
+  handle(IPC.export.discardResume, (_event, id) => exports.discardResume(id));
   handle(IPC.export.writeAudio, (_event, jobId, wav) => knownJob(() => exports.writeAudio(jobId, wav)));
   handle(IPC.export.finish, (_event, jobId) => knownJob(() => exports.finish(jobId)));
   // 取消一个已经结束或不存在的任务不算错
   handle(IPC.export.cancel, (_event, jobId) => exports.cancel(jobId));
   handle(IPC.export.probeEncoders, (_event, force) => exports.probeEncoders(force));
   handle(IPC.export.outputFolder, () => exports.outputFolder());
+  handle(IPC.export.freeSpace, () => exports.freeSpace());
+  const exportQueue = new ExportQueueStore(app.getPath('userData'));
+  handle(IPC.export.queue, (_event, request) => exportQueue.run(request));
   handle(IPC.export.chooseFolder, () => exports.chooseFolder());
   handle(IPC.export.reveal, (_event, jobId) => knownJob(async () => exports.reveal(jobId)));
   handle(IPC.export.copyDiagnostics, (_event, text) => exports.copyDiagnostics(text));
 
   handle(IPC.cover.save, (_event, req) => covers.save(req));
+  handle(IPC.cover.beginBatch, (_event, plan) => covers.beginBatch(plan));
+  handle(IPC.cover.writeBatch, async (_event, id, req) => {
+    try {
+      return await covers.writeBatch(id, req);
+    } catch (error) {
+      if (error instanceof UnknownCoverError) throw new IpcRejected('unknown cover batch');
+      throw error;
+    }
+  });
+  handle(IPC.cover.finishBatch, (_event, id) => {
+    if (!covers.finishBatch(id)) throw new IpcRejected('unknown cover batch');
+  });
   handle(IPC.cover.reveal, (_event, id) => {
     try {
       covers.reveal(id);

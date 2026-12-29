@@ -1,13 +1,13 @@
 // 崩溃恢复（docs/decisions.md“关窗口不丢工作”）：有改动没保存时，工程的一份副本放在 userData/recovery/。
 // current.json 是这次运行写的；previous.json 是上次没有正常退出留下的，等用户决定要不要恢复。
 // 两份分开放，用户还没回答时新的改动也不会盖掉旧的。写入先落盘到临时文件再改名，断电、强杀都不会留下半个文件。
-import { readFile, rm, stat } from 'node:fs/promises';
+import { lstat, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { MAX_PROJECT_BYTES } from '../../shared/project';
-import { replaceByRename } from '../atomic-write';
+import { MAX_PROJECT_BYTES, ProjectFileSchema } from '../../shared/project';
+import { errorCode, replaceByRename } from '../atomic-write';
 import type { Logger } from '../logger';
-import { writeJsonAtomic } from '../settings-store';
+import { jsonText, writeJsonAtomic } from '../settings-store';
 
 const RecoveryFileSchema = z.object({
   formatVersion: z.literal(1),
@@ -21,7 +21,7 @@ export type RecoveryFile = z.infer<typeof RecoveryFileSchema>;
 
 export class RecoveryStore {
   private readonly current: string;
-  private readonly previous: string;
+  private readonly pending: string[];
   private queue: Promise<unknown> = Promise.resolve();
   private closed = false;
 
@@ -30,7 +30,7 @@ export class RecoveryStore {
     private readonly log: Logger,
   ) {
     this.current = join(userDataDir, 'recovery', 'current.json');
-    this.previous = join(userDataDir, 'recovery', 'previous.json');
+    this.pending = ['previous.json', 'earlier-1.json', 'earlier-2.json'].map((name) => join(userDataDir, 'recovery', name));
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -39,12 +39,19 @@ export class RecoveryStore {
     return run;
   }
 
-  /** 页面（重新）开始加载：现有的 current 是上一个页面没来得及清掉的，转成等用户决定的那份 */
+  /** 先确认新副本完整。上一次按 Esc 保留的版本在又一次异常退出后仍应能找到。 */
   rotate(): Promise<void> {
     return this.serial(async () => {
-      await replaceByRename(this.current, this.previous).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') this.log.warn('recovery', 'rotate failed', { error: String(error) });
-      });
+      if (!(await this.read(this.current))) return;
+      try {
+        // 没有更早文件时不动旧槽位；先腾出首位，改名中断也能依次向后查找。
+        let vacant = 0;
+        while (vacant < this.pending.length - 1 && await this.read(this.pending[vacant]!)) vacant++;
+        for (let i = vacant; i > 0; i--) await replaceByRename(this.pending[i - 1]!, this.pending[i]!);
+        await replaceByRename(this.current, this.pending[0]!);
+      } catch (error) {
+        this.log.warn('recovery', 'rotate failed', { error: errorCode(error) });
+      }
     });
   }
 
@@ -52,9 +59,13 @@ export class RecoveryStore {
     return this.serial(async () => {
       if (this.closed) return;
       try {
-        await writeJsonAtomic(this.current, { formatVersion: 1, savedAt: new Date().toISOString(), path, project }, { durable: true });
+        const copy = { formatVersion: 1, savedAt: new Date().toISOString(), path, project };
+        if (Buffer.byteLength(jsonText(copy)) > MAX_PROJECT_BYTES * 2) throw new RangeError('recovery too large');
+        await writeJsonAtomic(this.current, copy, { durable: true });
       } catch (error) {
-        this.log.warn('recovery', 'write failed', { error: String(error) });
+        this.log.warn('recovery', 'write failed', { error: errorCode(error) });
+        // 调用方只有在新副本落盘后才可以清掉旧副本。不要把本机路径带进 IPC。
+        throw new Error('recovery-write-failed', { cause: error });
       }
     });
   }
@@ -71,23 +82,35 @@ export class RecoveryStore {
     });
   }
 
-  /** 上次留下的那份；没有、读不懂时为 null */
+  private async read(file: string): Promise<RecoveryFile | null> {
+    try {
+      const info = await lstat(file);
+      if (!info.isFile() || info.size > MAX_PROJECT_BYTES * 2) throw new Error('bad size');
+      const copy = RecoveryFileSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+      return ProjectFileSchema.safeParse(copy.project).success ? copy : null;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.log.warn('recovery', 'copy is unreadable', { error: errorCode(error) });
+      return null;
+    }
+  }
+
+  private async newest() {
+    for (const file of this.pending) {
+      const copy = await this.read(file);
+      if (copy) return { copy, file };
+    }
+    return null;
+  }
+
   readPrevious(): Promise<RecoveryFile | null> {
-    return this.serial(async () => {
-      try {
-        const info = await stat(this.previous);
-        // 恢复文件比工程文件多一层外壳
-        if (!info.isFile() || info.size > MAX_PROJECT_BYTES * 2) throw new Error('bad size');
-        return RecoveryFileSchema.parse(JSON.parse(await readFile(this.previous, 'utf8')));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.log.warn('recovery', 'previous copy is unreadable', { error: String(error) });
-        return null;
-      }
-    });
+    return this.serial(async () => (await this.newest())?.copy ?? null);
   }
 
   discardPrevious(): Promise<void> {
-    return this.serial(() => this.remove(this.previous));
+    return this.serial(async () => {
+      const found = await this.newest();
+      if (found) await this.remove(found.file);
+    });
   }
 
   private async remove(file: string): Promise<void> {
