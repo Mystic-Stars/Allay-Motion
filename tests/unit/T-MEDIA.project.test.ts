@@ -1,12 +1,13 @@
 // 工程媒体往返、缺图和重连；所有二进制输入在测试目录现做，不依赖用户自己的素材。
 import { createHash } from 'node:crypto';
-import { link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encodePng } from '../../scripts/mascot-bake/png';
 import { FileGrants } from '../../apps/desktop/src/main/file-grants';
 import { createLogger } from '../../apps/desktop/src/main/logger';
+import { ordinaryImage } from '../../apps/desktop/src/main/project/image-links';
 import { relinkMediaFolder } from '../../apps/desktop/src/main/project/media-folder';
 import { ProjectService } from '../../apps/desktop/src/main/project/service';
 import { UserModelStore } from '../../apps/desktop/src/main/resources/models';
@@ -145,8 +146,34 @@ describe('T-MEDIA 工程中的外部素材', () => {
     if (r.canceled) throw new Error('未选择目录');
     expect(r.limited).toBe(false);
     expect(r.replacements.map((v) => v.id)).toEqual([first, digest, one]);
-    expect(a.grants.resolve(r.replacements[0]!.nextId.slice(5))).toBe(join(inner, 'renamed.png'));
+    // 目录批量匹配从所选目录的真实路径开始，授权必须是该目录下的确切文件。
+    expect(a.grants.resolve(r.replacements[0]!.nextId.slice(5))).toBe(join(await realpath(folder), 'subfolder', 'renamed.png'));
     expect(await a.skins.list()).toMatchObject([{ id: digest }]);
+  });
+
+  it('T-MEDIA-3 本地长短路径均可读，貌似短名的目录被换成联接后不能沿用旧授权', async () => {
+    const a = make();
+    const album = join(root, 'PHOTOS~1');
+    // 名字避开 PHOTOS 前缀，防止系统刚好把 PHOTOS~1 自动分配给移动后的目录。
+    const moved = join(root, 'backup-album');
+    await mkdir(album);
+    const raw = join(album, 'frame.png');
+    await writeFile(raw, png());
+    expect(await ordinaryImage(raw)).toBe(true);
+    expect(await ordinaryImage(await realpath(raw))).toBe(true);
+    const link = await a.projects.images.persist(a.grants.grant(raw));
+    expect(link?.stamp.hash).toBeDefined();
+    expect(link?.stamp.proof).toBeDefined();
+    await rename(album, moved);
+    await symlink(await realpath(moved), album, process.platform === 'win32' ? 'junction' : 'dir');
+    try {
+      expect(await ordinaryImage(raw)).toBe(false);
+      const restored = await a.projects.images.restore(raw, link!.stamp);
+      expect(restored.offline).toBe(true);
+      expect(a.grants.resolve(restored.ref)).toBeNull();
+    } finally {
+      await unlink(album);
+    }
   });
 
   it('T-MEDIA-4 模型重导后按摘要批量修复随机编号，保留各自动作、骨骼和速度', async () => {
