@@ -16,6 +16,7 @@ import { editTime } from './composition';
 import { Group, jointName, Row } from './InspectorFields';
 import { selectMotion, useMotionSelection } from './motionActions';
 import { motionExtension } from './motionDuration';
+import { MotionCoordination } from './MotionCoordination';
 import { MotionPackFields } from './MotionPackFields';
 import { currentAnimation } from './source';
 import { useTimeUnits } from './TimeField';
@@ -30,6 +31,7 @@ export function MotionClipFields({ doc, role }: Props) {
   const selected = clips.find((o) => o.id === id) ?? clips.at(-1);
   return (
     <Group id="motion-clips" title={t('clipsFlow.title')}>
+      {!doc.cover && <MotionCoordination doc={doc} role={role} selected={selected} />}
       {selected && <div data-motion-inspector="" data-testid="motion-inspector">
         <Row label={t('clipsFlow.clip')}>
           <EnumField testId="motion-current" label={t('clipsFlow.clip')} value={selected.id}

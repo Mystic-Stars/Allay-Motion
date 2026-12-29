@@ -1213,3 +1213,59 @@ test('T-ANIM-41 透视相机、带 z 的图层：点它在画面上的位置能�
     return Math.round(b.x + b.width / 2 - c.x);
   }).toBeGreaterThan(55);
 });
+
+test('T-ANIM-111-PAIR 双人配对、同步标记和自动衔接，在真实检查器里预览、取消、整体撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 2 });
+  const receiver = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const giver = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  type Clip = { source: string; at: number; fadeIn: number; fadeOut: number; mirror: boolean };
+  const read = async () => await docJson(page) as DocJson & { duration: number; markers?: { t: number }[] };
+  const clips = (doc: DocJson, id: string) => (doc.layers.find((l) => l.id === id) as DocJson['layers'][number] & { motionClips: Clip[] }).motionClips;
+  const before = await read();
+  const dialog = page.getByTestId('motion-coordination');
+  const preview = dialog.getByTestId('motion-coord-preview');
+  const apply = dialog.getByTestId('motion-coord-apply');
+  await page.getByTestId('motion-pair').click();
+  await expect(preview).toBeVisible();
+  await expect(apply).toContainText('延长');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await read()).toEqual(before);
+  await page.getByTestId('motion-pair').click();
+  await dialog.getByTestId('motion-coord-otherMirror').click();
+  await dialog.getByTestId('motion-coord-mark').click();
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  const after = await read();
+  expect(after.duration).toBeGreaterThanOrEqual(2.25);
+  expect(clips(after, giver)).toMatchObject([{ source: 'offer', at: 0.5 }]);
+  expect(clips(after, receiver)).toMatchObject([{ source: 'receive', at: 0.5, mirror: true }]);
+  expect(after.markers?.[0]?.t).toBeCloseTo(1.22, 6);
+  await expect(page.getByTestId('motion-bar')).toHaveCount(2);
+  await dispatch(page, 'undo');
+  expect(await read()).toEqual(before);
+
+  for (const [clip, at] of [['wave', 0.25], ['salute', 1]] as const) {
+    expect(await dispatch(page, 'animInsertMotionClip', { layer: giver, clip, name: clip, at })).toBe(true);
+  }
+  const placed = await read();
+  await page.getByTestId('motion-transition').click();
+  await expect(preview).toContainText('wave');
+  await expect(preview).toContainText('salute');
+  expect(await read()).toEqual(placed);
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  const blended = await read();
+  const [one, two] = clips(blended, giver);
+  expect(one!.fadeOut).toBeGreaterThan(0);
+  expect(two!.fadeIn).toBe(one!.fadeOut);
+  expect(two!.at + two!.fadeIn).toBeCloseTo(1.95, 6);
+  expect(blended.duration).toBeGreaterThan(3);
+  await dispatch(page, 'undo');
+  expect(await read()).toEqual(placed);
+});

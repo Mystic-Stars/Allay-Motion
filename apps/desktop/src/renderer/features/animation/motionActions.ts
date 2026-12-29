@@ -16,11 +16,21 @@ import { editTime } from './composition';
 import { motionOf } from './motionLibrary';
 import { showTab } from './areas';
 import { easeEval } from './easeEval';
+import { useProjectStore } from '../../stores/projectStore';
+import { applyCoordination, CoordinationCommandSchema, type CoordinationContext } from './motionCoordinationPlan';
 
 const newIds = new Set<string>([...CLIP_GROUPS.face, ...CLIP_GROUPS.gesture]);
 export const motionNameKey = (id: string) => newIds.has(id) ? `clipsFlow.names.${id}` : `anim.clips.names.${id}`;
 
 export const useMotionSelection = create<{ layer: string; id: string }>(() => ({ layer: '', id: '' }));
+
+export function coordinationContext(fps: number, inside: string | null): CoordinationContext {
+  return { fps, inside, names: {
+    offer: i18next.t('clipsFlow.names.offer'), receive: i18next.t('clipsFlow.names.receive'), marker: i18next.t('clipsFlow.coordinate.markerName'),
+  } };
+}
+
+export const coordinationMessage = (error: string) => i18next.t([`clipsFlow.coordinate.errors.${error}`, `clipsFlow.errors.${error}`]);
 
 /** 从时间条定位到检查器，同一角色有多段时按实例编号选中。 */
 export function selectMotion(layer: string, id: string, reveal = false): void {
@@ -60,6 +70,26 @@ const action = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['copy', 'move']), target: id, at }),
 ]);
 export const MOTION_CLIP_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    ...hidden, id: 'animCoordinateMotions', titleKey: 'clipsFlow.coordinate.history',
+    input: CoordinationCommandSchema,
+    run: (command) => {
+      const cur = currentAnimation();
+      if (!cur || cur.issues.length) {
+        notify('error', i18next.t('clipsFlow.coordinate.changed'));
+        return false;
+      }
+      const ctx = coordinationContext(useProjectStore.getState().output.fps, useAnimationUi.getState().inside);
+      const result = applyCoordination(cur.doc, command, ctx, easeEval);
+      if ('error' in result) {
+        notify('error', coordinationMessage(result.error));
+        return false;
+      }
+      const done = writeMotion(command.request.layer, () => result, true);
+      if (done) useAnimationUi.getState().setView('clips');
+      return done;
+    },
+  }),
   defineCommand({
     ...hidden, id: 'animInsertMotionClip', titleKey: 'clipsFlow.insert',
     input: z.strictObject({ layer: id, clip: id, name: z.string().trim().min(1).max(60), at: at.optional(), ...PlaceOptionsShape }),
