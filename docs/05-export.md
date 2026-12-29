@@ -15,8 +15,9 @@
 2. **渲染帧**：渲染进程新建导出 Worker 并 `load`。然后对 `i = 0 … 总帧数 − 1` 逐帧握手：
    `pixels = await engine.renderFrame(i, quality, opaque)`，再按帧号顺序调用 `window.allay.export.writeFrame(jobId, pixels)`。两个 MP4 预设都传 `opaque`，其余预设输出直通 alpha。
    写不必等回执：最多 3 帧同时在路上（`exportRunner.ts` 的 `WRITES_IN_FLIGHT`），并且合计不超过 128 MiB（4096×4096 只放 2 帧），主进程按到达顺序写；渲染或写失败时报帧号最靠前的那个错误。原因和实测见 `docs/decisions.md`“2026-12-22 导出提速”。
-   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。这样内存里最多只有三四帧，不会随片长增加。
+   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。通常只需三四帧在内存中。Intel QSV 的 MP4 任务仅在整段原始画面合计不超过 16 MiB 时另留一份限于本次任务的内存副本。
 3. **封装**：关闭 stdin，等 FFmpeg 以退出码 0 结束。输出先写到 `<目标>.partial`，成功后改名。
+   若 QSV 在帧全部交齐后明确报告 `Invalid FrameType:0` 并失败，只有在可以取得全部原始帧时，才用相同编码器、色彩参数、末帧关键帧和音轨重试一次。较大任务需用户已启用续渲，按原任务逐帧复核缓存，不改变进度。取消、磁盘或权限问题不重试。仅在编码线程已报告失败且异常退出清理超过 2 秒时终止该次 QSV 子进程，正常编码没有新增时限。
 4. **完成**：界面显示文件位置和剪辑点。
 
 - 总帧数和每一帧的时间按 `02-engine.md` 2.6 定义。首帧在 `t = 0`，末帧在 `t = duration`，两端都渲染。转场的全透明首末帧在两个 MP4 预设里显示为对应底色。
@@ -156,6 +157,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 
 ## 5.6 FFmpeg 二进制
 
+- Windows CI 与打包工作流用 `ALLAY_FFMPEG_CACHE_DIR` 指向运行器的临时缓存，只保存原始 ZIP。缓存命中、从上游下载和 `pnpm ffmpeg:fetch --from <zip>` 都校验固定的 SHA-256，校验失败不会替换现有工具。没有缓存且上游已移除构建时，可手动指定同一原包。换版本还需更新 `scripts/ffmpeg-build.ts`、运行 `pnpm licenses:gen` 并重新验收编码回读。
 - 应用以**独立进程**调用 ffmpeg 编解码视频，调用同一构建的 ffprobe 读取导入视频的元数据。
 - Windows 的 `scripts/fetch-ffmpeg.ts` 下载固定构建并校验 SHA-256。macOS 从固定版本、经过 SHA-256 校验的官方源码按 LGPL 配置编译（`scripts/ffmpeg-macos.ts`，见 `docs/decisions.md`“macOS 构建”）。electron-builder 的 `extraResources` 将两项工具、`LICENSE.txt` 和 `build.json` 一起放入 `process.resourcesPath` 下的 `ffmpeg/<平台>-<架构>/`。Windows 的工具名带 `.exe` 后缀。二进制不进仓库。
 - 默认用 **LGPL 构建**，这样项目无论开源还是闭源都能分发。LGPL 构建里没有 `libx264`，所以 H.264 走上面的探测顺序。具体选哪个发行渠道和变体见 `09-compliance.md`。
