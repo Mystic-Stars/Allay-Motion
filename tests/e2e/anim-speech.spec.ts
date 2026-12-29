@@ -95,6 +95,63 @@ test('T-ANIM-SPEECH 添加字幕、校对、生成口型并一步撤销', async 
   }
 });
 
+test('T-ANIM-SPEECH-4 估算分段、导入定时音素、批量改映射、生成口型与撤销', async () => {
+  const dir = makeUserDataDir();
+  fixture(dir);
+  const { app, page } = await launchApp(dir);
+  const ready = () => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30000 });
+  try {
+    await ready();
+    await dispatch(page, 'animNew', { name: 'Timed labels', blank: true });
+    await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-phase', 'idle');
+    const actor = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+    await dispatch(page, 'animSetKeyframe', { layer: actor, prop: 'mouthOpen', t: 0.48, v: 0.12 });
+    await dispatch(page, 'animAddSound', { sound: 'minecraft:test.dialogue', at: 0 });
+    await ready();
+    const before = await readDoc(page);
+    await dispatch(page, 'animOpenDialogue');
+    await page.getByTestId('dialogue-page-lip').click();
+    await page.getByTestId('dialogue-phoneme-estimate').click();
+    const text = page.getByTestId('dialogue-phoneme-text');
+    await expect(text).toHaveValue(/\tM\tm/);
+    await page.getByTestId('dialogue-phoneme-clear').click();
+    await text.fill('0 1 unknown');
+    await expect(page.getByTestId('dialogue-phoneme-error')).toBeVisible();
+    await expect(page.getByTestId('dialogue-sync')).toHaveCount(0);
+    await page.getByTestId('dialogue-phoneme-clear').click();
+    const labels = '0 0.25 AA1\n0.25 0.35 M\n0.35 0.58 IY1\n1.35 2 AA0';
+    await page.getByTestId('dialogue-phoneme-file').setInputFiles({ name: 'labels.txt', mimeType: 'text/plain', buffer: Buffer.from(labels) });
+    await expect(page.getByTestId('dialogue-phoneme-usage')).toContainText('4 / 4');
+    const edge = page.getByTestId('dialogue-phoneme-to').getByRole('textbox');
+    await edge.fill('0.24');
+    await edge.press('Enter');
+    await expect(text).toHaveValue(/0\t0\.24\tAA1\ta\n0\.24\t0\.35\tM\tm/);
+    await page.getByTestId('dialogue-phoneme-shape').click();
+    await page.getByRole('option', { name: /^U ·/ }).click();
+    await page.getByTestId('dialogue-phoneme-map').click();
+    await expect(text).toHaveValue(/AA1\tu[\s\S]*AA0\tu/);
+    await page.getByTestId('dialogue-page-import').click();
+    await page.getByTestId('confirm-cancel').click();
+    await expect(text).toHaveValue(/AA0\tu/);
+    await archiveShot(page, test.info().outputPath('phoneme-draft.png'));
+    await page.getByTestId('dialogue-sync').click();
+    await expect(page.getByTestId('dialogue-dialog')).toHaveCount(0);
+    await ready();
+    const props = resolveShared(await readDoc(page)).layers[0]!.props;
+    const width = (t: number) => sampleTrack(props.mouthWide, 0, t, () => (x) => x);
+    expect(width(0.16)).toBeLessThan(-0.65);
+    expect(width(0.3)).toBe(0);
+    expect(width(0.45)).toBeGreaterThan(0.4);
+    expect(width(1.6)).toBeLessThan(-0.65);
+    expect(sampleTrack(props.mouthOpen, 0, 0.48, () => (x) => x)).toBeCloseTo(0.12);
+    await dispatch(page, 'undo');
+    expect(await readDoc(page)).toEqual(before);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-ANIM-SPEECH-2 连续校对保留筛选、列表位置和样式页，换句和关闭前确认草稿', async () => {
   const dir = makeUserDataDir();
   const { app, page } = await launchApp(dir);

@@ -23,6 +23,8 @@ import { useTimeUnits } from '../TimeField';
 import type { SpeechProps } from './actions';
 import { Field, SpanFields, SpeakerField, VoiceField } from './DialogueFields';
 import type { VoiceSelection } from './voiceSelection';
+import type { CaptionGuard } from './captionDraft';
+import { PhonemeEditor, usePhonemeDraft, type PhonemeDraft } from './PhonemeEditor';
 
 type Analysis = { frames: MouthFrame[]; span: Span } | { error: 'missing' | 'decode' | 'range' };
 
@@ -67,8 +69,8 @@ function LipPlot({ doc, span, ids }: { doc: AnimationDoc; span: Span; ids: strin
   );
 }
 
-function LipPreview({ doc, apply, cue, request, span, strength, gateDb }: SpeechProps & {
-  cue: AudioCue; request: LipRequest; span: Span; strength: number; gateDb: number;
+function LipPreview({ doc, apply, cue, request, span, strength, gateDb, draft }: SpeechProps & {
+  cue: AudioCue; request: LipRequest; span: Span; strength: number; gateDb: number; draft: PhonemeDraft;
 }) {
   const { t } = useTranslation();
   const fps = useProjectStore((s) => s.output.fps);
@@ -94,14 +96,22 @@ function LipPreview({ doc, apply, cue, request, span, strength, gateDb }: Speech
     <>
       <LipPlot doc={result.doc} span={data.span} ids={result.ids} />
       <p role="status" className="text-xs text-fg-muted">{t('speechFlow.stats', { keys: result.generated, manual: result.protected, actors: result.ids.length })}</p>
+      {result.hints !== undefined && <p className="text-xs text-fg-muted" data-testid="dialogue-phoneme-usage">
+        {t('speechFlow.phones.used', { used: result.hints, total: draft.phonemes.length })}
+      </p>}
       {data.frames.every((f) => !f.mouthOpen) && <p className="text-xs text-warning">{t('speechFlow.silent')}</p>}
       {result.reduced && <p className="text-xs text-warning">{t('speechFlow.reduced')}</p>}
-      <Button data-testid="dialogue-sync" onClick={() => apply('sync', result)}>{t('speechFlow.generate')}</Button>
+      <div className="flex flex-wrap gap-2">
+        {!draft.raw.trim() && <Button variant="secondary" data-testid="dialogue-phoneme-estimate" onClick={() => draft.estimate(data.frames, data.span)}>
+          {t('speechFlow.phones.estimate')}
+        </Button>}
+        <Button className="flex-1" data-testid="dialogue-sync" onClick={() => apply('sync', result)}>{t('speechFlow.generate')}</Button>
+      </div>
     </>
   );
 }
 
-export function LipPanel(props: SpeechProps & { voice: VoiceSelection }) {
+export function LipPanel(props: SpeechProps & { voice: VoiceSelection; guard: CaptionGuard }) {
   const { doc, selected, voice } = props;
   const { t } = useTranslation();
   const duration = docDuration(doc);
@@ -119,7 +129,10 @@ export function LipPanel(props: SpeechProps & { voice: VoiceSelection }) {
   const track = doc.audioTracks?.[(sound?.track ?? 1) - 1];
   const muted = sound?.muted || track?.muted || (doc.audioTracks?.some((a) => a.solo) && !track?.solo);
   const cue = sound && match && match.gain === (muted ? 0 : sound.gain * (track?.gain ?? 1)) ? match : null;
-  const request = useMemo<LipRequest>(() => target === '_assigned' ? { captions: selected } : { player: target }, [target, selected]);
+  const draft = usePhonemeDraft(props.guard, voice.id, cue);
+  const request = useMemo<LipRequest>(() => ({
+    ...(target === '_assigned' ? { captions: selected } : { player: target }), phonemes: draft.phonemes,
+  }), [target, selected, draft.phonemes]);
   const times = current.keys.map((k) => k.t);
   const first = Math.min(...times);
   const last = Math.max(...times);
@@ -156,6 +169,7 @@ export function LipPanel(props: SpeechProps & { voice: VoiceSelection }) {
         <p>{t('speechFlow.needAudio')}</p>
         {importButton}
       </>}
+      {!!draft.raw && <PhonemeEditor state={draft} enabled={false} />}
     </div>
   );
   return (
@@ -180,10 +194,12 @@ export function LipPanel(props: SpeechProps & { voice: VoiceSelection }) {
         <p className="text-xs leading-snug text-fg-subtle">{t(target === '_assigned' ? 'speechFlow.byCaption' : 'speechFlow.byPlayer')}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-2">
-        {cue ? <LipPreview {...props} cue={cue} request={request} span={span} gateDb={gateDb} strength={strength} /> :
+        {draft.blocked ? <p role="status" className="text-fg-muted">{t('speechFlow.phones.paused')}</p> :
+          cue ? <LipPreview {...props} cue={cue} request={request} span={span} gateDb={gateDb} strength={strength} draft={draft} /> :
           <p role="status" className="text-fg-muted">{t(voice.id ? 'speechFlow.waitAudio' : 'speechFlow.pickAudio')}</p>}
         <p className="text-xs leading-snug text-fg-subtle">{t('speechFlow.analysisHint')}</p>
       </div>
+      <PhonemeEditor state={draft} enabled={!!cue} />
     </div>
   );
 }

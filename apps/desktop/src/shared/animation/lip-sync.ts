@@ -3,25 +3,62 @@ import { hasRemap, type Span, type Speaker, type Viseme } from './dialogue';
 import { KEY_EPSILON, keysOf, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
 import { docDuration, resolveShared, timeShifts } from './resolve';
 import { motionClipEnd } from './motion-math';
+import type { MouthShape, Phoneme } from './phonemes';
 import { isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_KEYS, type AnimationDoc, type Keyframe } from './schema';
 
 const MOUTH = ['mouthOpen', 'mouthWide'] as const;
 type Mouth = (typeof MOUTH)[number];
 export interface MouthFrame { t: number; mouthOpen: number; mouthWide: number }
+interface GuidedFrame extends MouthFrame { phoneme?: Phoneme; anchor?: boolean }
 interface Key { t: number; v: number }
 interface Point extends Key { required: boolean }
 interface Line extends Span { hint?: Viseme | undefined }
-export type LipRequest = { player: string } | { captions: readonly string[] };
-type LipError = 'range' | 'selection' | 'speaker' | 'remap' | 'locked' | 'bound' | 'budget' | 'loop' | 'motion';
-export type LipResult = { doc: AnimationDoc; ids: string[]; generated: number; protected: number; reduced: boolean } | { error: LipError };
+export type LipRequest = ({ player: string } | { captions: readonly string[] }) & { phonemes?: readonly Phoneme[] };
+type LipError = 'range' | 'selection' | 'speaker' | 'remap' | 'locked' | 'bound' | 'budget' | 'loop' | 'motion' | 'noHints';
+export type LipResult = { doc: AnimationDoc; ids: string[]; generated: number; protected: number; reduced: boolean; hints?: number } | { error: LipError };
 
 /** 只在有声音的地方应用提示，人工闭唇（m / b / p）始终优先。 */
-export function shapeAt(frame: MouthFrame, hint?: Viseme): MouthFrame {
+export function shapeAt(frame: MouthFrame, hint?: MouthShape): MouthFrame {
   const { mouthOpen: open, t } = frame;
   if (open <= 0 || hint === 'm') return { t, mouthOpen: 0, mouthWide: 0 };
   if (!hint) return frame;
-  const [height, width] = ({ a: [1.25, 0.1], i: [0.5, 0.72], o: [0.85, -0.54], u: [0.42, -0.88] } as const)[hint];
+  const [height, width] = ({
+    a: [1.25, 0.1], i: [0.5, 0.72], o: [0.85, -0.54], u: [0.42, -0.88],
+    f: [0.24, 0.18], s: [0.18, 0.46], l: [0.57, 0.25],
+  } as const)[hint];
   return { t, mouthOpen: Math.min(1, open * height), mouthWide: width * Math.min(1, open * 4) };
+}
+
+/**
+ * 先把主时间轴标签对齐到分析帧。短音可能完全落在两个采样点之间，给它补一个使用邻近音量的中点。
+ * 闭唇单独保留两端。其它相邻音素直接过渡，避免每个音素都先闭口再张开。
+ */
+function guidedFrames(frames: readonly MouthFrame[], range: Span, phonemes: readonly Phoneme[]): readonly GuidedFrame[] {
+  if (!phonemes.length) return frames;
+  let index = 0;
+  const tagged: GuidedFrame[] = frames.map((f) => {
+    while (index < phonemes.length && phonemes[index]!.to <= f.t) index++;
+    const phoneme = phonemes[index];
+    return phoneme && f.t >= phoneme.from ? { ...f, phoneme } : f;
+  });
+  let near = 0;
+  for (const phoneme of phonemes) {
+    const from = Math.max(range.from, phoneme.from);
+    const to = Math.min(range.to, phoneme.to);
+    if (to <= from) continue;
+    const times = phoneme.shape === 'm' && to - from >= KEY_EPSILON ? [from, to] : [(from + to) / 2];
+    for (const t of times) {
+      while (near + 1 < frames.length && Math.abs(frames[near + 1]!.t - t) < Math.abs(frames[near]!.t - t)) near++;
+      tagged.push({ ...frames[near]!, t, phoneme, anchor: true });
+    }
+  }
+  const ordered: GuidedFrame[] = [];
+  for (const f of tagged.sort((a, b) => a.t - b.t)) {
+    const prev = ordered.at(-1);
+    if (!prev || f.t - prev.t >= KEY_EPSILON) ordered.push(f);
+    else if (f.anchor && (!prev.anchor || f.phoneme?.shape === 'm')) ordered[ordered.length - 1] = f;
+  }
+  return ordered;
 }
 
 /** 先留区间端点和静音边缘，再逐次拆分直线插值误差最大的区间。不能保全闭口时整次拒绝。 */
@@ -59,11 +96,11 @@ function simplify(points: Point[], budget: number) {
   return { keys: points.flatMap((p, i) => picked.has(i) ? [{ t: p.t, v: p.v }] : []), reduced: pending.length > 0 };
 }
 
-/** 每个非静音段至少留住最高的一次开口；静音段的两侧都必须精确回零。 */
-function samples(frames: readonly MouthFrame[], lines: readonly Line[], shift: number): MouthFrame[] {
-  const out: MouthFrame[] = [];
+/** 定时提示只影响选中的角色和可见区间，在标注之外仍使用整句提示或本地分析结果。 */
+function samples(frames: readonly GuidedFrame[], lines: readonly Line[], shift: number, used: Set<Phoneme>): GuidedFrame[] {
+  const out: GuidedFrame[] = [];
   let index = 0;
-  const put = (frame: MouthFrame) => {
+  const put = (frame: GuidedFrame) => {
     const t = round(frame.t - shift, 8);
     const prev = out.at(-1);
     if (prev && t - prev.t < KEY_EPSILON) return;
@@ -73,17 +110,22 @@ function samples(frames: readonly MouthFrame[], lines: readonly Line[], shift: n
     put({ t: line.from, mouthOpen: 0, mouthWide: 0 });
     while (index < frames.length && frames[index]!.t < line.to) {
       const f = frames[index++]!;
-      if (f.t >= line.from + KEY_EPSILON && f.t <= line.to - KEY_EPSILON) put(shapeAt(f, line.hint));
+      if (f.t < line.from + KEY_EPSILON || f.t > line.to - KEY_EPSILON) continue;
+      if (f.phoneme) used.add(f.phoneme);
+      const shape = shapeAt(f, f.phoneme?.shape ?? line.hint);
+      put(f.anchor ? { ...shape, anchor: true } : shape);
     }
     put({ t: line.to, mouthOpen: 0, mouthWide: 0 });
   }
   return out;
 }
 
-function requiredPoints(frames: readonly MouthFrame[]): Set<number> {
+/** 保留人工指定的嘴形、开口峰值和静音边缘。无法装下时不丢提示，交给调用方报告。 */
+function requiredPoints(frames: readonly GuidedFrame[]): Set<number> {
   const keep = new Set<number>();
   let peak = -1;
   for (const [i, frame] of frames.entries()) {
+    if (frame.anchor) keep.add(i);
     if (frame.mouthOpen > 0) {
       if (peak < 0 || frame.mouthOpen > frames[peak]!.mouthOpen) peak = i;
     } else {
@@ -159,6 +201,8 @@ export function fitSpeech(doc: AnimationDoc, frames: readonly MouthFrame[], rang
     }
   }
   if (!lines.size) return { error: 'selection' };
+  const guided = guidedFrames(frames, range, request.phonemes ?? []);
+  const used = new Set<Phoneme>();
   const resolved = resolveShared(doc);
   const changes = new Map<string, Speaker>();
   let generated = 0;
@@ -192,7 +236,7 @@ export function fitSpeech(doc: AnimationDoc, frames: readonly MouthFrame[], rang
     if (player.motionClips?.some((o) => !o.off && o.weight > 0 && (!o.mask || o.mask.includes('face'))
       && (o.tracks.mouthOpen || o.tracks.mouthWide)
       && spans.some((r) => r.to > o.at && (o.fadeOut === 0 || r.from < motionClipEnd(o))))) return { error: 'motion' };
-    const local = samples(frames, active, shift);
+    const local = samples(guided, active, shift, used);
     const anchors = requiredPoints(local);
     const resolvedProps = resolved.layers.find((l) => l.id === id)!.props;
     const next = { ...player, props: { ...player.props }, expression: player.expression ?? { brows: false }, lipSync: { mouthOpen: [] as Key[], mouthWide: [] as Key[] } };
@@ -210,5 +254,7 @@ export function fitSpeech(doc: AnimationDoc, frames: readonly MouthFrame[], rang
     }
     changes.set(id, next);
   }
-  return { doc: { ...doc, layers: doc.layers.map((l) => changes.get(l.id) ?? l) }, ids: [...changes.keys()], generated, protected: protectedCount, reduced };
+  if (request.phonemes?.length && !used.size) return { error: 'noHints' };
+  return { doc: { ...doc, layers: doc.layers.map((l) => changes.get(l.id) ?? l) }, ids: [...changes.keys()], generated, protected: protectedCount, reduced,
+    ...(request.phonemes?.length && { hints: used.size }) };
 }
