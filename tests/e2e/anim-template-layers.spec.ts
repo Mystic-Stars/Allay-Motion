@@ -42,8 +42,8 @@ test('T-ANIM-LAYERS-4 卡片插入、改参数/绑定/时长、撤销、保存�
     };
     await page.evaluate(() => window.__allayTest!.setTime(1));
     await (await library()).click();
-    await page.getByTestId('pick-insert-layer').click();
     await expect(page.getByTestId('anim-layer')).toHaveCount(1);
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
     await ready(page);
     const layer = (await documentOf(page)).layers[0]!;
     expect(layer).toMatchObject({ type: 'template', template: ref, from: 1, params: { outReverse: false, color: '#0B0F13' } });
@@ -106,6 +106,101 @@ test('T-ANIM-LAYERS-4 卡片插入、改参数/绑定/时长、撤销、保存�
     expect(Math.abs(second.from! - 3)).toBeLessThanOrEqual(1 / 30);
     await dispatch(page, 'undo');
     expect(await documentOf(page)).toEqual(expected);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-ANIM-LAYERS-5 双击只叠一层，保留原工程、片尾时长和顺序，最小窗口与折叠时间轴也可用键盘操作', async () => {
+  test.setTimeout(150_000);
+  const dir = makeUserDataDir();
+  const path = join(dir, 'original.allay');
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: path });
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { name: 'Original', blank: true, duration: 4, output: { width: 192, height: 108, fps: 30 } });
+    await dispatch(page, 'animAddLayer', { type: 'rect' });
+    await dispatch(page, 'animAddLayer', { type: 'ellipse' });
+    await dispatch(page, 'saveProject');
+    await expect(page.getByTestId('project-name')).toHaveText('original');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1120, 700));
+    // Windows 在高分屏上会把最小内容区向上取整。交互验收仍固定为精确的最小 CSS 视口。
+    await page.setViewportSize({ width: 1120, height: 700 });
+    await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1120, 700]);
+    const before = await documentOf(page);
+    const original = readFileSync(path);
+    const projectRef = () => page.evaluate(() => window.__allayTest!.project().ref);
+    const beforeRef = await projectRef();
+    const library = page.getByTestId('toggle-library');
+    const search = page.getByTestId('gallery-search');
+    const card = page.getByTestId(`template-${ref.id}`);
+    const target = page.getByTestId('gallery-layer-target');
+    for (const [lng, label] of [['zh-CN', '添加模板'], ['en', 'Add template']] as const) {
+      await page.evaluate((language: 'zh-CN' | 'en') => window.allay.settings.set({ language }), lng);
+      await expect(library).toContainText(label);
+      for (const ws of ['layout', 'animate', 'light', 'code', 'model']) {
+        await page.getByTestId(`anim-ws-${ws}`).click();
+        await expect(library).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId('reset-layout')).toBeInViewport({ ratio: 1 });
+      }
+    }
+    await expect(page.getByTestId('anim-toggle-tracks')).toHaveAttribute('aria-expanded', 'false');
+    await library.click();
+    await expect(search).toBeFocused();
+    await search.fill(ref.id);
+    await layoutSettled(page);
+    await ready(page);
+    await page.evaluate(() => window.__allayTest!.setTime(3.95));
+    await card.hover();
+    await expect(card.locator('canvas')).toBeVisible({ timeout: 60_000 });
+    await expect(target).toHaveAttribute('data-to', '4');
+    expect(Number(await target.getAttribute('data-from'))).toBeCloseTo(3.1);
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await dispatch(page, 'animToggleFrames');
+    await expect(target).toContainText('93f–120f');
+    await page.screenshot({ path: test.info().outputPath('insert-at-end.png') });
+    await dispatch(page, 'animToggleFrames');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await card.dblclick();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(3);
+    await ready(page);
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('layer-template-picker')).toBeVisible();
+    const inserted = await documentOf(page);
+    await page.screenshot({ path: test.info().outputPath('inserted-layer.png') });
+    expect(inserted.layers).toHaveLength(3);
+    expect(inserted.layers.slice(0, 2)).toEqual(before.layers);
+    expect(inserted.layers[2]).toMatchObject({ type: 'template', template: ref, to: 4 });
+    expect(inserted.layers[2]!.from).toBeCloseTo(3.1);
+    expect(await projectRef()).toEqual(beforeRef);
+    await page.getByTestId(`gallery-more-${ref.id}`).click();
+    await page.getByTestId('pick-new-project').click();
+    await page.getByTestId('confirm-cancel').click();
+    expect(await documentOf(page)).toEqual(inserted);
+    expect(readFileSync(path).equals(original)).toBe(true);
+    await dispatch(page, 'undo');
+    expect(await documentOf(page)).toEqual(before);
+    await page.evaluate(() => window.__allayTest!.setTime(1));
+    await search.press('ArrowDown');
+    await expect(card).toBeFocused();
+    await card.press('Alt+Enter');
+    await expect(page.getByTestId('pick-new-project')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await card.press('Enter');
+    await expect(page.getByTestId('anim-layer')).toHaveCount(3);
+    expect((await documentOf(page)).layers[2]).toMatchObject({ type: 'template', from: 1 });
+    await dispatch(page, 'undo');
+    await card.press('Space');
+    await expect(page.getByTestId('anim-layer')).toHaveCount(3);
+    // 菜单命令启动异步保存。已有文件的名字不会变，等本次写盘回执清除修改标记后再读原路径。
+    await expect(page.getByTestId('project-dirty')).toBeVisible();
+    const final = await documentOf(page);
+    await dispatch(page, 'saveProject');
+    await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+    expect(AnimationDocSchema.parse((JSON.parse(readFileSync(path, 'utf8')) as { animation: unknown }).animation)).toEqual(final);
+    expect(await documentOf(page)).toEqual(final);
+    expect(await projectRef()).toEqual(beforeRef);
   } finally {
     await app.close();
     removeUserDataDir(dir);

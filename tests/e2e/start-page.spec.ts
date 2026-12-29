@@ -85,19 +85,22 @@ test('T-UX-12 启动先显示；两条路都是两次点击；打开它不动工
   await expect(page.getByTestId('project-name')).toHaveText('标题飞入');
   await expect(page.getByTestId('project-kind')).toHaveAttribute('data-kind', 'animation');
 
-  // 动画里模板库还在：一次点击回去；点模板先问，取消不动动画
+  // 动画里模板库还在。卡片的更多选项提供新建工程，取消不动动画。
   await expect(page.getByTestId('panel-outliner')).toBeVisible();
   await page.keyboard.press('Control+KeyF');
   await expect(page.locator('#gallery-search')).toBeFocused();
   await page.getByTestId('left-tab-templates').click();
   const card = page.getByTestId('template-allay.builtin.block-wipe');
   await card.scrollIntoViewIfNeeded();
-  await card.click();
+  const more = page.getByTestId('gallery-more-allay.builtin.block-wipe');
+  await card.hover();
+  await more.click();
   await expect(page.getByTestId('pick-new-project')).toBeVisible();
   await expect(page.getByTestId('pick-open-animation')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('project-kind')).toHaveAttribute('data-kind', 'animation');
-  await card.click();
+  await card.hover();
+  await more.click();
   // 刚建好、没动过的动画没有东西可丢，不再多问一次
   await page.getByTestId('pick-new-project').click();
   await expect(page.getByTestId('project-kind')).toHaveAttribute('data-kind', 'template');

@@ -9,13 +9,16 @@ import { notify } from '../../stores/noticeStore';
 import { useProjectStore, withOrigin } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useTransportStore } from '../../stores/transportStore';
+import { useUiStore } from '../../stores/uiStore';
 import { localized, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { EngineHost } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import { clampStillSize } from '../../engine-host/still';
 import { focusTemplateSearch } from '../commands/commands';
 import { rememberTemplate } from '../gallery/collections';
+import { formatTimecode } from '../transport/TransportBar';
 import { showTab, useAreas } from './areas';
+import { templatePlacement } from './templatePlacement';
 import { editDuration, editTime, seekEditTime } from './composition';
 import { currentAnimation, editDoc, nextLayerId } from './source';
 import { useAnimationUi } from './uiState';
@@ -23,10 +26,13 @@ import { useAnimationUi } from './uiState';
 const msg = (name: string, info?: Record<string, unknown>) => i18next.t(`layersFlow.${name}`, info ?? {});
 export const refKey = ({ id, version }: TemplateRef) => `${id}@${version}`;
 
+/** 和动画时间轴共用时间码、帧数单位。 */
+export const templateStamp = (seconds: number, fps: number, frames: boolean) =>
+  frames ? i18next.t('anim.quick.frame', { n: Math.round(seconds * fps) }) : formatTimecode(seconds, fps);
+
 export function browseLayerTemplates(): void {
   useAreas.setState({ max: null });
   focusTemplateSearch();
-  notify('info', msg('browse'));
 }
 
 /** 不携带子模板脚本和附件。完整保留按插入语言取值的文本，之后切换语言不改工程。 */
@@ -84,7 +90,7 @@ export async function insertTemplateLayer(ref: TemplateRef, locale: string, opti
   const { inside } = useAnimationUi.getState();
   const group = current.doc.layers.find((l) => l.id === inside);
   if (isScene(group) || group?.locked || current.issues.length) {
-    notify('error', msg('blocked'));
+    notify('error', msg(current.issues.length ? 'invalidDoc' : group?.locked ? 'locked' : 'scene'));
     return false;
   }
   const at = options.at ?? editTime();
@@ -99,9 +105,9 @@ export async function insertTemplateLayer(ref: TemplateRef, locale: string, opti
       notify('info', msg('changed'));
       return false;
     }
-    // 末尾不足一帧时靠右放。否则保留落点，剩余时长不够时压缩播放，不延长用户的工程。
-    const from = Math.max(0, duration - at < 1 / project.output.fps ? duration - length : at);
-    const to = Math.min(duration, from + length);
+    const placement = templatePlacement(at, duration, length);
+    if (!placement) throw new Error('invalid template interval');
+    const { from, to } = placement;
     const name = (options.preset?.name || localized(source.manifest.name, locale) || ref.id).trim().slice(0, 60);
     const id = nextLayerId(current.doc, 'template');
     const layer = LayerSchema.parse({ id, name, type: 'template', from, to, ...(inside && { parent: inside }), props: {}, ...fields });
@@ -113,7 +119,9 @@ export async function insertTemplateLayer(ref: TemplateRef, locale: string, opti
     useTransportStore.getState().setPlaying(false);
     // 很多模板的首末帧全透明。插入后停在中间，图层和参数能马上对照着看。
     seekEditTime((from + to) / 2);
-    if (to - from < length - 1e-6) notify('info', msg('shortened', { name }));
+    const frames = useUiStore.getState().settings.editor.showFrames;
+    const range = { name, from: templateStamp(from, project.output.fps, frames), to: templateStamp(to, project.output.fps, frames) };
+    notify('info', msg(placement.shortened ? 'fitRange' : placement.shifted ? 'endRange' : 'addedRange', range));
     return true;
   } catch {
     notify('error', msg('failed', { ref: refKey(ref) }));

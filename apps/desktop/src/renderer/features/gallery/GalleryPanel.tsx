@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Tabs, TabsList, TabsTrigger } from '@allay/ui/components/tabs';
 import { TemplateCard } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
-import { MagnifyingGlass, Plus, Star, X } from '@phosphor-icons/react';
+import { CircleNotch, DotsThree, MagnifyingGlass, Plus, Star, X } from '@phosphor-icons/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +20,9 @@ import { usePresets } from '../params/ParamsPanel';
 import { applyPresetEntry } from '../templates/presets';
 import { installViaDialog, removeTemplate } from '../templates/actions';
 import { pickTemplate } from '../templates/pick';
-import { beginTemplateDrag, endTemplateDrag } from '../animation/templateLayers';
+import { beginTemplateDrag, endTemplateDrag, insertTemplateLayer } from '../animation/templateLayers';
+import { useAnimArea } from '../animation/areas';
+import { TemplateLayerHint } from './TemplateLayerHint';
 import { BACKFILL_BATCH, CardMountStore, INITIAL_CARDS, nextBackfill } from './card-mount';
 import { coverKey, covers, useCoverStore } from './covers';
 import { toggleFavorite } from './collections';
@@ -181,6 +183,7 @@ function useCoverRequests(scroller: RefObject<HTMLDivElement | null>, order: rea
 
 interface CardProps {
   item: LibraryItem;
+  animation: boolean;
   insertable: boolean;
   selected: boolean;
   tabbable: boolean;
@@ -204,6 +207,10 @@ const LibraryCard = memo(function LibraryCard({ item, mounts, register, ...rest 
   const wrapper = useCallback((el: HTMLDivElement | null) => (el ? register(key, el) : undefined), [register, key]);
   return (
     <div ref={wrapper} className="group/card relative" data-card-key={key} data-group={item.group} draggable={rest.insertable}
+      onClickCapture={rest.animation ? (event) => {
+        // 浏览器在 dblclick 之前已经派发两次 click。第一下立即插入，后续点击不再添加副本。
+        if (event.detail > 1 && (event.target as Element).closest('[data-cover]')) event.stopPropagation();
+      } : undefined}
       onDragStart={rest.insertable ? (e) => beginTemplateDrag(e.dataTransfer, item.entry) : undefined} onDragEnd={endTemplateDrag}>
       {mounted ? <LibraryCardBody item={item} {...rest} /> : <CardPlaceholder name={item.name} duration={rest.duration} />}
     </div>
@@ -227,7 +234,7 @@ function CardPlaceholder({ name, duration }: { name: string; duration: string | 
 }
 
 /** 完整卡片：只订阅自己的封面和悬停预览，别的卡片的封面到了不重画它 */
-function LibraryCardBody({ item, insertable, selected, tabbable, duration, setButton, onActive }: Omit<CardProps, 'mounts' | 'register'>) {
+function LibraryCardBody({ item, animation, insertable, selected, tabbable, duration, setButton, onActive }: Omit<CardProps, 'mounts' | 'register'>) {
   const { t, i18n } = useTranslation();
   const e = item.entry;
   const ck = coverKey(e.id, e.version);
@@ -239,12 +246,23 @@ function LibraryCardBody({ item, insertable, selected, tabbable, duration, setBu
   const hover = useCoverStore((s) => (s.hover?.key === ck ? s.hover : null));
   const button = useCallback((el: HTMLButtonElement | null) => setButton(item.key, el), [setButton, item.key]);
   const warning = warningOf(e, t);
+  const [pending, setPending] = useState(false);
+  const more = t('layersFlow.more', { name: item.name });
+  const chooseProject = () => void pickTemplate(e.id, e.version, i18n.language);
+  const activate = () => {
+    if (!animation) return chooseProject();
+    // 动画里的主操作始终只改当前文档。不能插入时也不退回到切换工程。
+    if (!insertable) return notify('info', t('layersFlow.nested'));
+    if (pending) return;
+    setPending(true);
+    void insertTemplateLayer({ id: e.id, version: e.version }, i18n.language).finally(() => setPending(false));
+  };
   const star = t(favorite ? 'presetFlow.filters.removeFavorite' : 'presetFlow.filters.addFavorite', { name: item.name });
   const detail = [
     t('gallery.detail', { category: t(`gallery.categories.${e.manifest.category}`), group: t(`gallery.groups.${item.group}`) }),
     t(`presetFlow.filters.status.${available}`),
     star,
-    ...(insertable ? [t('layersFlow.drag')] : []),
+    ...(animation && !e.baseMissing ? [t(insertable ? 'layersFlow.drag' : 'layersFlow.nested'), more] : []),
   ].join('\n');
   const previewCard = (
     <TemplateCard
@@ -271,17 +289,40 @@ function LibraryCardBody({ item, insertable, selected, tabbable, duration, setBu
       }}
       tabIndex={tabbable ? 0 : -1}
       onKeyDown={(event) => {
+        if (animation && event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing && event.key === 'Enter') {
+          event.preventDefault();
+          if (!event.repeat) chooseProject();
+          return;
+        }
+        if (animation && event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          return;
+        }
         if (event.code !== 'KeyF' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return;
         event.preventDefault();
         if (!event.repeat) toggleFavorite(e.id);
       }}
       onFocus={() => onActive(item.key)}
-      onSelect={() => void pickTemplate(e.id, e.version, i18n.language)}
+      onSelect={activate}
     />
   );
   const card = (
     <>
       {previewCard}
+      {animation && !e.baseMissing && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-video items-end justify-between p-1">
+          <button type="button" tabIndex={-1} title={more} aria-label={more} aria-haspopup="dialog" aria-keyshortcuts="Alt+Enter"
+            data-testid={`gallery-more-${e.id}`} onClick={chooseProject} onFocus={() => onActive(item.key)}
+            className={`pointer-events-auto inline-flex size-6 items-center justify-center rounded-md bg-surface-1 text-fg-muted hover:bg-control-hi hover:text-foreground ${insertable ? 'invisible group-hover/card:visible group-focus-within/card:visible' : ''}`}>
+            <DotsThree size={ICON.md} weight="bold" />
+          </button>
+          {insertable && (
+            <span className="inline-flex size-6 items-center justify-center rounded-md bg-surface-1 text-fg-muted group-hover/card:text-primary-text group-focus-within/card:text-primary-text" aria-busy={pending}>
+              {pending ? <><CircleNotch size={ICON.sm} className="animate-spin motion-reduce:animate-none" /><span role="status" className="sr-only">{t('layersFlow.loading')}</span></> : <Plus size={ICON.sm} weight="bold" />}
+            </span>
+          )}
+        </div>
+      )}
       <button
         type="button" tabIndex={-1} title={star} aria-label={star} aria-pressed={favorite} aria-keyshortcuts="F"
         data-testid={`gallery-favorite-${e.id}`} data-availability={available}
@@ -437,6 +478,7 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
   const loaded = useTemplateStore((s) => s.loaded);
   const current = useProjectStore((s) => s.template?.ref);
   const animation = useProjectStore((s) => !!s.template?.animation && !s.template.animation.doc.cover);
+  const leftOpen = useAnimArea('left');
   const currentDuration = useTransportStore((s) => s.duration);
   const redrawing = useCoverStore((s) => s.redrawing);
   const anyCover = useCoverStore((s) => Object.keys(s.covers).length > 0);
@@ -525,6 +567,7 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
   return (
     <>
       <FilterBar view={view} searching={searching} items={items} />
+      {animation && leftOpen && <TemplateLayerHint items={flat} />}
       <div className="relative min-h-0 flex-1">
         <div ref={scroller} className="h-full overflow-y-auto overscroll-contain" data-testid="template-scroll">
           {!loaded ? (
@@ -542,6 +585,7 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
                       <LibraryCard
                         key={item.key}
                         item={item}
+                        animation={animation}
                         insertable={animation && !item.entry.baseMissing && !item.entry.manifest.templateLayers?.length}
                         selected={selected}
                         tabbable={item.key === tabbable}
