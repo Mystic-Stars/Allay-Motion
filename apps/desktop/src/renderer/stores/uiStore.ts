@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { sameValue } from '@allay/template-sdk';
 import {
   defaultEditorPrefs,
   defaultUiSettings,
@@ -83,8 +84,10 @@ interface UiState {
 }
 
 const SAVE_DELAY = 150;
+type LayoutPatch = NonNullable<UiSettingsPatch['layout']>;
 let layoutTimer: ReturnType<typeof setTimeout> | undefined;
-let pendingLayout: NonNullable<UiSettingsPatch['layout']> = {};
+let pendingLayout: LayoutPatch = {};
+const sendingLayout = new Map<keyof LayoutPatch, LayoutPatch>();
 let editorTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingEditor: NonNullable<UiSettingsPatch['editor']> = {};
 let shaderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,20 +102,36 @@ export function flushShaderSettings(): void {
   persist({ shader });
 }
 
-function persist(patch: UiSettingsPatch): void {
-  window.allay.settings.set(patch).catch((error: unknown) => {
+function persist(patch: UiSettingsPatch) {
+  return window.allay.settings.set(patch).catch((error: unknown) => {
     console.error('failed to save settings', error);
   });
 }
 
+/** 主进程每次广播整份设置。其他设置的旧快照不能覆盖本地正在合并或已发送、还没回显的布局。 */
+function receiveLayout(incoming: UiSettings['layout']): UiSettings['layout'] {
+  const layout = { ...incoming };
+  for (const [key, patch] of sendingLayout) {
+    // 回显先于写盘完成。此处就解除保护，让之后其他地方改同一字段也能马上同步。
+    if (sameValue(incoming[key], patch[key])) sendingLayout.delete(key);
+    else Object.assign(layout, { [key]: patch[key] });
+  }
+  return { ...layout, ...pendingLayout };
+}
+
 /** 拖动分栏、时间轴高度时会连续触发，合并后再写 */
-function saveLayout(patch: NonNullable<UiSettingsPatch['layout']>): void {
+function saveLayout(patch: LayoutPatch): void {
   pendingLayout = { ...pendingLayout, ...patch };
   clearTimeout(layoutTimer);
   layoutTimer = setTimeout(() => {
     const layout = pendingLayout;
     pendingLayout = {};
-    persist({ layout });
+    const keys = Object.keys(layout) as (keyof LayoutPatch)[];
+    for (const key of keys) sendingLayout.set(key, layout);
+    void persist({ layout }).finally(() => {
+      // 请求失败或没有回显时也要解除保护。旧请求完成不能清除后来发送的改动。
+      for (const key of keys) if (sendingLayout.get(key) === layout) sendingLayout.delete(key);
+    });
   }, SAVE_DELAY);
 }
 
@@ -150,7 +169,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   searchOpen: false,
   exportPreset: null,
   exporting: false,
-  replace: (settings) => set({ settings: { ...settings, editor: { ...(settings.editor ?? defaultEditorPrefs()), ...pendingEditor } } }),
+  replace: (settings) => set({ settings: {
+    ...settings,
+    layout: receiveLayout(settings.layout),
+    editor: { ...(settings.editor ?? defaultEditorPrefs()), ...pendingEditor },
+  } }),
   setTheme: (theme) => {
     set({ settings: { ...get().settings, theme } });
     persist({ theme });
