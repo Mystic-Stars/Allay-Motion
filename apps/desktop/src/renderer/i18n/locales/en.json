@@ -331,20 +331,23 @@
       "prores": "Transparent MOV (ProRes 4444)",
       "png": "PNG sequence",
       "webm": "Transparent WebM (VP9)",
-      "greenscreen": "Green-screen MP4 (H.264)"
+      "greenscreen": "Green-screen MP4 (H.264)",
+      "opaque": "Finished MP4 (H.264)"
     },
     "presetDesc": {
       "prores": "Alpha channel, best quality, large files.",
       "png": "One image per frame, lossless, small.",
-      "webm": "Alpha channel, very small; most editors ignore its alpha.",
-      "greenscreen": "No alpha; solid background you key out in your editor."
+      "webm": "Small files with alpha. Some editors ignore the alpha channel.",
+      "greenscreen": "Key out the solid background in your editor. No alpha channel.",
+      "opaque": "Ready to play or share. Transparent areas appear black. No alpha channel."
     },
-    "worksWith": "Works with: {{apps}}",
+    "worksWith": "Try it in {{apps}}",
     "presetFor": {
-      "prores": "Premiere, DaVinci Resolve, Final Cut, After Effects",
-      "png": "Almost any editor (import as an image sequence)",
-      "webm": "OBS, the web",
-      "greenscreen": "Any editor (with a chroma key)"
+      "prores": "editors with ProRes 4444 alpha support",
+      "png": "editors that import image sequences",
+      "webm": "browsers or streaming tools with VP9 alpha support",
+      "greenscreen": "editors with chroma keying",
+      "opaque": "H.264 players or editors"
     },
     "blockers": {
       "checking": "Checking H.264 encoders…",

@@ -1,0 +1,45 @@
+{
+  "passesFlow": {
+    "title": "Render pass",
+    "kinds": {
+      "full": "Full image",
+      "depth": "Depth",
+      "normal": "Camera-space normals",
+      "mask": "Object matte",
+      "fx": "Isolated effects"
+    },
+    "scene": "Scene",
+    "flat": "2D effects",
+    "layers": "Layers",
+    "count": "{{n}} selected",
+    "all": "Select all",
+    "first": "First only",
+    "split": "Queue separately ({{n}} jobs)",
+    "capacity": "Select fewer layers. Queue space remaining — {{n}}.",
+    "choose": "Choose a layer",
+    "range": "Depth range",
+    "near": "Near",
+    "far": "Far",
+    "help": {
+      "depth": "Set distances in front of the camera in design units. Near is white and far is black. Read as raw grayscale.",
+      "normal": "Red points right, green points up and blue points toward the camera. Read as raw data and map 0–255 to −1 through 1.",
+      "mask": "Visible parts of the selected objects are white. Alpha records coverage. Select multiple layers in one scene.",
+      "fx": "Keep the selected effects with occlusion from objects in the same scene. You can select multiple layers.",
+      "flat": "Export one 2D effect at a time. Apply its blend mode when compositing."
+    },
+    "raw": "Realtime transparent PNGs without audio, scene post-processing, outer effects or track mattes.",
+    "read": {
+      "depth": "Near {{near}}, far {{far}}. Read raw values. Distance ≈ {{far}} − ({{far}} − {{near}}) × R / 255.",
+      "normal": "Read raw values. The camera-space normal is approximately normalize(2 × RGB / 255 − 1).",
+      "mask": "Use alpha as a track matte. The object is white. Occluded areas and the background are transparent.",
+      "fx": "Import as sRGB with straight alpha, then choose a blend mode for the effects."
+    },
+    "shader": "Turn off the shader pack to export separate passes.",
+    "empty": "Add a visible object to a 3D scene or add an effects layer to export separate passes.",
+    "invalid": "Choose a realtime PNG sequence, turn off the shader pack and select a visible scene and layers.",
+    "preview": "Preview current frame without motion blur",
+    "loading": "Rendering pass…",
+    "failed": "Preview failed. Check the layers, source assets and graphics device.",
+    "blank": "This frame is transparent. Check layer timing, occlusion and your selection."
+  }
+}

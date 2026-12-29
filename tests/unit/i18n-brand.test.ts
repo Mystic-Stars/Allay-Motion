@@ -9,9 +9,11 @@ import studioEn from '../../apps/desktop/src/renderer/i18n/locales/studio/en.jso
 import studioZhCN from '../../apps/desktop/src/renderer/i18n/locales/studio/zh-CN.json';
 import { brandMessages } from '../../packages/ui/src/brand/messages';
 
-// 主文案和开发模式、动画编辑器的文案（studio/）合起来就是界面的全部文案；两边的顶层键不得重名
-const en = { ...mainEn, ...studioEn };
-const zhCN = { ...mainZhCN, ...studioZhCN };
+import { creatorEn, creatorZh } from '../../apps/desktop/src/renderer/i18n/creator';
+
+// 创作工具按功能拆分，覆盖与主文案相同的语言完整性检查。
+const en = { ...mainEn, ...studioEn, ...creatorEn };
+const zhCN = { ...mainZhCN, ...studioZhCN, ...creatorZh };
 
 const ROOT = resolve(import.meta.dirname, '../..');
 
@@ -43,6 +45,7 @@ describe('i18n（6.9）', () => {
   });
   it('studio 文案的顶层键不与主文案重名', () => {
     for (const k of Object.keys(studioEn)) expect(Object.keys(mainEn)).not.toContain(k);
+    for (const k of Object.keys(creatorEn)) expect([...Object.keys(mainEn), ...Object.keys(studioEn)]).not.toContain(k);
   });
   it('两种语言的文案键完全一致（复数后缀合并后比较）', () => {
     expect(plain(keys(zhCN)).sort()).toEqual(plain(keys(en)).sort());

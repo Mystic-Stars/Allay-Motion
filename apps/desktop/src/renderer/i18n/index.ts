@@ -4,6 +4,7 @@ import { initReactI18next } from 'react-i18next';
 import type { LanguagePref } from '../../shared/settings';
 import en from './locales/en.json';
 import zhCN from './locales/zh-CN.json';
+import { creatorEn, creatorZh } from './creator';
 // 开发模式、动画编辑器（2026-11）与封面（docs/cover-maker.md）的文案单独成文件：顶层键 connections、devMode、anim、cover，不与主文案重名
 import studioEn from './locales/studio/en.json';
 import studioZhCN from './locales/studio/zh-CN.json';
@@ -14,8 +15,8 @@ export const SUPPORTED_LANGUAGES = ['zh-CN', 'en'] as const;
 export type Language = (typeof SUPPORTED_LANGUAGES)[number];
 
 export const resources = {
-  'zh-CN': { translation: { ...zhCN, ...studioZhCN, brand: brandMessages['zh-CN'] } },
-  en: { translation: { ...en, ...studioEn, brand: brandMessages.en } },
+  'zh-CN': { translation: { ...zhCN, ...studioZhCN, ...creatorZh, brand: brandMessages['zh-CN'] } },
+  en: { translation: { ...en, ...studioEn, ...creatorEn, brand: brandMessages.en } },
 } as const;
 
 let systemLocaleValue = '';

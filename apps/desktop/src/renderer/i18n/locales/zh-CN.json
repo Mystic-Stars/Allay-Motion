@@ -329,20 +329,23 @@
       "prores": "透明 MOV（ProRes 4444）",
       "png": "PNG 序列",
       "webm": "透明 WebM（VP9）",
-      "greenscreen": "绿幕 MP4（H.264）"
+      "greenscreen": "绿幕 MP4（H.264）",
+      "opaque": "成片 MP4（H.264）"
     },
     "presetDesc": {
       "prores": "带透明通道、画质最好，体积大。",
       "png": "每帧一张图，无损，体积小。",
-      "webm": "带透明通道、体积很小；多数剪辑软件不认它的透明通道。",
-      "greenscreen": "不带透明通道，用纯色底，再在剪辑软件里抠掉。"
+      "webm": "带透明通道，文件小。部分剪辑软件会忽略透明通道。",
+      "greenscreen": "不带透明通道，用纯色底，再在剪辑软件里抠掉。",
+      "opaque": "直接播放或分享。透明区域铺黑，不含透明通道。"
     },
-    "worksWith": "适用于：{{apps}}",
+    "worksWith": "可尝试在{{apps}}中使用",
     "presetFor": {
-      "prores": "Premiere、DaVinci Resolve、Final Cut、After Effects",
-      "png": "几乎所有剪辑软件（按图片序列导入）",
-      "webm": "OBS、网页",
-      "greenscreen": "任何剪辑软件（用色度抠像）"
+      "prores": "支持 ProRes 4444 透明通道的剪辑软件",
+      "png": "支持图片序列导入的剪辑软件",
+      "webm": "支持 VP9 透明通道的网页或直播工具",
+      "greenscreen": "支持色度抠像的剪辑软件",
+      "opaque": "支持 H.264 的播放器或剪辑软件"
     },
     "blockers": {
       "checking": "正在检测 H.264 编码器…",

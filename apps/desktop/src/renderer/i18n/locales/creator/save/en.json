@@ -1,0 +1,19 @@
+{
+  "saveFlow": {
+    "addAssets": "Set up assets",
+    "retry": "Recovery copy failed. Click to retry",
+    "reloadFailed": "Reload stopped because the recovery copy could not be saved. Check disk space and folder permissions, then try again.",
+    "title": "Save history",
+    "pending": "Unsaved after an unexpected exit · {{name}}",
+    "intro": "Previous versions are kept before replacing a file. Open a separate copy to keep the original intact. Versions contain project data only and still need their external assets.",
+    "unsaved": "Save the project first. The next save will keep a copy of the previous version here.",
+    "empty": "No previous versions of this file yet.",
+    "loading": "Reading save history…",
+    "failed": "Could not read save history. Check the local data folder.",
+    "copy": "Open a copy",
+    "stale": "The current project changed. Select a version again.",
+    "protected": "The original could not be backed up and was left intact. Check disk space and folder permissions, or save to a new file.",
+    "size": "{{size}} KB",
+    "kind": { "template": "Template", "animation": "Animation", "cover": "Cover" }
+  }
+}

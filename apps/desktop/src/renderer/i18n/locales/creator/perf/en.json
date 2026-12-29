@@ -1,0 +1,37 @@
+{
+  "perfFlow": {
+    "title": "Preview performance",
+    "render": "Last render {{ms}} ms",
+    "cached": "Last cache read {{ms}} ms",
+    "fps": "Playing {{fps}} / {{target}} fps",
+    "target": "Target {{target}} fps",
+    "budget": "At the target frame rate each frame has about {{ms}} ms. Preview engine time includes waiting for assets.",
+    "layers": "Drawing layers · preview / project",
+    "copies": "Repeater and character instances",
+    "particles": "Particles and weather configured",
+    "compositions": "Peak surfaces / est. capacity",
+    "capacity": "The full project may need {{peak}} surfaces. The output size allows about {{capacity}}. Put characters and structures in one 3D scene or stagger their timing.",
+    "countBlocks": "Count blocks in structures",
+    "reading": "Reading structures…",
+    "blocks": "{{blocks}} non-air blocks including copies",
+    "missing": " · {{missing}} structures unavailable",
+    "hint": "Counts cover enabled layers across the animation. If playback lags, filter the preview. Your project and exports stay unchanged.",
+    "focus": "Isolate selection",
+    "restore": "Restore layers",
+    "focusHint": "Includes children, required parents and mattes. Select other layers and isolate again to switch subjects.",
+    "hide": "Hide with children · keep mattes and rope anchors",
+    "groups": {
+      "structure": "Structures",
+      "actors": "Players and creatures",
+      "model": "Custom models",
+      "fx": "Effects and weather",
+      "video": "Video and reference footage",
+      "template": "Templates",
+      "repeat": "Other repeaters and type animation",
+      "graphics": "Other graphics, text and assets"
+    },
+    "empty": "All drawing layers are hidden in the preview.",
+    "isolated": "Isolated preview",
+    "active": "Filtered preview"
+  }
+}

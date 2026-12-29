@@ -1,0 +1,23 @@
+{
+  "resumeFlow": {
+    "title": "断点续渲",
+    "brief": "中断时保留已渲染的帧。重试可节省渲染时间，需额外的本机空间。",
+    "hint": "重开同一工程，启用续渲并按原设置导出。素材或画面变动时会重新渲染。完成后清除本次缓存，最多保留 {{limit}} GiB，{{days}} 天后或空间紧张时清理旧记录。",
+    "manage": "缓存 {{total}} 项 · {{size}}",
+    "refresh": "刷新",
+    "range": "第 {{first}}–{{last}} 帧",
+    "progress": "{{frames}} / {{total}} 帧",
+    "active": "正在使用",
+    "confirm": "删除这些帧？",
+    "keep": "保留",
+    "delete": "删除缓存",
+    "discardName": "删除“{{name}}”的缓存",
+    "restore": "套用导出设置",
+    "restoreName": "套用“{{name}}”的导出设置",
+    "listError": "暂时无法读取续渲缓存。",
+    "deleteError": "缓存未删除，可能正在使用。",
+    "disk": "缓存已达上限或磁盘空间不足。后续帧继续导出，不再缓存。",
+    "busy": "其他任务正在使用续渲缓存。本次照常导出。",
+    "unavailable": "当前无法保存续渲缓存。本次照常导出。"
+  }
+}

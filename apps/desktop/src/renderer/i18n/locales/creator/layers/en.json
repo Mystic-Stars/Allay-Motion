@@ -1,0 +1,26 @@
+{
+  "layersFlow": {
+    "choiceTitle": "Use “{{name}}”",
+    "choiceBody": "Insert a layer to adjust its position and length on the timeline and edit its template settings in Properties. You can also start a new project with “{{name}}”.",
+    "insert": "Insert as layer",
+    "browse": "Choose a template to insert or drag a card to a position on the timeline.",
+    "drag": "Drag to the timeline or preview to insert an editable layer",
+    "params": "Template settings",
+    "source": "Source",
+    "length": "Layer length",
+    "native": "Restore the original speed with the current settings",
+    "sound": "Template audio",
+    "full": "Play the entire template",
+    "find": "Search by name, ID or version",
+    "keep": "Timing, transforms and parameters with matching names and types will carry over. You can undo this change.",
+    "replace": "Replace layer template",
+    "missing": "Could not find {{ref}}. Your settings are intact. Reinstall this version or replace the template before exporting.",
+    "nested": "This template already contains template layers. Open it in the animation editor or choose a standalone template.",
+    "blocked": "Exit the 3D scene, unlock the composition or fix errors in the animation document first.",
+    "changed": "The project changed while the template was loading. Insert it again in the current animation.",
+    "failed": "Could not load {{ref}}. Check the template files and dependencies.",
+    "shortened": "“{{name}}” was shortened to fit the composition. Drag either end on the timeline to adjust it.",
+    "unbindFirst": "The linked parameter cannot use this default. Unlink it to change just this layer.",
+    "invalid": "This value is outside the range the template layer can store."
+  }
+}
