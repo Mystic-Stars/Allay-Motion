@@ -6,7 +6,7 @@ import { ScrubNumberField } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { CheckCircle, CircleNotch, FolderOpen, Warning } from '@phosphor-icons/react';
-import { RENDER_MODES, type RenderPassRequest } from '@allay/template-sdk';
+import { RENDER_MODES, type OutputSettings, type RenderPassRequest } from '@allay/template-sdk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -33,7 +33,8 @@ import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
 import { QUALITY_SUBFRAMES, renderMode, traceable, type QualityLevel } from './exportRunner';
 import { defaultFileName, ExportOptionsSchema, MAX_BATCH, useExportTasks, type ExportOptions } from './exportTasks';
-import { ExportRanges, resolveRange, type RangeDraft } from './ExportRanges';
+import { ExportRanges, resolveRange } from './ExportRanges';
+import { editQueueItem, rangeSettings, updateQueueItem, type QueueEdit, type RangeSettings } from './queueEdit';
 import { selectFrames, shotFrames } from './selection';
 import { BatchProgress, QueueEditor } from './ExportQueue';
 import { SavedQueue, useSavedQueue } from './SavedQueue';
@@ -73,6 +74,7 @@ function ExportSession({ onClose }: { onClose(): void }) {
   const active = batch?.entries[batch.index]?.id ?? taskId;
   const task = useExportTasks((s) => (active ? (s.tasks[active] ?? null) : null));
   const [initialQueue, setInitialQueue] = useState<ExportOptions[]>(() => useExportTasks.getState().variants ?? []);
+  const [editing, setEditing] = useState<QueueEdit | null>(null);
   const [lastOptions, setLastOptions] = useState<ExportOptions | null>(null);
   // 改过的文件名在“再导出一个”之后保留；没改过时跟着默认规则（分辨率、帧率变了就跟着变）
   const [name, setName] = useState<string | null>(null);
@@ -99,12 +101,15 @@ function ExportSession({ onClose }: { onClose(): void }) {
       open
       onOpenChange={(open) => {
         // 导出进行中不能点外面或按 Esc 关掉：要用“取消”
-        if (!open && !running) onClose();
+        if (!open && !running) {
+          if (editing) setEditing(null);
+          else onClose();
+        }
       }}
     >
       <DialogContent
         showClose={!running}
-        closeLabel={t('common.close')}
+        closeLabel={t(editing ? 'delivery.queue.cancelEdit' : 'common.close')}
         className="h-[612px] w-[808px] gap-0 p-0"
         data-testid="export-dialog"
         data-page={page}
@@ -112,7 +117,8 @@ function ExportSession({ onClose }: { onClose(): void }) {
         <div className="flex h-12 shrink-0 items-center border-b border-divider px-5">
           <DialogTitle className="text-base">{page === 'result' && task?.status === 'done' ? t('export.doneTitle') : t('export.title')}</DialogTitle>
         </div>
-        {page === 'settings' && <SettingsPage onClose={onClose} onStarted={setTaskId} name={name} setName={setName} initialQueue={initialQueue} lastOptions={lastOptions} />}
+        {page === 'settings' && <SettingsPage onClose={onClose} onStarted={setTaskId} name={name} setName={setName} initialQueue={initialQueue} lastOptions={lastOptions}
+          editing={editing} setEditing={setEditing} />}
         {page !== 'settings' && task && (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* 进度页和结果页共用同一个悦灵进度条（不重新挂载，7.6 B） */}
@@ -130,32 +136,45 @@ function ExportSession({ onClose }: { onClose(): void }) {
 
 // ---------------------------------------------------------------- 设置页
 
-function toDraft(range?: ExportOptions['range']): RangeDraft {
-  return range ? { kind: 'custom', first: String(range.first), last: String(range.last) } : { kind: 'all', first: '0', last: '' };
-}
+const EMPTY_QUEUE: ExportOptions[] = [];
 
-function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOptions }: {
+function SettingsPage({ onClose, onStarted, name: originalName, setName: setOriginalName, initialQueue, lastOptions, editing, setEditing }: {
   onClose(): void; onStarted(id: string): void; name: string | null; setName(v: string | null): void;
   initialQueue: ExportOptions[]; lastOptions: ExportOptions | null;
+  editing: QueueEdit | null; setEditing: React.Dispatch<React.SetStateAction<QueueEdit | null>>;
 }) {
   const { t } = useTranslation();
   const info = useEnsureExportInfo();
   const probing = useExportInfo((s) => s.probing);
-  const saved = useProjectStore((s) => s.exportSettings);
-  const output = useProjectStore((s) => s.output);
+  const projectSettings = useProjectStore((s) => s.exportSettings);
+  const projectOutput = useProjectStore((s) => s.output);
+  const saved = editing?.settings ?? projectSettings;
+  const output = editing?.output ?? projectOutput;
+  const name = editing ? editing.name : originalName;
   const template = useProjectStore((s) => s.template);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
   const timelineDuration = useTransportStore((s) => s.duration);
-  const duration = ready && timelineDuration > 0 ? timelineDuration : null;
+  const duration = ready && timelineDuration > 0 ? editing?.duration ?? timelineDuration : null;
   const [queue, setQueue] = useState(initialQueue);
   const [media, setMedia] = useState<Pick<ProjectMediaRef, 'kind' | 'id'> | null>(null);
   const storage = useSavedQueue(queue);
-  const [resume, setResume] = useState(lastOptions?.resume ?? false);
-  const [passChoice, setPass] = useState<RenderPassRequest | undefined>(lastOptions?.pass);
-  const [selection, setSelection] = useState<RangeDraft>(() => toDraft(lastOptions?.range));
+  const [original, setOriginal] = useState(() => rangeSettings(lastOptions));
+  const { resume, passChoice, selection } = editing ?? original;
   const area = useTransportStore((s) => s.range);
   const time = useTransportStore((s) => s.time);
   const settingsPanel = useRef<HTMLDivElement>(null);
+  const editIndex = editing?.index;
+  const previousIndex = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const panel = settingsPanel.current;
+    if (editIndex !== undefined) {
+      panel?.scrollTo({ top: 0 });
+      panel?.querySelector<HTMLElement>('[data-testid="export-queue-editing"]')?.focus();
+    } else if (previousIndex.current !== undefined) {
+      panel?.querySelectorAll<HTMLElement>('[data-testid="export-queue-edit"]')[previousIndex.current]?.focus();
+    }
+    previousIndex.current = editIndex;
+  }, [editIndex]);
 
   // 从“导出”分体按钮的下拉里选了格式时，预先选中它（并记进工程）
   useEffect(() => {
@@ -165,16 +184,26 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
   }, []);
 
   const preset = saved.preset;
-  const set = (patch: Partial<typeof saved>) => useProjectStore.getState().setExportSettings(patch);
+  // 编辑队列行时所有控件都写入独立草稿。更新或取消后恢复进来之前的新规格，工程画布和撤销栈不动。
+  const patchEdit = (patch: Partial<QueueEdit>) => setEditing((prev) => prev && { ...prev, ...patch });
+  const setRange = (patch: Partial<RangeSettings>) => {
+    if (editing) patchEdit(patch);
+    else setOriginal((prev) => ({ ...prev, ...patch }));
+  };
+  const setPass = (passChoice: RenderPassRequest | undefined) => setRange({ passChoice });
+  const setName = (value: string | null) => editing ? patchEdit({ name: value }) : setOriginalName(value);
+  const setOutput = (value: OutputSettings) => editing ? patchEdit({ output: value }) : useProjectStore.getState().setOutput(value);
+  const set = (patch: Partial<typeof saved>) => {
+    if (patch.preset && patch.preset !== 'png-sequence') setPass(undefined);
+    if (editing) setEditing((prev) => prev && { ...prev, settings: { ...prev.settings, ...patch } });
+    else useProjectStore.getState().setExportSettings(patch);
+  };
   const state = (p: ExportPreset) => presetState(info, probing, p);
 
   const shader = useProjectStore((s) => s.shader);
   const trace = traceable(template, shader);
   const doc = template?.animation?.doc;
   const pass = doc && preset === 'png-sequence' ? passChoice : undefined;
-  useEffect(() => {
-    if (!doc || preset !== 'png-sequence') setPass(undefined);
-  }, [doc, preset]);
   const render = pass ? 'realtime' : renderMode(saved.render, shader, template);
   const shots = useMemo(() => doc && duration ? shotFrames(exportShotRanges(doc), duration, output.fps) : [], [doc, duration, output.fps]);
   const context = useMemo(() => ({ area: doc ? area : null, time, fps: output.fps, duration: duration ?? 0, shots }), [doc, area, time, output.fps, duration, shots]);
@@ -182,14 +211,17 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
   const segment = duration !== null ? selectFrames(duration, output.fps, null, range) : null;
   const valid = !!segment && (!!range || selection.kind === 'all');
   const suffix = passSuffix(pass);
-  const fileName = name ?? defaultFileName() + suffix + (range && valid ? '_' + range.first + '-' + range.last : '');
+  const fileName = name ?? defaultFileName(output) + suffix + (range && valid ? '_' + range.first + '-' + range.last : '');
+  const variant = editing ? queue[editing.index]?.params : undefined;
   // 文件名不影响预检，输入一串文字时不反复重建 Worker。
   const draft = useMemo<ExportOptions>(() => ({ ...saved, output: { ...output, fps: output.fps as (typeof EXPORT_FPS)[number] },
-    render, range, resume, pass }), [saved, output, render, range, resume, pass]);
+    render, range, resume, pass, ...(variant && { params: variant }) }), [saved, output, render, range, resume, pass, variant]);
   const canAdd = ready && valid && state(preset) === 'ok' && ExportOptionsSchema.safeParse(draft).success && isPassAllowed(doc, pass, shader?.enabled);
-  const queueValid = queue.every((q) => !!q.preset && state(q.preset) === 'ok' && isPassAllowed(doc, q.pass, shader?.enabled));
-  const enabled = !!(!media && ready && template && info?.available && (queue.length ? queueValid : canAdd));
-  const delivery = useDelivery(draft, queue, enabled);
+  // 编辑时只检查当前草稿，其他队列项的旧错误不能阻止修复这一项。
+  const pending = editing ? EMPTY_QUEUE : queue;
+  const queueValid = pending.every((q) => !!q.preset && state(q.preset) === 'ok' && isPassAllowed(doc, q.pass, shader?.enabled));
+  const enabled = !!(!media && ready && template && info?.available && (pending.length ? queueValid : canAdd));
+  const delivery = useDelivery(draft, pending, enabled);
   const { checks, requests, report, space, risk, canStart, needsReview, error } = delivery;
   const folder = space?.folder;
   const frames = requests.length ? requests.reduce((sum, r) => sum + r.totalFrames, 0) : segment?.total ?? null;
@@ -203,6 +235,15 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
     setQueue((prev) => [...prev, ...items]);
     settingsPanel.current?.scrollTo({ top: 0 });
   };
+  const edit = (index: number) => {
+    const item = queue[index];
+    if (item) setEditing(editQueueItem(index, item, item.params ? checks?.[index]?.duration : undefined));
+  };
+  const update = () => {
+    if (!editing || !canAdd || delivery.locked || report.blocked) return;
+    setQueue((items) => updateQueueItem(items, editing.index, draft, fileName));
+    setEditing(null);
+  };
   const addShots = (first: number, end: number) => {
     addItems(shots.slice(first, end).map((shot, i) => ({ ...draft, range: shot.range,
       fileName: sanitizeFileName(String(first + i + 1).padStart(Math.max(2, String(shots.length).length), '0') + '_' + shot.name + '_' + (name ?? defaultFileName()) + suffix) })));
@@ -213,13 +254,11 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
     settingsPanel.current?.scrollTo({ top: 0 });
   };
   const restore = (options: ExportOptions) => {
-    const { output, fileName, preset, quality, render, key, shutterAngle, range } = options;
-    if (output) useProjectStore.getState().setOutput(output);
+    const { output, fileName, preset, quality, render, key, shutterAngle } = options;
+    if (output) setOutput(output);
     if (preset && quality && key && shutterAngle !== undefined) set({ preset, quality, render, key, shutterAngle });
     setName(fileName ?? null);
-    setSelection(toDraft(range));
-    setResume(true);
-    setPass(options.pass);
+    setRange({ ...rangeSettings(options), resume: true });
   };
   const review = () => settingsPanel.current?.querySelector('[data-testid="delivery-preflight"]')?.scrollIntoView({ block: 'nearest' });
   const returnFromMedia = (index?: number) => {
@@ -241,7 +280,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
   const invalid = enabled && report.blocked;
   const failure = error || (delivery.state?.failed ? t('delivery.check.failed') : (queue.length && !queueValid) || invalid ? t('delivery.queue.invalid') : null);
   const progress = () => {
-    if (!canStart) return;
+    if (editing || !canStart) return;
     void delivery.start(fileName, onStarted, storage.cursor);
   };
 
@@ -299,13 +338,22 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
 
         {/* 右列：输出设置 */}
         <div ref={settingsPanel} className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="export-settings">
-          <QueueEditor items={queue} onChange={setQueue} checks={checks} />
-          {queue.some((entry) => !!entry.params) && <Button variant="secondary" disabled={!canAdd} data-testid="export-queue-apply-variants"
-            onClick={applyToVariants}>{t('delivery.queue.applyVariants')}</Button>}
-          <SavedQueue store={storage} items={queue} onChange={setQueue} />
-          <ResolutionRow />
+          {editing ? (
+            <section tabIndex={-1} className="shrink-0 rounded-lg bg-well p-2.5 outline-none" data-testid="export-queue-editing">
+              <h3 className="truncate font-semibold">{t('delivery.queue.editItem', { n: editing.index + 1 })} · {queue[editing.index]?.fileName}</h3>
+              <p className="mt-1 text-xs text-fg-muted">{t('delivery.queue.editHint')}</p>
+            </section>
+          ) : (
+            <>
+              <QueueEditor items={queue} onChange={setQueue} checks={checks} onEdit={edit} />
+              {queue.some((entry) => !!entry.params) && <Button variant="secondary" disabled={!canAdd} data-testid="export-queue-apply-variants"
+                onClick={applyToVariants}>{t('delivery.queue.applyVariants')}</Button>}
+              <SavedQueue store={storage} items={queue} onChange={setQueue} />
+            </>
+          )}
+          <ResolutionRow key={editIndex ?? 'draft'} output={output} onChange={setOutput} />
           <Row label={t('export.fps')}>
-            <Select value={String(output.fps)} onValueChange={(v) => useProjectStore.getState().setOutput({ ...output, fps: Number(v) })}>
+            <Select value={String(output.fps)} onValueChange={(v) => setOutput({ ...output, fps: Number(v) })}>
               <SelectTrigger className="w-full" aria-label={t('export.fps')} data-testid="export-fps">
                 <SelectValue>{(v: unknown) => `${String(v)} fps`}</SelectValue>
               </SelectTrigger>
@@ -320,14 +368,14 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
           </Row>
           {duration !== null && (
             <Row label={t('delivery.range.label')}>
-              <ExportRanges context={context} value={selection} onChange={setSelection} valid={valid} onShots={addShots}
+              <ExportRanges context={context} value={selection} onChange={(selection) => setRange({ selection })} valid={valid} onShots={editing ? undefined : addShots}
                 canAddShots={canAdd} remaining={MAX_BATCH - queue.length} />
             </Row>
           )}
           {doc && preset === 'png-sequence' && (
-            <PassControls doc={doc} value={pass} onChange={setPass} shaderEnabled={shader?.enabled}
+            <PassControls doc={doc} output={output} value={pass} onChange={setPass} shaderEnabled={shader?.enabled}
               capacity={MAX_BATCH - queue.length} disabled={!canAdd || delivery.locked}
-              onSplit={(items) => addItems(items.map(({ pass, prefix }) => ({ ...draft, pass, fileName: sanitizeFileName(prefix + '_' + fileName) })))} />
+              onSplit={editing ? undefined : (items) => addItems(items.map(({ pass, prefix }) => ({ ...draft, pass, fileName: sanitizeFileName(prefix + '_' + fileName) })))} />
           )}
           <Row label={t('export.quality')} hint={t(`export.qualities.${saved.quality}`)}>
             <ToggleGroup value={[saved.quality]} onValueChange={(v) => v[0] && set({ quality: v[0] as QualityLevel })} aria-label={t('export.quality')} className="w-full" data-testid="export-quality">
@@ -358,7 +406,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
               <span className="min-w-0 flex-1 truncate text-xs text-fg-muted" title={folder ?? undefined} data-testid="export-folder">
                 {folder ?? t('export.folderUnset')}
               </span>
-              <Button
+              {!editing && <Button
                 variant="secondary"
                 className="shrink-0 gap-1.5"
                 data-testid="export-choose-folder"
@@ -366,7 +414,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
               >
                 <FolderOpen size={ICON.sm} />
                 {t('export.chooseFolder')}
-              </Button>
+              </Button>}
             </div>
           </Row>
           <Row label={t('export.fileName')}>
@@ -375,7 +423,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
               <span className="num shrink-0 text-xs text-fg-subtle">{preset === 'png-sequence' ? '/' : `.${PRESET_EXTENSION[preset]}`}</span>
             </div>
           </Row>
-          <ResumeControls enabled={resume} onChange={setResume} onRestore={restore} />
+          <ResumeControls enabled={resume} onChange={(resume) => setRange({ resume })} onRestore={restore} />
           <div className="flex shrink-0 flex-col gap-1.5 border-t border-divider pt-3">
             {!checks && enabled && !delivery.state?.failed && <CoverLine cover="checking" />}
             {checks?.map((check, i) => (
@@ -398,20 +446,33 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
           </span>
           {failure ? <button className="text-left text-xs text-danger" onClick={delivery.refreshChecks} data-testid="export-check-error">{failure}</button>
             : risk?.endsWith('full') ? <button className="text-left text-xs text-danger" onClick={review}>{t(`delivery.space.${risk}`)}</button>
-            : enabled && !checks ? <span className="text-xs text-fg-subtle" data-testid="export-checking">{t('delivery.check.checking', { n: (delivery.state?.index ?? 0) + 1, total: queue.length || 1 })}</span>
+            : enabled && !checks ? <span className="text-xs text-fg-subtle" data-testid="export-checking">{t('delivery.check.checking', { n: (delivery.state?.index ?? 0) + 1, total: pending.length || 1 })}</span>
             : needsReview || report.sounds.length || report.fallbacks.length ? <button className="text-left text-xs text-warning" data-testid="export-show-issues" onClick={review}>{t('delivery.check.details')}</button>
-            : !!queue.length && <span className="text-xs text-fg-subtle">{t('delivery.queue.count', { n: queue.length })}</span>}
+            : !!pending.length && <span className="text-xs text-fg-subtle" data-testid="export-queue-scope">{t('delivery.queue.listOnly', { n: pending.length })}</span>}
         </div>
-        <Button variant="secondary" size="lg" disabled={delivery.locked || !canAdd || queue.length >= MAX_BATCH}
-          data-testid="export-queue-add" onClick={() => addItems([{ ...draft, fileName: sanitizeFileName(fileName) }])}>
-          {t('delivery.queue.add')}
-        </Button>
-        <Button variant="secondary" size="lg" onClick={onClose} data-testid="export-dismiss">
-          {t('export.cancel')}
-        </Button>
-        <Button size="lg" data-testid="export-start" disabled={!canStart || storage.writing} onClick={progress}>
-          {buttonLabel}
-        </Button>
+        {editing ? (
+          <>
+            <Button variant="secondary" size="lg" onClick={() => setEditing(null)} data-testid="export-queue-cancel-edit">
+              {t('delivery.queue.cancelEdit')}
+            </Button>
+            <Button size="lg" data-testid="export-queue-update" disabled={!canAdd || delivery.locked || report.blocked || storage.writing} onClick={update}>
+              {t('delivery.queue.update', { n: editing.index + 1 })}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" size="lg" disabled={delivery.locked || !canAdd || queue.length >= MAX_BATCH}
+              data-testid="export-queue-add" onClick={() => addItems([{ ...draft, fileName: sanitizeFileName(fileName) }])}>
+              {t('delivery.queue.add')}
+            </Button>
+            <Button variant="secondary" size="lg" onClick={onClose} data-testid="export-dismiss">
+              {t('export.cancel')}
+            </Button>
+            <Button size="lg" data-testid="export-start" disabled={!canStart || storage.writing} onClick={progress}>
+              {buttonLabel}
+            </Button>
+          </>
+        )}
       </div>
       {media && <ProjectMediaDialog fromExport={{
         focus: media,
@@ -438,9 +499,8 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   );
 }
 
-function ResolutionRow() {
+function ResolutionRow({ output, onChange }: { output: OutputSettings; onChange(output: OutputSettings): void }) {
   const { t } = useTranslation();
-  const output = useProjectStore((s) => s.output);
   const match = EXPORT_RESOLUTIONS.find((r) => r.width === output.width && r.height === output.height);
   const [custom, setCustom] = useState(!match);
   const key = custom || !match ? 'custom' : match.key;
@@ -457,7 +517,7 @@ function ResolutionRow() {
     const height = evenDimension(Number(h));
     setW(String(width));
     setH(String(height));
-    if (width !== output.width || height !== output.height) useProjectStore.getState().setOutput({ ...output, width, height });
+    if (width !== output.width || height !== output.height) onChange({ ...output, width, height });
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') commit();
@@ -474,7 +534,7 @@ function ResolutionRow() {
           }
           const r = EXPORT_RESOLUTIONS.find((x) => x.key === v);
           setCustom(false);
-          if (r) useProjectStore.getState().setOutput({ ...output, width: r.width, height: r.height });
+          if (r) onChange({ ...output, width: r.width, height: r.height });
         }}
       >
         <SelectTrigger className="w-full" aria-label={t('export.resolution')} data-testid="export-resolution">

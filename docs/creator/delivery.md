@@ -22,8 +22,9 @@
 ## 一份动画交多种规格
 
 1. 选好第一份的格式、尺寸、帧率、画质和文件名，点“加入队列”。调好第二份再点一次。每个条目保留加入时的设置。可以上下移动、删除或清空。
-2. 有队列时只导出列表内的项目，未加入的编辑值不会自动附在末尾。频道数据变体可统一套用当前设置，保留各自的参数与文件名。每批最多 20 项，输出到主进程确认的同一文件夹。重名仍自动加序号。
-3. 成品依次写出。暂停在帧边界生效，已经送入编码器的帧会写完。点取消或某项失败时停止整批，保留此前的成品。返回设置可复查、调整和重试剩余项目。
+2. 改某一项时点该行的“编辑”，确认文件名、规格和范围后点“更新第 N 项”。原来的分镜或工作区按入队时的首尾帧回填。点“取消编辑”或按 Esc 返回列表。编辑条目不改变当前工程的画布、其他条目或正在准备的新规格。
+3. 有队列时只导出列表内的项目，未加入的编辑值不会自动附在末尾。频道数据变体可统一套用当前设置，保留各自的参数与文件名。每批最多 20 项，输出到主进程确认的同一文件夹。重名仍自动加序号。
+4. 成品依次写出。暂停在帧边界生效，已经送入编码器的帧会写完。点取消或某项失败时停止整批，保留此前的成品。返回设置可复查、调整和重试剩余项目。
 
 ## 关机或中断
 
@@ -39,6 +40,7 @@
 | T-EXP-RANGE、T-EXP-SPACE | `tests/unit/T-EXP-DELIVERY.test.ts` 工作区、单帧、边界切点、磁盘预算与 IPC |
 | T-EXP-PREFLIGHT | `tests/unit/T-EXP-PREFLIGHT.test.ts` 素材、结构、声音、接缝与外部请求 |
 | T-EXP-QUEUE | `tests/unit/T-EXP-QUEUE.test.ts` 时间、批量设置、暂停、失败重试、缓存前缀 |
+| T-EXP-QUEUE-EDIT | `tests/unit/T-EXP-QUEUE.edit.test.ts` 与 `tests/e2e/export-delivery.spec.ts` 取消、更新、重排、变体保留和按实际尺寸回读 |
 | T-EXP-QUEUE-STORE | `tests/unit/T-EXP-QUEUE-store.test.ts` 原子保存、进度、旧回执和授权边界 |
 | T-EXP-MEDIA | `tests/unit/T-EXP-MEDIA.relink.test.ts` 变体素材重链、参数保留与临时授权边界 |
 | T-EXP-QUEUE、T-EXP-PREFLIGHT、T-EXP-MEDIA、T-EXP-QUEUE-STORE | `tests/e2e/export-delivery.spec.ts` 真实渲染和 FFmpeg、风险确认、重链后返回、取消重开 |

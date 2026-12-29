@@ -1,14 +1,15 @@
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
-import { ArrowDown, ArrowUp, FolderOpen, Trash } from '@phosphor-icons/react';
+import { ArrowDown, ArrowUp, FolderOpen, PencilSimple, Trash } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { PRESET_EXTENSION } from '../../../shared/export';
 import { PRESET_KEY } from './exportInfo';
 import { useExportTasks, type ExportOptions } from './exportTasks';
 import type { DeliveryCheck } from './preflight';
 
-export function QueueEditor({ items, onChange, checks }: {
+export function QueueEditor({ items, onChange, checks, onEdit }: {
   items: ExportOptions[]; onChange(items: ExportOptions[]): void; checks?: DeliveryCheck[];
+  onEdit(index: number): void;
 }) {
   const { t } = useTranslation();
   if (!items.length) return null;
@@ -41,14 +42,20 @@ export function QueueEditor({ items, onChange, checks }: {
                   {output.width}×{output.height} · {output.fps} fps · {t(`export.qualityShort.${item.quality}`)}
                   {item.range && ' · #' + item.range.first + '–' + item.range.last}
                 </div>
-                <span className="text-2xs text-fg-muted">{t(`export.presets.${PRESET_KEY[preset]}`)}</span>
+                <span className="text-2xs text-fg-muted">{t(`export.presets.${PRESET_KEY[preset]}`)}
+                  {item.pass && ' · ' + t(`passesFlow.kinds.${item.pass.kind}`)}
+                  {item.resume && ' · ' + t('resumeFlow.title')}
+                </span>
                 {invalid ? <span className="ml-1 text-2xs text-danger">{t('delivery.queue.invalid')}</span>
                   : warn ? <span className="ml-1 text-2xs text-warning">{t('delivery.queue.warning')}</span> : null}
               </div>
-              <Button variant="ghost" disabled={index === 0} onClick={() => move(index, index - 1)} aria-label={t('delivery.queue.up', { n: index + 1 })}>
+              <Button variant="secondary" size="xs" data-testid="export-queue-edit" onClick={() => onEdit(index)} aria-label={t('delivery.queue.editItem', { n: index + 1 })}>
+                <PencilSimple size={ICON.xs} />{t('delivery.queue.edit')}
+              </Button>
+              <Button variant="ghost" disabled={index === 0} onClick={() => move(index, index - 1)} aria-label={t('delivery.queue.up', { n: index + 1 })} data-testid="export-queue-up">
                 <ArrowUp size={ICON.sm} />
               </Button>
-              <Button variant="ghost" disabled={index + 1 === items.length} onClick={() => move(index, index + 1)} aria-label={t('delivery.queue.down', { n: index + 1 })}>
+              <Button variant="ghost" disabled={index + 1 === items.length} onClick={() => move(index, index + 1)} aria-label={t('delivery.queue.down', { n: index + 1 })} data-testid="export-queue-down">
                 <ArrowDown size={ICON.sm} />
               </Button>
               <Button variant="ghost" onClick={() => onChange(items.filter((_, i) => i !== index))} aria-label={t('delivery.queue.remove', { n: index + 1 })}>

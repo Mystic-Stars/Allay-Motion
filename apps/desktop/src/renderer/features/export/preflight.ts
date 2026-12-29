@@ -25,6 +25,8 @@ export type CutCheck = CoverResult | { kind: 'opaque'; frameMs: number | null } 
 
 export interface DeliveryCheck {
   cover: CutCheck;
+  /** 模板变体的片长可能和当前预览不同，编辑队列范围时按该项取值。 */
+  duration: number;
   space: SpaceRequest;
   media: ProjectMediaItem[];
   fallbacks: VisualFallback[];
@@ -60,7 +62,7 @@ async function inspectItem(project: Project, item: ExportOptions, signal: AbortS
   const selection = selectFrames(duration, output.fps, loaded.value?.cutTime ?? null, item.range);
   const preset = item.preset ?? exportSettings.preset;
   const space = { preset, ...output, totalFrames: selection?.total ?? 0 };
-  const result: DeliveryCheck = { cover, space, media: [], structures: [], sounds: [], undecodable: [], remote: [],
+  const result: DeliveryCheck = { cover, duration, space, media: [], structures: [], sounds: [], undecodable: [], remote: [],
     fallbacks: web ? [] : visualFallbacks(loaded.value?.warnings ?? []), incomplete: cover === null, invalid: !selection };
   if (!selection || web || cover?.kind === 'shader-failed') return result;
   const data = item.params ? projectData(project) : null;

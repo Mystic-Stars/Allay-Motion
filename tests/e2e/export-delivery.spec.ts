@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { encodePng } from '../../scripts/mascot-bake/png';
+import { decodePng, encodePng } from '../../scripts/mascot-bake/png';
 import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
 
 async function invoke<T>(page: Page, id: string, input: unknown): Promise<T> {
@@ -76,6 +76,84 @@ test('T-EXP-QUEUE 工作区和单帧排队，暂停后继续，两份输出在�
   }
 });
 
+test('T-EXP-QUEUE-EDIT 取消不改工程，更新一项后能重排并按新规格写出', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  const control = (name: string) => page.getByTestId(name);
+  const rows = control('export-queue-item');
+  const revision = () => page.evaluate(() => window.__allayTest!.project().revision);
+  try {
+    await fixture(page, 'overlay');
+    await control('export-range').click();
+    await control('export-range-custom').click();
+    for (const [name, from, to] of [['first', 1, 3], ['next', 7, 8]] as const) {
+      await control('export-range-first').fill(String(from));
+      await control('export-range-last').fill(String(to));
+      await control('export-filename').fill(name);
+      await control('export-queue-add').click();
+    }
+    const before = await revision();
+    await control('export-filename').fill('draft');
+    await rows.first().getByTestId('export-queue-edit').click();
+    await expect(control('export-queue-editing')).toContainText('first');
+    await expect(control('export-start')).toHaveCount(0);
+    await expect(control('export-range-first')).toHaveValue('1');
+    await page.screenshot({ path: test.info().outputPath('queue-edit.png') });
+    await control('export-filename').fill('discard');
+    await control('export-width').fill('512');
+    await control('export-width').press('Enter');
+    await control('export-preset-prores4444').click();
+    await page.keyboard.press('Escape');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('first');
+    await expect(control('export-width')).toHaveValue('192');
+    await expect(control('export-filename')).toHaveValue('draft');
+    await expect(control('export-range-first')).toHaveValue('7');
+    await expect(control('export-preset-png-sequence').locator('input')).toBeChecked();
+    expect(await revision()).toBe(before);
+
+    await rows.first().getByTestId('export-queue-edit').click();
+    await control('export-range-first').fill('5');
+    await expect(control('export-queue-update')).toBeDisabled();
+    await control('export-range-first').fill('2');
+    await control('export-range-last').fill('2');
+    await control('export-filename').fill('edited');
+    await control('export-width').fill('256');
+    await control('export-width').press('Enter');
+    await control('export-height').fill('144');
+    await control('export-height').press('Enter');
+    await control('export-queue-update').click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('edited');
+    await expect(rows.first()).toContainText('256×144');
+    await expect(rows.last()).toContainText('next');
+    await expect(control('export-filename')).toHaveValue('draft');
+    await expect(control('export-width')).toHaveValue('192');
+    expect(await revision()).toBe(before);
+    await rows.first().getByTestId('export-queue-down').click();
+    await expect(rows.first()).toContainText('next');
+    await expect(rows.last()).toContainText('edited');
+    await rows.first().getByTestId('export-queue-edit').click();
+    await expect(control('export-range-last')).toHaveValue('8');
+    await control('export-queue-cancel-edit').click();
+    await expect(control('export-start')).toBeEnabled({ timeout: 30_000 });
+    await control('export-start').click();
+    await expect(control('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30_000 });
+    expect(readdirSync(out).sort()).toEqual(['edited', 'next']);
+    for (const [name, count, width, height] of [['edited', 1, 256, 144], ['next', 2, 192, 108]] as const) {
+      const files = readdirSync(join(out, name));
+      expect(files).toHaveLength(count);
+      expect(decodePng(readFileSync(join(out, name, files[0]!)))).toMatchObject({ width, height });
+    }
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-EXP-PREFLIGHT 剪辑点未遮满须明确确认，取消后不写文件，完成页仍显示实际帧风险', async () => {
   const dir = makeUserDataDir();
   const out = join(dir, 'exports');
@@ -122,6 +200,16 @@ test('T-EXP-MEDIA 从预检修复失联图片后返回导出，保留队列与�
     await expect(control('anim-layers')).toBeVisible();
     await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
     await control('topbar-export').click();
+    // 关联文件重开即使沿用相同模板 ID，也不能把老会话的队列和一次性引用带过去。
+    await control('export-filename').fill('previous-session');
+    await control('export-queue-add').click();
+    await control('export-media-item').click();
+    const oldRevision = await page.evaluate(() => window.__allayTest!.project().revision);
+    await invoke(page, 'openProject', undefined);
+    await page.waitForFunction((n) => window.__allayTest!.project().revision > n && window.__allayTest!.previewUpToDate(), oldRevision);
+    await expect(control('project-media-dialog')).toHaveCount(0);
+    await expect(control('export-queue-item')).toHaveCount(0);
+    await expect(control('export-filename')).not.toHaveValue('previous-session');
     await control('export-media-item').click();
     await control('media-locate').click();
     await expect(control('project-media-dialog')).toHaveCount(0);

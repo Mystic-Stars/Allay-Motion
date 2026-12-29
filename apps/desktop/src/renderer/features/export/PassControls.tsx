@@ -1,4 +1,4 @@
-import type { RenderPassRequest } from '@allay/template-sdk';
+import type { OutputSettings, RenderPassRequest } from '@allay/template-sdk';
 import { Button } from '@allay/ui/components/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { ScrubNumberField } from '@allay/ui/editor';
@@ -21,18 +21,18 @@ const available = (scope: PassScope, kind: RenderPassRequest['kind']) => (kind =
 
 interface Props {
   doc: AnimationDoc;
+  output: OutputSettings;
   value?: RenderPassRequest;
   onChange(value: RenderPassRequest | undefined): void;
   shaderEnabled?: boolean;
   capacity: number;
   disabled: boolean;
-  onSplit(items: ReturnType<typeof splitPassLayers>): void;
+  onSplit?(items: ReturnType<typeof splitPassLayers>): void;
 }
 
 /** 只随这一项导出，既不改动画也不影响下一次打开导出时的默认画面。 */
-export function PassControls({ doc, value, onChange, shaderEnabled, capacity, disabled, onSplit }: Props) {
+export function PassControls({ doc, output, value, onChange, shaderEnabled, capacity, disabled, onSplit }: Props) {
   const { t } = useTranslation();
-  const output = useProjectStore((s) => s.output);
   const revision = useProjectStore((s) => s.revision);
   const time = useTransportStore((s) => s.time);
   const scopes = useMemo(() => passScopes(doc), [doc]);
@@ -128,7 +128,7 @@ export function PassControls({ doc, value, onChange, shaderEnabled, capacity, di
           )}
           <div className="col-span-2 flex min-w-0 flex-col gap-1.5 text-xs text-fg-subtle">
             <span>{t(`passesFlow.help.${value.scene === null ? 'flat' : value.kind}`)} {t('passesFlow.raw')}</span>
-            {scope && 'layers' in value && value.layers.length > 1 && (
+            {onSplit && scope && 'layers' in value && value.layers.length > 1 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button variant="secondary" data-testid="export-pass-split" disabled={disabled || !valid || value.layers.length > capacity}
                   onClick={() => onSplit(splitPassLayers(value, scope))}>
@@ -137,7 +137,7 @@ export function PassControls({ doc, value, onChange, shaderEnabled, capacity, di
                 {value.layers.length > capacity && <span className="text-warning">{t('passesFlow.capacity', { n: capacity })}</span>}
               </div>
             )}
-            {valid ? <PassPreview key={JSON.stringify([revision, time, value])} pass={value} time={time} />
+            {valid ? <PassPreview key={JSON.stringify([revision, time, value, output])} pass={value} time={time} output={output} />
               : <span className="text-danger" role="alert">{t('passesFlow.invalid')}</span>}
           </div>
         </>
@@ -147,14 +147,14 @@ export function PassControls({ doc, value, onChange, shaderEnabled, capacity, di
 }
 
 /** 点一次才建一个杂务 Worker。换通道、换参数、开始导出或离开对话框时销毁，不在调数字时反复装素材。 */
-function PassPreview({ pass, time }: { pass: RenderPassRequest; time: number }) {
+function PassPreview({ pass, time, output }: { pass: RenderPassRequest; time: number; output: OutputSettings }) {
   const { t, i18n } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'blank' | 'failed'>('idle');
   const loading = state === 'loading';
   useEffect(() => {
     if (!loading) return;
-    const { template, params, output } = useProjectStore.getState();
+    const { template, params } = useProjectStore.getState();
     let stopped = false;
     let host: EngineHost | undefined;
     const preview = async () => {
@@ -174,7 +174,7 @@ function PassPreview({ pass, time }: { pass: RenderPassRequest; time: number }) 
     };
     void preview().catch(() => { if (!stopped) setState('failed'); }).finally(() => host?.dispose());
     return () => { stopped = true; host?.dispose(); };
-  }, [loading, pass, time, i18n.language]);
+  }, [loading, pass, time, i18n.language, output]);
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5" aria-busy={loading} aria-live="polite">
       <Button variant="secondary" disabled={loading} data-testid="export-pass-preview" onClick={() => setState('loading')}>

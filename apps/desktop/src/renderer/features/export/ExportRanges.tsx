@@ -39,7 +39,7 @@ interface RangeProps {
   value: RangeDraft;
   context: Context;
   onChange(draft: RangeDraft): void;
-  onShots(first: number, last: number): void;
+  onShots?(first: number, last: number): void;
   canAddShots: boolean;
   remaining: number;
   valid: boolean;
@@ -91,7 +91,7 @@ export function ExportRanges({ value, context, onChange, onShots, canAddShots, r
       )}
       {hint && <span className="num text-xs text-fg-subtle" data-testid="export-range-hint">{hint}</span>}
       {!valid && <span role="alert" className="text-xs text-danger" data-testid="export-range-invalid">{t('delivery.range.invalid', { last })}</span>}
-      {shots.length > 0 && batch && (
+      {onShots && shots.length > 0 && batch && (
         <>
           <p className="text-xs text-fg-subtle">{t('delivery.range.capacity', { n: MAX_BATCH, left: remaining })}</p>
           {remaining > 0 && <div className="flex items-center gap-2">
@@ -106,7 +106,7 @@ export function ExportRanges({ value, context, onChange, onShots, canAddShots, r
           </div>}
         </>
       )}
-      {shots.length > 0 && remaining > 0 && (
+      {onShots && shots.length > 0 && remaining > 0 && (
         <Button variant="secondary" disabled={!canAddShots || !canSplit} onClick={() => onShots(startShot - 1, endShot)} data-testid="export-add-shots">
           {canSplit ? t('delivery.range.addShots', { count: count }) : t('delivery.range.outOfBounds')}
         </Button>
