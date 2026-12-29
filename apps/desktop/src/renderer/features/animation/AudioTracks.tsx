@@ -18,7 +18,7 @@ import { clipDuration, voiceParams } from '../../audio/schedule';
 import { useSoundLibraryStore } from '../../audio/sound-library';
 import { peakPath, type Waveform } from '../../audio/waveform';
 import { usePreviewStore } from '../../stores/previewStore';
-import { beginGesture, endGesture } from '../../stores/projectStore';
+import { beginGesture, endGesture, projectRevision } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { AudioTrackHeader } from './AudioTrackHeader';
@@ -135,8 +135,10 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
     const { clientX, clientY } = e;
     const x = (panel.current?.getBoundingClientRect().left ?? 0) + nameWidth;
     let moving = false;
+    let revision = projectRevision();
     trackPointer(e, {
       move(ev) {
+        if (projectRevision() !== revision) return;
         const dx = ev.clientX - clientX;
         const dy = ev.clientY - clientY;
         if (!moving && Math.abs(dx) < 3 && (side !== 'move' || Math.abs(dy) < 5)) return;
@@ -152,11 +154,13 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
           ? { at: Math.abs(dx) < 3 ? clip.at : time, ...(track !== clip.track && { track }) }
           : clip.wave && clip.cue ? trimSound(sound, side, time, clip.wave.seconds, voiceParams(clip.cue).rate, duration) : null;
         const next = patch && updateSound(base, clip.id, patch);
-        if (next) replaceDoc(next);
+        if (next && replaceDoc(next)) revision = projectRevision();
       },
-      up() {
-        if (moving) endGesture();
-        else {
+      up(ev) {
+        if (moving) {
+          if (ev.type === 'pointercancel' && projectRevision() === revision) replaceDoc(base);
+          endGesture();
+        } else if (ev.type === 'pointerup' && projectRevision() === revision) {
           const cursor = Math.round((start + (clientX - x) / width * span) * fps) / fps;
           select(clip, side === 'out' ? clip.end : side === 'in' || clip.end - clip.at < 1 ? clip.at : Math.min(clip.end, Math.max(clip.at, cursor)));
         }

@@ -26,6 +26,7 @@ import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { ModelIdSchema } from '../../../shared/models';
 import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
+import { editSelectedSound, hasSelectedSound } from './audioSelection';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
 const Matrix = z.array(z.number()).length(16);
@@ -158,13 +159,13 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     ['animSplitSelection', 'split', 'Ctrl+Shift+D'],
   ] as const).map(([id, action, shortcut]) => defineCommand({
     id,
-    titleKey: `anim.layerEdit.${action}`,
+    titleKey: action === 'split' ? 'audioEdit.splitSelection' : `anim.layerEdit.${action}`,
     shortcut,
     category: 'edit',
     effect: 'write',
-    enabled: hasLayers,
+    enabled: () => hasLayers() || (action === 'split' && hasSelectedSound()),
     output: z.boolean(),
-    run: () => editSelection(action),
+    run: () => action === 'split' && hasSelectedSound() ? editSelectedSound('split') : editSelection(action),
   })),
   defineCommand({
     id: 'animAlignLayers',
@@ -498,13 +499,16 @@ export const LAYER_COMMANDS: AnyCommand[] = [
   // ---- 作用于选中的图层、带快捷键 ----
   defineCommand({
     id: 'animDuplicateSelection',
-    titleKey: 'anim.commands.duplicateSelection',
+    titleKey: 'audioEdit.duplicateSelection',
     shortcut: 'Ctrl+D',
     category: 'edit',
     effect: 'write',
     undoLabelKey: 'anim.history.addLayer',
-    enabled: hasLayers,
-    run: () => void duplicateSelected(),
+    enabled: () => hasLayers() || hasSelectedSound(),
+    run: async () => {
+      if (hasSelectedSound()) await editSelectedSound('duplicate');
+      else duplicateSelected();
+    },
   }),
   defineCommand({
     id: 'animPrecompose',

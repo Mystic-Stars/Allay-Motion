@@ -2,7 +2,7 @@ import type { AudioCue } from '@allay/template-sdk';
 import { Button } from '@allay/ui/components/button';
 import { Switch } from '@allay/ui/components/switch';
 import { EnumField, ScrubNumberField } from '@allay/ui/editor';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { trackCount } from '../../../shared/animation/audio-tracks';
 import type { SoundPatch } from '../../../shared/animation/params';
@@ -14,7 +14,10 @@ import { clipDuration, voiceParams } from '../../audio/schedule';
 import { beatTimes, detectAccents, type Waveform } from '../../audio/waveform';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { useResourceStore } from '../../stores/resourceStore';
 import { useTransportStore } from '../../stores/transportStore';
+import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
+import { planSoundEdit, readClipSource, type ClipSource } from './audioSelection';
 import { Group, Row } from './InspectorFields';
 import { TimeField, useTimeUnits } from './TimeField';
 import { useAudioSources } from './useAudioSources';
@@ -47,6 +50,7 @@ export function AudioClipFields({ doc, resolved, id, index }: { doc: AnimationDo
   return (
     <>
       <Group id="audio-clip" title={t('audioEdit.clip')}>
+        <AudioEditButtons doc={doc} index={index} />
         <Row label={t('audioEdit.onTrack')}>
           <EnumField value={String(sound.track ?? 1)} label={t('audioEdit.onTrack')} options={tracks} testId="audio-clip-track"
             onChange={(value) => patch({ track: Number(value) })} />
@@ -96,6 +100,44 @@ export function AudioClipFields({ doc, resolved, id, index }: { doc: AnimationDo
       </Group>
       {wave && cue && length > 0 && <BeatFields resolved={resolved} cue={cue} wave={wave} />}
     </>
+  );
+}
+
+function AudioEditButtons({ doc, index }: { doc: AnimationDoc; index: number }) {
+  const { t } = useTranslation();
+  const clip = doc.sounds[index]!;
+  const event = clip.sound;
+  const stamp = useResourceStore((s) => s.state?.stamp);
+  const token = useMemo(() => ({ event, stamp }), [event, stamp]);
+  const [result, setResult] = useState<{ token: object; source: ClipSource } | null>(null);
+  useEffect(() => {
+    if (isParamRef(token.event)) return;
+    let active = true;
+    void readClipSource(token.event).then((source) => { if (active) setResult({ token, source }); });
+    return () => { active = false; };
+  }, [token]);
+  const source: ClipSource = result?.token === token ? result.source : { error: 'loading' };
+  const plan = planSoundEdit(doc, clip, source, 'duplicate', 0);
+  const duplicate = 'error' in plan ? plan.error : null;
+  const split = useTransportStore((s) => {
+    const cut = planSoundEdit(doc, clip, source, 'split', s.time);
+    return 'error' in cut ? cut.error : null;
+  });
+  const copyKey = useShortcutFor('animDuplicateSelection');
+  const splitKey = useShortcutFor('animSplitSelection');
+  const issue = split ?? duplicate;
+  return (
+    <div className="flex flex-col gap-1 py-1">
+      <div className="flex flex-wrap gap-1">
+        <Button variant="secondary" size="xs" data-testid="audio-clip-duplicate" disabled={!!duplicate}
+          title={duplicate ? t(`audioEdit.editErrors.${duplicate}`) : copyKey ? shortcutLabel(copyKey) : undefined}
+          onClick={() => trigger('animDuplicateSelection')}>{t('audioEdit.duplicate')}</Button>
+        <Button variant="secondary" size="xs" data-testid="audio-clip-split" disabled={!!split}
+          title={split ? t(`audioEdit.editErrors.${split}`) : splitKey ? shortcutLabel(splitKey) : undefined}
+          onClick={() => trigger('animSplitSelection')}>{t('audioEdit.split')}</Button>
+      </div>
+      {issue && <p className="text-xs leading-snug text-fg-muted">{t(`audioEdit.editErrors.${issue}`)}</p>}
+    </div>
   );
 }
 

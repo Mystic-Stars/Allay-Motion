@@ -176,6 +176,57 @@ test('T-ANIM-AUDIO-3 录音导入、波形、剪裁、跨轨独听与标记，�
   expect((await docJson(page)).sounds[0]?.offset).toBeUndefined();
 });
 
+test('T-ANIM-AUDIO-5 选中波形后拆分和复制只改声音，保留变速入点与淡化，操作可单独撤销', async () => {
+  dir = makeUserDataDir();
+  const file = join(dir, 'line.wav');
+  const pcm = new Float32Array(3 * 48000).fill(0.25);
+  writeFileSync(file, encodeWav([pcm, pcm], 48000));
+  launched = await launchApp(dir);
+  const { page, app } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 8 });
+  await ready(page);
+  await app.evaluate(({ dialog }, path) => {
+    (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, file);
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  await page.getByTestId('audio-track-import-1').click();
+  await expect(page.getByTestId('audio-waveform')).toBeVisible({ timeout: 15000 });
+  const id = (await docJson(page)).sounds[0]!.id;
+  await dispatch(page, 'animUpdateSound', { id, patch: { offset: 0.25, duration: 1.5, rate: 1.5, fadeIn: 0.1, fadeOut: 0.2 } });
+  await ready(page);
+  const original = await docJson(page);
+  await page.getByTestId('anim-layer').first().click();
+  await page.getByTestId('anim-sound').click();
+  await expect(page.getByTestId('anim-layers-duplicate')).toBeDisabled();
+  await expect(page.getByTestId('anim-remove-layer')).toBeDisabled();
+  await page.evaluate(() => window.__allayTest!.setTime(0.55));
+  await expect(page.getByTestId('audio-clip-split')).toBeDisabled();
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await expect(page.getByTestId('audio-clip-split')).toBeEnabled();
+  await page.keyboard.press('Alt+BracketLeft');
+  await page.keyboard.press('Control+Shift+d');
+  await expect.poll(async () => (await docJson(page)).sounds).toMatchObject([
+    { id, at: 0.5, offset: 0.25, duration: 0.5, fadeIn: 0.1 }, { at: 1, offset: 1, duration: 1, fadeOut: expect.closeTo(0.2, 8) },
+  ]);
+  const split = await docJson(page);
+  expect(split.layers).toEqual(original.layers);
+  expect(split.sounds[0]).not.toHaveProperty('fadeOut');
+  expect(split.sounds[1]).not.toHaveProperty('fadeIn');
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(original);
+  await ready(page);
+  await page.getByTestId('anim-sound').click();
+  await expect(page.getByTestId('audio-clip-duplicate')).toBeEnabled();
+  await page.keyboard.press('Control+d');
+  await expect.poll(async () => (await docJson(page)).sounds).toMatchObject([
+    original.sounds[0]!, { at: 2, offset: 0.25, duration: 1.5, rate: 1.5, fadeIn: 0.1, fadeOut: 0.2 },
+  ]);
+  expect((await docJson(page)).layers).toEqual(original.layers);
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(original);
+});
+
 test('T-ANIM-18 多个关键帧：框选、整体拖动、复制粘贴、删除', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);

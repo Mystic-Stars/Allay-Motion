@@ -3,6 +3,7 @@
 // 入参、返回值都有 zod schema；write 命令进撤销历史。“选中的关键帧”是界面状态，命令本身只接受明确的关键帧列表，
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
 import { editTime, editDuration } from './composition';
+import { hasSelectedSound } from './audioSelection';
 import { addBeatMarkers, BeatMarkersSchema, changeAudioTrack, insertSounds, InsertSoundsSchema, TrackChangeSchema, TrackNumber } from '../../../shared/animation/audio-tracks';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
@@ -656,7 +657,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     category: 'edit',
     effect: 'write',
     undoLabelKey: 'anim.history.keyframe',
-    enabled: () => isAnimationActive() && useAnimationUi.getState().clipboard !== null,
+    enabled: () => isAnimationActive() && !hasSelectedSound() && useAnimationUi.getState().clipboard !== null,
     run: () => void pasteSelection(),
   }),
   defineCommand({
@@ -666,7 +667,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     category: 'edit',
     effect: 'write',
     undoLabelKey: 'anim.history.keyframe',
-    enabled: () => isAnimationActive() && (selected().length > 0 || useAnimationUi.getState().sound !== null || useAnimationUi.getState().layers.length > 0),
+    enabled: () => isAnimationActive() && (selected().length > 0 || hasSelectedSound() || useAnimationUi.getState().layers.length > 0),
     run: () => {
       const ui = useAnimationUi.getState();
       if (ui.keys.length > 0) {

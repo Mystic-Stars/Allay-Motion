@@ -335,7 +335,7 @@ function Footer() {
     const cmd = commands[id];
     const I = icon;
     return (
-      <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={label} title={label} data-testid={testId} disabled={!cmd || !commandEnabled(cmd)} onClick={() => trigger(id)}>
+      <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={label} title={label} data-testid={testId} disabled={!count || !cmd || !commandEnabled(cmd)} onClick={() => trigger(id)}>
         <I size={ICON.sm} />
       </Button>
     );
