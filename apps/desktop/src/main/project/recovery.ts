@@ -1,10 +1,11 @@
 // 崩溃恢复（docs/decisions.md“关窗口不丢工作”）：有改动没保存时，工程的一份副本放在 userData/recovery/。
 // current.json 是这次运行写的；previous.json 是上次没有正常退出留下的，等用户决定要不要恢复。
 // 两份分开放，用户还没回答时新的改动也不会盖掉旧的。写入先落盘到临时文件再改名，断电、强杀都不会留下半个文件。
+import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { z } from 'zod';
-import { MAX_PROJECT_BYTES, ProjectFileSchema } from '../../shared/project';
+import { MAX_PROJECT_BYTES, ProjectFileSchema, RecoveryListSchema, projectKind, type RecoveryInfo } from '../../shared/project';
 import { errorCode, replaceByRename } from '../atomic-write';
 import type { Logger } from '../logger';
 import { jsonText, writeJsonAtomic } from '../settings-store';
@@ -14,14 +15,14 @@ const RecoveryFileSchema = z.object({
   savedAt: z.iso.datetime(),
   /** 工程原来的文件；还没存过的是 null */
   path: z.string().min(1).max(4096).nullable(),
-  /** 和 .allay 同一种内容，由 ProjectService 校验 */
-  project: z.unknown(),
+  project: ProjectFileSchema,
 });
 export type RecoveryFile = z.infer<typeof RecoveryFileSchema>;
 
 export class RecoveryStore {
   private readonly current: string;
   private readonly pending: string[];
+  private readonly handles = new Map<string, { id: string; fingerprint: string }>();
   private queue: Promise<unknown> = Promise.resolve();
   private closed = false;
 
@@ -43,6 +44,7 @@ export class RecoveryStore {
   rotate(): Promise<void> {
     return this.serial(async () => {
       if (!(await this.read(this.current))) return;
+      this.handles.clear();
       try {
         // 没有更早文件时不动旧槽位；先腾出首位，改名中断也能依次向后查找。
         let vacant = 0;
@@ -82,34 +84,72 @@ export class RecoveryStore {
     });
   }
 
-  private async read(file: string): Promise<RecoveryFile | null> {
+  private async read(file: string) {
     try {
       const info = await lstat(file);
       if (!info.isFile() || info.size > MAX_PROJECT_BYTES * 2) throw new Error('bad size');
-      const copy = RecoveryFileSchema.parse(JSON.parse(await readFile(file, 'utf8')));
-      return ProjectFileSchema.safeParse(copy.project).success ? copy : null;
+      const bytes = await readFile(file);
+      const copy = RecoveryFileSchema.parse(JSON.parse(bytes.toString('utf8')));
+      // 文件可能换过，名称和写入时间也可能完全相同。内容指纹只留在主进程。
+      const fingerprint = [info.dev, info.ino, info.ctimeMs, createHash('sha256').update(bytes).digest('hex')].join(':');
+      return { copy, fingerprint };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.log.warn('recovery', 'copy is unreadable', { error: errorCode(error) });
       return null;
     }
   }
 
-  private async newest() {
-    for (const file of this.pending) {
-      const copy = await this.read(file);
-      if (copy) return { copy, file };
-    }
-    return null;
-  }
-
-  readPrevious(): Promise<RecoveryFile | null> {
-    return this.serial(async () => (await this.newest())?.copy ?? null);
-  }
-
-  discardPrevious(): Promise<void> {
+  /** 按槽位顺序查找，坏记录不遮住更旧的好稿。启动提示只读第一份。 */
+  listPrevious(latestOnly = false): Promise<RecoveryInfo[]> {
     return this.serial(async () => {
-      const found = await this.newest();
-      if (found) await this.remove(found.file);
+      const entries: RecoveryInfo[] = [];
+      for (const file of this.pending) {
+        const record = await this.read(file);
+        if (!record) {
+          this.handles.delete(file);
+          continue;
+        }
+        const { copy, fingerprint } = record;
+        const previous = this.handles.get(file);
+        const id = previous?.fingerprint === fingerprint ? previous.id : randomUUID();
+        this.handles.set(file, { id, fingerprint });
+        const label = copy.path ? basename(copy.path, extname(copy.path)) : copy.project.name;
+        const name = (label.split(/[\\/]/).at(-1) ?? '').replace(/[\r\n\0]/g, '').slice(0, 255);
+        entries.push({ id, name, kind: projectKind(copy.project), savedAt: copy.savedAt });
+        if (latestOnly) break;
+      }
+      return RecoveryListSchema.parse(entries);
+    });
+  }
+
+  /** 只在固定目录下重读发出编号的那一份。过期编号不能退回去操作当前最新记录。 */
+  private async find(id: string) {
+    const file = this.pending.find((slot) => this.handles.get(slot)?.id === id);
+    if (!file) return null;
+    const record = await this.read(file);
+    if (!record || record.fingerprint !== this.handles.get(file)?.fingerprint) {
+      this.handles.delete(file);
+      return null;
+    }
+    return { file, copy: record.copy };
+  }
+
+  readPrevious(id: string): Promise<RecoveryFile | null> {
+    return this.serial(async () => (await this.find(id))?.copy ?? null);
+  }
+
+  discardPrevious(id: string): Promise<boolean> {
+    return this.serial(async () => {
+      const found = await this.find(id);
+      if (!found) return false;
+      try {
+        await rm(found.file);
+        this.handles.delete(found.file);
+        return true;
+      } catch (error) {
+        this.log.warn('recovery', 'discard failed', { error: errorCode(error) });
+        return false;
+      }
     });
   }
 

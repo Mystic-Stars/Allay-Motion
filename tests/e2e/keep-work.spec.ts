@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
@@ -281,4 +281,48 @@ test('T-ARC-10 重新载入界面：没保存的改动从副本找回', async ()
   await page.evaluate(() => void window.allay.window.reload());
   await page.getByTestId('recovery-restore').click();
   await expect.poll(() => cols(page)).toBe(23);
+});
+
+test('T-ARC-10 启动只提示最新稿，保存历史可直接恢复中间一份，取消与成功都不误清其他记录', async () => {
+  const folder = join(dir, 'recovery');
+  mkdirSync(folder);
+  const slots = ['previous.json', 'earlier-1.json', 'earlier-2.json'];
+  const names = ['Latest', 'Middle', 'Oldest'];
+  for (const [i, file] of slots.entries()) {
+    writeFileSync(join(folder, file), JSON.stringify({
+      formatVersion: 1, savedAt: new Date(1700000000000 - i * 60000).toISOString(), path: null,
+      project: { formatVersion: 1, name: names[i], template: { id: 'allay.builtin.block-wipe', version: '1.0.0' }, params: { cols: 22 - i } },
+    }));
+  }
+  const { page } = await launch();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Latest');
+  await expect(page.getByTestId('confirm-dialog')).not.toContainText('Middle');
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+  await edit(page, 17);
+  const open = async () => {
+    await page.getByTestId('project-menu').click();
+    await page.getByTestId('project-save-history').click();
+    await expect(page.getByTestId('project-history')).toBeVisible();
+  };
+  await open();
+  const rows = page.getByTestId('history-recovery-item');
+  await expect(rows).toHaveCount(3);
+  for (const [i, name] of names.entries()) await expect(rows.nth(i)).toContainText(name);
+  const middle = rows.nth(1).getByTestId('history-recover');
+  await middle.click();
+  await page.getByTestId('confirm-cancel').click();
+  expect(await cols(page)).toBe(17);
+  expect(slots.map((file) => existsSync(join(folder, file)))).toEqual([true, true, true]);
+  await middle.click();
+  await page.getByTestId('confirm-discard').click();
+  await expect(page.getByTestId('project-history')).toHaveCount(0);
+  await expect.poll(() => cols(page)).toBe(21);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  expect(JSON.parse(readFileSync(currentCopy(dir), 'utf8')).project.params.cols).toBe(21);
+  expect(slots.map((file) => existsSync(join(folder, file)))).toEqual([true, false, true]);
+  await open();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('Latest');
+  await expect(rows.last()).toContainText('Oldest');
 });

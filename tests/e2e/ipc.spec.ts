@@ -336,8 +336,9 @@ const MALFORMED: Record<string, unknown[][]> = {
     [null, { name: 'x', path: 'C:\\x.allay' }],
   ],
   'project.recoveryInfo': [[1], ['C:\\x.allay']],
-  'project.restoreRecovery': [[1], ['C:\\x.allay']],
-  'project.discardRecovery': [[1], ['C:\\x.allay']],
+  'project.recoveryList': [[null], ['previous.json']],
+  'project.restoreRecovery': [[], [null], [1], ['C:\\x.allay'], ['../previous.json']],
+  'project.discardRecovery': [[], [null], [1], ['C:\\x.allay'], ['earlier-1.json']],
   // 主进程到界面的命令通道（MD-b）：界面只能交回格式对的结果
   'host.commandResult': [
     [],

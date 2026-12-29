@@ -188,7 +188,7 @@ docs/
 | 命名空间 | 方法 |
 |---|---|
 | `app` | `info`（版本、平台、数据目录）、`onOpenFile`（双击关联文件时） |
-| `project` | `open`、`openRecent`、`openRequested`、`save`、`saveAs`、`recents`、`versions`、`openVersion`、`writeRecovery`、`recoveryInfo`、`restoreRecovery`、`discardRecovery`（版本与崩溃恢复，1.9），`inspectImages`、`relinkFolder`（[工程素材](project-media.md)），`archive`（[迁移清单与打包](creator/archive.md)） |
+| `project` | `open`、`openRecent`、`openRequested`、`save`、`saveAs`、`recents`、`versions`、`openVersion`、`writeRecovery`、`recoveryInfo()`、`recoveryList()`、`restoreRecovery(id)`、`discardRecovery(id)`（版本与崩溃恢复，1.9），`inspectImages`、`relinkFolder`（[工程素材](project-media.md)），`archive`（[迁移清单与打包](creator/archive.md)） |
 | `templates` | `list`、`read`（manifest 和代码）、`readAsset`、`install`、`installDropped(file)`、`remove`、`exportPackage` |
 | `presets` | `list`、`save`、`remove`、`importFile`、`exportFile` |
 | `resources` | `layers`、`stamp`、`read(path)`、`readMany(paths)`（方块状态、物品定义、方块和物品模型 JSON，见 `docs/structures.md` 4.3）、`readTexture(id)`（贴图 PNG 与同层 `.mcmeta`）、`gameLang()`（桌面端，返回 `{ zh, en }` 两份按前缀筛选的游戏语言表，各自可为 `null`）、`blockNames()`（同一份缓存中的方块名）、`list(prefix)`、`detectMinecraft`、`setVanilla`、`addPack`、`addDroppedPack(file)`、`removeLayer`、`reorder`、`setEnabled`、`onChanged` |
@@ -229,7 +229,7 @@ logs/
 - `skin` 参数把来源、模型及用户皮肤的内容哈希存入工程，图片保存在本机皮肤库。打开时 `missingSkins` 列出缺失的 `{key, id}`（含动画参数默认值）；保留引用，显示时可用同模型的默认皮肤，重新导入原图即可恢复。旧工程仍按原版本读取。
 - 所有 JSON 文件都带 `formatVersion`，写入采用“先写临时文件再改名”。工程文件和恢复文件在改名之前先落盘。
 - **关闭前确认**：有没保存的改动、导出还在进行、结构编辑器里有没存的东西时，关窗口、退出和安装更新都先问用户（`06-ui-design.md` 6.4）。主进程请界面弹对话框，5 秒没有回音就改用系统对话框，可以强制关闭。
-- **崩溃恢复**。有没保存的改动时，停手 2 秒（一直不停手时最多 15 秒）写入 `recovery/current.json`。启动时先校验，再改名为 `previous.json` 并询问用户。支持两份更早的待处理记录。写入发出后等待落盘回执，失败保留旧稿、提示重试，并阻止错误页直接重新载入。恢复工程后，直到新的恢复副本写入成功才清除旧副本。正常保存、换工程或退出清掉当前副本。
+- **崩溃恢复**。有没保存的改动时，停手 2 秒（一直不停手时最多 15 秒）写入 `recovery/current.json`。启动时先校验，再改名为 `previous.json` 并询问用户。保存历史可直接选择最近 3 份待处理记录。主进程只给出本次运行的编号和摘要，按编号重读时核对文件身份和内容，编号过期则拒绝。写入发出后等待落盘回执，失败保留旧稿、提示重试，并阻止错误页直接重新载入。恢复工程后，直到新的恢复副本写入成功才清除所选的旧副本。正常保存、换工程或退出清掉当前副本。
 - **保存历史**。按工程原路径分组。覆盖已存在的工程前把完整原文件原子写入本机历史，失败则原件不动。历史副本重新打开后是无句柄的未保存工程。外部素材按当时保存的引用和本机授权读取。界面从来不接收历史文件路径。
 
 工程文件 `.allay`（JSON）：

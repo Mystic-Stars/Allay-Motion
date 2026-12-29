@@ -22,14 +22,14 @@ let hasCopy = false;
 export const useRecoveryStatus = create<{ failed: boolean }>(() => ({ failed: false }));
 let lastWrite = Promise.resolve(true);
 let generation = 0;
-let retry: ReturnType<typeof useProjectStore.getState> | null = null;
+let retry: (() => Promise<boolean>) | null = null;
 
-function write(s = useProjectStore.getState()): Promise<boolean> {
+function write(s = useProjectStore.getState(), restoring = false): Promise<boolean> {
   clearTimeout(timer);
   waitingSince = null;
   // 没保存的内容被换成了一份还没改过的模板：副本留着换掉之前的那份，等眼前这份也改了再盖掉
   if (s.leftWork && !hasOwnWork(s)) return lastWrite;
-  const data = hasOwnWork(s) ? projectData(s) : null;
+  const data = restoring || hasOwnWork(s) ? projectData(s) : null;
   if (!data && !hasCopy && !retry) return lastWrite;
   const mine = ++generation;
   retry = null;
@@ -37,7 +37,7 @@ function write(s = useProjectStore.getState()): Promise<boolean> {
   // 主进程串行写盘。旧请求的回执不能清除更新的错误，也不能重试已经换掉的工程。
   const settle = (ok: boolean) => {
     if (mine === generation) {
-      if (!ok) retry = s;
+      if (!ok) retry = () => write(s, restoring);
       useRecoveryStatus.setState({ failed: !ok });
     }
     return ok;
@@ -46,10 +46,15 @@ function write(s = useProjectStore.getState()): Promise<boolean> {
   return lastWrite;
 }
 
+/** 恢复后必须等这一份写完，不能用前一个工程的回执。即使原文件已丢失、模板参数都是默认值也写。 */
+export function checkpointRecoveredProject(): Promise<boolean> {
+  return write(useProjectStore.getState(), true);
+}
+
 /** 等待尚未收到回执的保存；上次失败时重试。仅在确实写入后才能清理上次的恢复点。 */
 export async function flushRecovery(): Promise<boolean> {
   if (waitingSince !== null) void write();
-  else if (retry) void write(retry);
+  else if (retry) void retry();
   for (;;) {
     const current = lastWrite;
     const ok = await current;

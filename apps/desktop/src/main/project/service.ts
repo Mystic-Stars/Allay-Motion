@@ -385,28 +385,23 @@ export class ProjectService {
   }
 
   async recoveryInfo(): Promise<RecoveryInfo | null> {
-    const left = await this.opts.recovery?.readPrevious();
-    if (!left) return null;
-    const parsed = this.parse(left.project);
-    if (!('file' in parsed)) {
-      this.opts.log.warn('recovery', 'previous copy is not a project', { error: parsed.error });
-      return null;
-    }
-    return { name: left.path ? basename(left.path, extname(left.path)) : parsed.file.name, savedAt: left.savedAt };
+    return (await this.opts.recovery?.listPrevious(true))?.[0] ?? null;
   }
 
-  async restoreRecovery(): Promise<ProjectRecoverResult> {
-    const left = await this.opts.recovery?.readPrevious();
+  async recoveryList(): Promise<RecoveryInfo[]> {
+    return this.opts.recovery?.listPrevious() ?? [];
+  }
+
+  async restoreRecovery(id: string): Promise<ProjectRecoverResult> {
+    const left = await this.opts.recovery?.readPrevious(id);
     if (!left) return { ok: false, error: 'missing' };
-    const parsed = this.parse(left.project);
-    if (!('file' in parsed)) return parsed;
-    const loaded = await this.fromFile(parsed.file);
+    const loaded = await this.fromFile(left.project);
     // 原文件还在才接着用它；不在了就当没存过，保存时重新选位置
     const alive = left.path !== null && (await stat(left.path).then((i) => i.isFile(), () => false));
     return { ok: true, handle: alive ? this.register(left.path!) : null, name: left.path ? basename(left.path, extname(left.path)) : null, ...loaded };
   }
 
-  async discardRecovery(): Promise<void> {
-    await this.opts.recovery?.discardPrevious();
+  async discardRecovery(id: string): Promise<boolean> {
+    return this.opts.recovery?.discardPrevious(id) ?? false;
   }
 }

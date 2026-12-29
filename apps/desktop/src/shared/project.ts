@@ -134,18 +134,22 @@ export type ProjectOpenResult = { canceled: true } | ProjectOpenFailure | Opened
 /** 从恢复文件找回的工程：没存过的、原文件已经不在的没有句柄（保存时重新选位置） */
 export type ProjectRecoverResult = ProjectOpenFailure | (Omit<OpenedProject, 'handle' | 'name'> & { handle: string | null; name: string | null });
 
-/** 上次没有正常退出时留下的那份没保存的工程 */
-export interface RecoveryInfo {
-  name: string;
-  /** 最后一次写恢复文件的时间（ISO） */
-  savedAt: string;
-}
-
 export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' | 'save-too-large' | 'backup-failed' } | { canceled?: false; ok: true; handle: string; name: string; mediaHints?: ProjectData['mediaHints'] };
 
 /** 工程是哪一种：模板工程、自建动画、封面（带 cover 的动画文档） */
 export const PROJECT_KINDS = ['template', 'animation', 'cover'] as const;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
+
+/** 恢复编号只在主进程本次运行有效。清单只给名称和时间，不传槽位、文件路径或工程内容。 */
+export const RecoveryIdSchema = z.uuid();
+export const RecoveryInfoSchema = z.strictObject({
+  id: RecoveryIdSchema,
+  name: z.string().max(255).regex(/^[^\\/\r\n\0]*$/),
+  kind: z.enum(PROJECT_KINDS),
+  savedAt: z.iso.datetime(),
+});
+export type RecoveryInfo = z.infer<typeof RecoveryInfoSchema>;
+export const RecoveryListSchema = z.array(RecoveryInfoSchema).max(3).refine((entries) => new Set(entries.map((v) => v.id)).size === entries.length);
 
 export const ProjectVersionSchema = z.strictObject({
   id: z.uuid(), kind: z.enum(PROJECT_KINDS), bytes: z.int().positive().max(MAX_PROJECT_BYTES), savedAt: z.iso.datetime(),

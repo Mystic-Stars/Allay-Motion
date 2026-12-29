@@ -202,6 +202,7 @@ export const IPC = {
     /** 崩溃恢复：没保存的工程的副本 */
     writeRecovery: 'project:writeRecovery',
     recoveryInfo: 'project:recoveryInfo',
+    recoveryList: 'project:recoveryList',
     restoreRecovery: 'project:restoreRecovery',
     discardRecovery: 'project:discardRecovery',
   },
@@ -485,6 +486,7 @@ export const INVOKE_CHANNELS = [
   IPC.project.openVersion,
   IPC.project.writeRecovery,
   IPC.project.recoveryInfo,
+  IPC.project.recoveryList,
   IPC.project.restoreRecovery,
   IPC.project.discardRecovery,
   IPC.host.commandResult,

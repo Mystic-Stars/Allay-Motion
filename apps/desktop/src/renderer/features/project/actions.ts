@@ -19,7 +19,7 @@ import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { askChoice } from './confirm';
-import { flushRecovery } from './recovery';
+import { checkpointRecoveredProject } from './recovery';
 import { selectCover } from '../cover/selection';
 import { hasUnsavedWork } from './unsaved';
 import { joinNotices, openedShaderNotices } from '../shaders/state';
@@ -119,7 +119,7 @@ export async function newProject(): Promise<void> {
   previewEngine.retry();
 }
 
-export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false, exact?: () => boolean): Promise<boolean> {
+export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false, exact?: () => boolean, confirmIfCurrent?: () => boolean): Promise<boolean> {
   if (result.canceled) return false;
   if (!result.ok) {
     notify('error', t(`project.errors.${result.error}`));
@@ -152,6 +152,8 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
   }
   if (data.mediaHints) template = { ...template, mediaHints: data.mediaHints };
   if (exact && !exact()) return false;
+  // 恢复草稿时先确认文件和模板都读得出，再询问是否放下手头的工程。
+  if (confirmIfCurrent && (!confirmIfCurrent() || !(await confirmDiscard()) || !confirmIfCurrent())) return false;
   // 旧工程沿用全局设定，有光影设定时以工程的为准。
   useProjectStore.getState().reset({
     template,
@@ -207,10 +209,25 @@ export async function openAssociatedProject(token: string): Promise<boolean> {
   return applyOpened(await window.allay.project.openRequested(token));
 }
 
-/** 上次没有正常退出时留下的工程：读出来当成没保存的工程装上；成功之后才删那份副本 */
-export async function restoreRecovery(): Promise<boolean> {
-  if (!(await applyOpened(await window.allay.project.restoreRecovery(), true))) return false;
-  if (await flushRecovery()) await window.allay.project.discardRecovery();
+/** 按列表中选定的编号恢复。读取期间改了当前稿、写盘失败或切到其他工程都要保留原记录。 */
+export async function restoreRecovery(id: string): Promise<boolean> {
+  pendingCode()?.flush();
+  const before = useProjectStore.getState();
+  const current = (offset: number) => {
+    const now = useProjectStore.getState();
+    return now.epoch === before.epoch + offset && now.revision === before.revision + offset && !pendingCode();
+  };
+  const unchanged = () => {
+    if (current(0)) return true;
+    notify('error', t('saveFlow.stale'));
+    return false;
+  };
+  const result = await window.allay.project.restoreRecovery(id);
+  if (!unchanged() || !(await applyOpened(result, true, undefined, unchanged))) return false;
+  // reset 会让 epoch 和 revision 各加一。即使在启动光影扫描或写盘期间又换了工程也不能误清理。
+  if (current(1) && await checkpointRecoveredProject() && current(1)) {
+    if (!await window.allay.project.discardRecovery(id)) notify('error', t('saveFlow.keepPending'));
+  }
   return true;
 }
 

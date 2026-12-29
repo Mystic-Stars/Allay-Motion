@@ -41,7 +41,7 @@ import { DraftIdSchema, DraftSlotSchema, EditorDraftSchema } from './editor-draf
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { WorldBoxRequestSchema, WorldIdSchema, WorldImportRequestSchema, WorldKindSchema, WorldTileRequestSchema } from './worlds';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
-import { ProjectDataSchema, ProjectHandleSchema } from './project';
+import { ProjectDataSchema, ProjectHandleSchema, RecoveryIdSchema } from './project';
 import { ArchiveRequestSchema } from './project-archive';
 import { MediaImagesSchema, MediaFolderTargetsSchema } from './project-media';
 import { UiSettingsPatchSchema } from './settings';
@@ -231,8 +231,9 @@ export const IPC_ARGS = {
   [IPC.project.openVersion]: z.tuple([ProjectHandleSchema, z.uuid()]),
   [IPC.project.writeRecovery]: z.tuple([ProjectHandleSchema.nullable(), ProjectDataSchema.nullable()]),
   [IPC.project.recoveryInfo]: z.tuple([]),
-  [IPC.project.restoreRecovery]: z.tuple([]),
-  [IPC.project.discardRecovery]: z.tuple([]),
+  [IPC.project.recoveryList]: z.tuple([]),
+  [IPC.project.restoreRecovery]: z.tuple([RecoveryIdSchema]),
+  [IPC.project.discardRecovery]: z.tuple([RecoveryIdSchema]),
   [IPC.host.commandResult]: z.tuple([HostCommandResultSchema]),
   [IPC.host.services]: z.tuple([]),
   [IPC.host.serviceAction]: z.tuple([ServiceId, ServiceAction]),

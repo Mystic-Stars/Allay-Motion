@@ -521,8 +521,9 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     return projects.writeRecovery(handle, data);
   });
   handle(IPC.project.recoveryInfo, () => projects.recoveryInfo());
-  handle(IPC.project.restoreRecovery, () => projects.restoreRecovery());
-  handle(IPC.project.discardRecovery, () => projects.discardRecovery());
+  handle(IPC.project.recoveryList, () => projects.recoveryList());
+  handle(IPC.project.restoreRecovery, (_event, id) => projects.restoreRecovery(id));
+  handle(IPC.project.discardRecovery, (_event, id) => projects.discardRecovery(id));
 
   const styles = new ChannelStyleStore(app.getPath('userData'), grants, skins);
   handle(IPC.channelStyles.list, () => styles.list());

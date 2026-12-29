@@ -192,6 +192,7 @@ const api = {
     openVersion: invoke(IPC.project.openVersion),
     writeRecovery: invoke(IPC.project.writeRecovery),
     recoveryInfo: invoke(IPC.project.recoveryInfo),
+    recoveryList: invoke(IPC.project.recoveryList),
     restoreRecovery: invoke(IPC.project.restoreRecovery),
     discardRecovery: invoke(IPC.project.discardRecovery),
   },

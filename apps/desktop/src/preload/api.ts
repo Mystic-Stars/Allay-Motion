@@ -323,9 +323,11 @@ export interface AllayApi {
     writeRecovery(handle: string | null, data: ProjectData | null): Promise<void>;
     /** 上次没有正常退出时留下的副本；没有时为 null */
     recoveryInfo(): Promise<RecoveryInfo | null>;
-    /** 读出那份副本（不删，界面接住之后再调 discardRecovery） */
-    restoreRecovery(): Promise<ProjectRecoverResult>;
-    discardRecovery(): Promise<void>;
+    /** 保存历史里的待处理记录，最多三份，按新到旧排列 */
+    recoveryList(): Promise<RecoveryInfo[]>;
+    /** 读取或清理指定副本，不接受文件路径。读出后仍保留，直到界面确认已接住才清理。 */
+    restoreRecovery(id: string): Promise<ProjectRecoverResult>;
+    discardRecovery(id: string): Promise<boolean>;
   };
   host: {
     /** 主进程请界面执行命令（H11）；请求在界面一侧再按 schema 校验。返回取消订阅的函数 */

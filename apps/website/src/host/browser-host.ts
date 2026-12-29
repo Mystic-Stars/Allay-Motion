@@ -512,8 +512,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       // 网页上没有恢复文件
       writeRecovery: async () => undefined,
       recoveryInfo: async () => null,
+      recoveryList: async () => [],
       restoreRecovery: async () => ({ ok: false, error: 'missing' }),
-      discardRecovery: async () => undefined,
+      discardRecovery: async () => false,
       open: async () => {
         desktopOnly('project');
         return { canceled: true };
