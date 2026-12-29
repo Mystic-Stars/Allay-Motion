@@ -50,7 +50,7 @@ import { groundBlocks, groundStructures, type GroundStructure } from '../../shar
 import { loadGroundBlocks } from '../features/animation/groundBlocks';
 import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d';
 import { usePreviewStore } from '../stores/previewStore';
-import { editorState, selectForUser, userBusy, userEditing } from './localEditor';
+import { changesEditingLayer, editorState, selectForUser, userBusy, userEditing } from './localEditor';
 import { listAssets } from './localAssets';
 import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
@@ -78,6 +78,8 @@ type Access = {
   unsubscribe?: () => void;
 };
 let access: Access | undefined;
+/** 主进程每次确认都分配新编号。确认时看到的工程实例也要一致，避免同句柄的恢复稿继承授权。 */
+let grantRequest: { connection: string; epoch: number } | undefined;
 /** 客户端请求的保存还没结束（用户可能还在选位置）：这时不接受别的写入，写进文件的和现在的才对得上 */
 let saving: { owner: Access; result: Promise<AnimationResult> } | null = null;
 /** 保存没结束时怎么答：自己发起的可以接着等，别的连接留下的只能稍后再试 */
@@ -114,8 +116,8 @@ function releaseByUser(owner: Access) {
 
 function watch(owner: Access) {
   owner.unsubscribe = useProjectStore.subscribe((state, prev) => {
-    // 还没有动画时任何变动都撤销；有动画时看是不是还是那一条：换了标识，或者连文件带内容一起换掉（打开了副本）
-    const same = owner.animation !== null && animationId(state) === owner.animation && (state.handle === prev.handle || state.template === prev.template);
+    // 恢复副本可能与原工程的标识、句柄都相同。每次重开都要重新授权，普通保存不改变 epoch。
+    const same = state.epoch === prev.epoch && owner.animation !== null && animationId(state) === owner.animation && (state.handle === prev.handle || state.template === prev.template);
     if (!same) releaseByUser(owner);
   });
 }
@@ -126,7 +128,7 @@ const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'm
 
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
   if (saving) return pending(owner);
-  if (userEditing() || exportTaskActive()) return { error: 'busy' };
+  if (userBusy() || exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -232,6 +234,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
     }
     const refused = scriptGate(animation.doc, next);
     if (refused) return refused;
+    if (changesEditingLayer(animation.doc, next)) return { error: 'busy' };
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
     if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
@@ -477,12 +480,17 @@ async function reviewFor(owner: Access, project: Project, doc: AnimationDoc, arg
 async function run({ connection, action }: LocalAnimationRequest): Promise<AnimationResult> {
   const project = useProjectStore.getState();
   if (action === 'describe') {
+    grantRequest = undefined;
     if (!grantable(project)) return { error: 'inactive' };
+    grantRequest = { connection, epoch: project.epoch };
     return { target: targetOf(project), title: project.template?.animation?.doc.name ?? null };
   }
   if (typeof action === 'object' && 'grant' in action) {
     // 确认框开着的时候换了工程：用户同意的不是现在这一条
-    if (access || !grantable(project) || action.grant !== targetOf(project)) return { error: 'inactive' };
+    if (grantRequest?.connection !== connection) return { error: 'inactive' };
+    const { epoch } = grantRequest;
+    grantRequest = undefined;
+    if (access || project.epoch !== epoch || !grantable(project) || action.grant !== targetOf(project)) return { error: 'inactive' };
     access = { connection, animation: animationId(project), refs: new LocalRefs() };
     watch(access);
     return { ok: true };
