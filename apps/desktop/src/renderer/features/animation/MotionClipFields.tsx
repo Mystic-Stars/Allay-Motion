@@ -11,10 +11,15 @@ import { motionClipEnd } from '../../../shared/animation/motion-math';
 import { round } from '../../../shared/animation/edit';
 import { MAX_ANIMATION_DURATION, type AnimationDoc, type MotionClip, type MotionPart } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
-import { editDuration, editTime } from './composition';
+import { useProjectStore } from '../../stores/projectStore';
+import { editTime } from './composition';
 import { Group, jointName, Row } from './InspectorFields';
 import { selectMotion, useMotionSelection } from './motionActions';
+import { motionExtension } from './motionDuration';
 import { MotionPackFields } from './MotionPackFields';
+import { currentAnimation } from './source';
+import { useTimeUnits } from './TimeField';
+import { useAnimationUi } from './uiState';
 
 interface Props { doc: AnimationDoc; role: MotionRole }
 
@@ -45,6 +50,10 @@ export function MotionClipFields({ doc, role }: Props) {
 
 function MotionEditor({ doc, role, clip: o }: Props & { clip: MotionClip }) {
   const { t } = useTranslation();
+  const { format } = useTimeUnits();
+  const fps = useProjectStore((s) => s.output.fps);
+  const inside = useAnimationUi((s) => s.inside);
+  const extension = motionExtension(doc, role, o, inside, fps);
   const [picked, pick] = useState(role.id);
   const choices = doc.layers.filter(takesMotions).filter((l) => !l.locked && motionFits(l, o));
   const target = choices.find((l) => l.id === picked)?.id ?? role.id;
@@ -77,10 +86,19 @@ function MotionEditor({ doc, role, clip: o }: Props & { clip: MotionClip }) {
           }} />
         <Switch checked={!o.off} onCheckedChange={(on) => set({ off: !on })} aria-label={t('anim.overlays.on')} data-testid="motion-enabled" />
       </div>
-      <p className={cn('py-1 text-xs leading-snug', motionClipEnd(o) > editDuration(doc) ? 'text-warning' : 'text-fg-subtle')}>
+      <p className={cn('py-1 text-xs leading-snug', extension ? 'text-warning' : 'text-fg-subtle')}>
         {t('clipsFlow.range', { from: round(o.at, 3), to: round(motionClipEnd(o), 3) })}
-        {motionClipEnd(o) > editDuration(doc) && t('clipsFlow.beyond')}
+        {extension && t('clipsFlow.beyond')}
       </p>
+      {extension && ('reason' in extension ? (
+        <p className="pb-1 text-xs leading-snug text-fg-muted" data-testid="motion-extend-hint">{t(`clipsFlow.extendHint.${extension.reason}`)}</p>
+      ) : (
+        <Button size="xs" variant="secondary" data-testid="motion-extend-duration" onClick={() => {
+          const current = currentAnimation();
+          if (current?.doc !== doc || current.issues.length || useAnimationUi.getState().inside || useProjectStore.getState().output.fps !== fps) return;
+          trigger('animUpdateDoc', { duration: extension.duration });
+        }}>{t('clipsFlow.extend', { end: format(extension.duration) })}</Button>
+      ))}
       {seconds('at')}
       <Row label={t('anim.role.speed')}>
         <ScrubNumberField testId="motion-speed" label={t('anim.role.speed')} min={0.1} max={10} step={0.05} decimals={3} unit="×" value={o.speed} onChange={(speed) => set({ speed })} />

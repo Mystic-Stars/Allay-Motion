@@ -416,6 +416,30 @@ test('T-ANIM-111-ARR 编排片段：从动作库插入、时间条移动、左�
   expect(await role()).not.toHaveProperty('motionClips');
 });
 
+test('T-ANIM-111-LEN 动作超出片尾可一步延长合成和撤销，超过上限只显示处理建议', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 2 });
+  const layer = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  expect(await dispatch(page, 'animInsertMotionClip', {
+    layer, clip: 'wave', name: 'Wave', at: 1, speed: 1, repeat: 1, hold: 0.1, fadeOut: 0.2,
+  })).toBe(true);
+  const before = await docJson(page);
+  const extend = page.getByTestId('motion-extend-duration');
+  await extend.click();
+  // 挥手本体 1.7 秒，另有停留、淡出共 0.3 秒。从第 1 秒开始，正好需要 3 秒。
+  expect(await docJson(page)).toEqual({ ...before, duration: 3 });
+  await expect(extend).toHaveCount(0);
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(before);
+  await expect(extend).toBeVisible();
+  expect(await dispatch(page, 'animInsertMotionClip', { layer, clip: 'wave', name: 'Long', at: 1, speed: 0.1, repeat: 100 })).toBe(true);
+  await expect(extend).toHaveCount(0);
+  await expect(page.getByTestId('motion-extend-hint')).toContainText('300');
+});
+
 test('T-ANIM-111-ARR 动作包：文件导出、跨工程重绑、取消与应用、撤销恢复', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);

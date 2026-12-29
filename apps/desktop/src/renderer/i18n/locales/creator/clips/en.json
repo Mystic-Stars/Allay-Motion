@@ -12,6 +12,13 @@
     "stretch": "Drag end to change speed",
     "range": "{{from}}–{{to}} s",
     "beyond": ". Only the part inside the composition will render.",
+    "extend": "Extend composition to {{end}}",
+    "extendHint": {
+      "limit": "Animations can run for up to 300 seconds. Start earlier, repeat less or increase the speed.",
+      "bound": "Duration is bound to a parameter. Raise its default value or shorten the motion.",
+      "nested": "Adjust the clip timing or speed inside the nested composition and check both composition durations.",
+      "trimmed": "The character or a parent layer ends early. Move its out point later or shorten the motion."
+    },
     "raise": "Raise",
     "lower": "Lower",
     "sequence": "Sequence here",

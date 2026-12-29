@@ -1,5 +1,6 @@
 // T-ANIM-111：非破坏性片段保留源、改时序、遮罩、跨角色、合成平移和最终取样。
 import { describe, expect, it } from 'vitest';
+import { motionExtension } from '../../apps/desktop/src/renderer/features/animation/motionDuration';
 import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src/shared/animation/compile';
 import { toLocalTime, toOuterTime } from '../../apps/desktop/src/shared/animation/composition-time';
 import { propValue, type EaseEval } from '../../apps/desktop/src/shared/animation/edit';
@@ -28,6 +29,34 @@ const good = (r: MotionResult) => {
 const add = (doc: AnimationDoc, name: string, opts: Partial<InsertMotionOptions> = {}) => good(insertMotionClip(doc, 'p', name, { at: 1, name, ...opts }, ease));
 
 describe('T-ANIM-111 动作实例', () => {
+  it('T-ANIM-111-LEN 按片段实际末端向上取整到输出帧，不能超过 300 秒、解除时长绑定或忽略出点', () => {
+    const doc = add(make(), 'wave', { at: 7.5, repeat: 2, speed: 1.5, hold: 0.05, fadeOut: 0.4 });
+    const role = player(doc);
+    const clip = role.motionClips![0]!;
+    const end = motionClipEnd(clip);
+    const rounded = Math.ceil(end * 24) / 24;
+    expect(motionExtension(doc, role, clip, null, 24)).toEqual({ duration: rounded });
+    expect(motionExtension({ ...doc, duration: rounded }, role, clip, null, 24)).toBeNull();
+    expect(motionExtension(doc, role, { ...clip, at: 299 }, null, 24)).toEqual({ reason: 'limit' });
+    expect(motionExtension(doc, { ...role, to: 7.9 }, clip, null, 24)).toEqual({ reason: 'trimmed' });
+    const bound = AnimationDocSchema.parse({ ...doc, duration: { $param: 'length' },
+      params: [{ key: 'length', type: 'duration', label: 'Length', min: 1, default: 8, max: 12 }] });
+    expect(motionExtension(bound, player(bound), clip, null, 24)).toEqual({ reason: 'bound' });
+    expect(bound.duration).toEqual({ $param: 'length' });
+    expect(doc.duration).toBe(8);
+  });
+
+  it('T-ANIM-111-LEN 主时间轴和组内时钟都识别有偏移的子合成裁切', () => {
+    const group = { id: 'g', type: 'group', name: 'G', props: {}, composite: true, offset: 1.5, length: 2 };
+    const doc = add(make({ parent: 'g' }, [group]), 'wave', { at: 1, fadeOut: 0 });
+    const view = toOuterTime(doc);
+    const check = (d: AnimationDoc, inside: string | null) => motionExtension(d, player(d), player(d).motionClips![0]!, inside, 30);
+    expect(check(doc, 'g')).toEqual({ reason: 'nested' });
+    expect(check(view, null)).toEqual({ reason: 'nested' });
+    const long = add(make({ parent: 'g' }, [{ ...group, length: 3 }]), 'wave', { at: 1, fadeOut: 0 });
+    expect(check(toOuterTime(long), null)).toBeNull();
+  });
+
   it('四足动物只屏蔽缺少的尾巴，表情仅供玩家使用', () => {
     for (const entity of ['minecraft:wolf', 'minecraft:cow', 'minecraft:cat', 'minecraft:zombie'] as const) {
       const role = { type: 'entity' as const, entity };
