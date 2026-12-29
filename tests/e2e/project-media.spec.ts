@@ -40,6 +40,13 @@ test('T-MEDIA-7 打开旧工程不会自动读路径，选目录关联两个图�
       (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
     }, folder);
     await control('media-relink-folder').click();
+    await expect(control('media-comparison')).toBeVisible();
+    await expect(control('media-after').locator('canvas')).toHaveCount(1);
+    await control('media-cancel').click();
+    await expect(row).toHaveAttribute('data-status', 'missing');
+    await expect(control('project-dirty')).toHaveCount(0);
+    await control('media-relink-folder').click();
+    await control('media-confirm').click();
     await expect(row).toHaveAttribute('data-status', 'ok');
     await control('media-locate').filter({ hasText: 'right' }).click();
     await expect(control('project-media-dialog')).toHaveCount(0);

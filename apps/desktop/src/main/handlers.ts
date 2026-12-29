@@ -21,7 +21,7 @@ import type { UserTextureStore } from './resources/user-textures';
 import { TextureReadResultSchema, TextureSaveResultSchema } from '../shared/textures';
 import type { UserModelStore } from './resources/models';
 import type { UserSkinStore } from './resources/skins';
-import { ImportModelResultSchema, ModelListSchema, ModelReadResultSchema, UserModelInfoSchema } from '../shared/models';
+import { ImportModelResultSchema, ModelListSchema, ModelReadResultSchema, UserModelInfoSchema, ModelReplacementPreviewSchema, ModelReplacementResultSchema } from '../shared/models';
 import { ImportSkinResultSchema, SkinListSchema, SkinReadResultSchema, SkinRemoveResultSchema, SkinRenameResultSchema } from '../shared/skins';
 import type { ResourceService } from './resources/service';
 import type { StructureService } from './resources/structures';
@@ -291,10 +291,23 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     const path = await pickModel();
     return ImportModelResultSchema.parse(path ? await models.importFile(path) : { canceled: true });
   });
-  handle(IPC.models.replace, async (_event, id) => {
+  const modelOwners = new WeakSet<Electron.WebContents>();
+  handle(IPC.models.previewReplacement, async ({ sender }, request) => {
+    models.discardReplacement();
+    if (!modelOwners.has(sender)) {
+      modelOwners.add(sender);
+      const release = () => models.discardReplacement();
+      sender.on('did-start-loading', release);
+      sender.on('render-process-gone', release);
+      sender.once('destroyed', release);
+    }
+    const frame = sender.mainFrame;
     const path = await pickModel();
-    return ImportModelResultSchema.parse(path ? await models.replaceFile(id, path) : { canceled: true });
+    return ModelReplacementPreviewSchema.parse(path && !sender.isDestroyed() && sender.mainFrame === frame
+      ? await models.previewReplacement(request, path)
+      : { canceled: true });
   });
+  handle(IPC.models.replace, async (_event, decision) => ModelReplacementResultSchema.parse(await models.decideReplacement(decision)));
   handle(IPC.models.save, async (_event, name, file) => ImportModelResultSchema.parse(await models.save(name, file)));
   handle(IPC.models.list, async () => ModelListSchema.parse(await models.list()));
   handle(IPC.models.read, async (_event, id) => ModelReadResultSchema.parse(await models.read(id)));

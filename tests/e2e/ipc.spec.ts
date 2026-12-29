@@ -318,6 +318,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'project.saveAs': [[], [null], [{ name: '' }], [{ name: 'x', path: 'C:\\x.allay' }]],
   'project.recents': [[1], ['x']],
   'project.archive': [
+    [{ action: 'dependencies', data: {}, refresh: true }], [{ action: 'dependencies', path: '../other', refresh: false }],
     [], [null], ['C:/x.allaypack'], [{ action: 'choose', path: 'C:/x.allaypack' }],
     [{ action: 'review', data: { name: 'x' }, locale: 'en' }], [{ action: 'restore', token: '../x' }],
     [{ action: 'save', token: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', include: [0], authorized: false }],
@@ -384,7 +385,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'textures.save': [[], ['C:\\x.png'], [new Uint8Array(0)]],
   'textures.read': [[], ['../x'], ['C:\\x.png'], [42]],
   'models.import': [[1], ['C:\\x.bbmodel']],
-  'models.replace': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
+  'models.previewReplacement': [[], ['../x'], ['C:\\x.bbmodel'], [{ id: 'a'.repeat(64), epoch: 0, revision: 0, path: '../x' }]],
+  'models.replace': [[], ['../x'], ['C:\\x.bbmodel'], [42], ['a'.repeat(64)], [{ id: 'a'.repeat(64), ticket: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', epoch: 0, revision: 0, scope: 'library' }]],
   'models.save': [[], ['x'], ['', new Uint8Array([1])], ['x', 'C:\\x.bbmodel'], ['x', new Uint8Array(0)]],
   'models.list': [[1]],
   'models.read': [[], ['../x'], ['C:\\x.bbmodel'], [42]],

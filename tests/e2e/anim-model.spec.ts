@@ -75,9 +75,25 @@ test('T-MDL-11 导入模型、选动作、更新文件后预览跟着变，撤�
     expect(walking).not.toBe(await hash(page, 0));
     await archiveShot(page, test.info().outputPath('model-layer.png'));
 
-    // 换文件：ID 不变，预览自己变
+    // 两边有图、有差异，默认只影响当前图层。取消后模型库内容和工程都不动。
     await choose(app, file('robot-red.bbmodel', robotModel({ body: [220, 60, 50] })));
     await page.getByTestId('anim-layer-model-replace').click();
+    await expect(page.getByTestId('media-comparison')).toBeVisible();
+    await expect(page.getByTestId('media-scope-layer')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('media-comparison').locator('canvas')).toHaveCount(2);
+    const posters = await page.getByTestId('media-comparison').locator('canvas').evaluateAll((nodes) => nodes.map((n) => (n as HTMLCanvasElement).toDataURL()));
+    expect(posters[0]).not.toBe(posters[1]);
+    await page.getByTestId('media-cancel').click();
+    await expect(page.getByTestId('media-comparison')).toHaveCount(0);
+    expect(await page.evaluate(() => window.allay.models!.list())).toHaveLength(1);
+    expect(await hash(page, 0.25)).toBe(walking);
+    // 明确选中共用库并二次确认后，ID 不变，预览自己变。
+    await page.getByTestId('anim-layer-model-replace').click();
+    await page.getByTestId('media-scope-library').click();
+    await expect(page.getByTestId('media-confirm')).toBeDisabled();
+    await page.getByTestId('media-confirm-shared').click();
+    await page.getByTestId('media-confirm').click();
+    await expect(page.getByTestId('media-comparison')).toHaveCount(0);
     await expect(page.getByTestId('anim-model-issues')).toHaveCount(0);
     await expect.poll(async () => {
       await ready(page);

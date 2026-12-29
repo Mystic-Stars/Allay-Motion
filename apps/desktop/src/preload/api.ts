@@ -1,6 +1,6 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
 import type { ShaderDimension, ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
-import type { ImportModelResult, UserModelInfo } from '../shared/models';
+import type { ImportModelResult, UserModelInfo, ModelReplacementRequest, ModelReplacementDecision, ModelReplacementPreview, ModelReplacementResult } from '../shared/models';
 import type { ImportMotionsResult, MotionEntry, MotionPatch, SaveMotion, SaveMotionResult } from '../shared/motions';
 import type { ExportMotionPackResult, ImportMotionPackResult, MotionPack } from '../shared/motion-pack';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
@@ -426,8 +426,10 @@ export interface AllayApi {
   /** 桌面版提供模型库（docs/model-editor.md）；官网没有 */
   models?: {
     import(): Promise<ImportModelResult>;
-    /** 用另一份文件换掉内容，ID 不变 */
-    replace(id: string): Promise<ImportModelResult>;
+    /** 只选文件和检查，确认前不更改库里的文件。 */
+    previewReplacement(request: ModelReplacementRequest): Promise<ModelReplacementPreview>;
+    /** 只在明确确认共用范围后才原位更新，默认给当前工程导入独立条目。 */
+    replace(decision: ModelReplacementDecision): Promise<ModelReplacementResult>;
     /** 存一份编辑器里做好的 .bbmodel，返回新的（内容相同时是已有的）那一个 */
     save(name: string, file: Uint8Array): Promise<ImportModelResult>;
     list(): Promise<UserModelInfo[]>;

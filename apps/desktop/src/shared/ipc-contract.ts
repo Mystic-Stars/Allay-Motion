@@ -9,7 +9,7 @@ import { MotionIdSchema, MotionIdsSchema, MotionPatchSchema, SaveMotionSchema } 
 import { MotionPackSchema } from './motion-pack';
 import { MAX_SKINS, SkinBytesSchema, SkinNameSchema } from './skins';
 import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
-import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
+import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema, ModelReplacementDecisionSchema, ModelReplacementRequestSchema } from './models';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema, MAX_EXPORT_FRAMES } from './export';
 import { ResumeIdSchema, ResumeUpdateSchema } from './export-resume';
 import { IPC, type InvokeChannel } from './ipc-channels';
@@ -283,7 +283,8 @@ export const IPC_ARGS = {
   [IPC.skins.removeOnQuit]: z.tuple([z.array(SkinIdSchema).max(MAX_SKINS)]),
   [IPC.skins.rename]: z.tuple([SkinIdSchema, SkinNameSchema]),
   [IPC.models.import]: z.tuple([]),
-  [IPC.models.replace]: z.tuple([ModelIdSchema]),
+  [IPC.models.previewReplacement]: z.tuple([ModelReplacementRequestSchema]),
+  [IPC.models.replace]: z.tuple([ModelReplacementDecisionSchema]),
   [IPC.models.save]: z.tuple([ModelNameSchema, ModelBytesSchema]),
   [IPC.models.list]: z.tuple([]),
   [IPC.models.read]: z.tuple([ModelIdSchema]),

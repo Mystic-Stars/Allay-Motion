@@ -23,11 +23,11 @@ export async function refreshModels(): Promise<void> {
   useModelLibrary.setState({ list: list ?? useModelLibrary.getState().list, loaded: true });
 }
 
-/** 弹文件对话框导入一个模型；给了 replace 时换掉那个模型的内容。返回模型的 ID，取消或失败（已提示原因）为 null */
-export async function importModel(replace?: string): Promise<string | null> {
+/** 只导入一份模型。共用模型换文件必须先查看差异并确认范围。 */
+export async function importModel(): Promise<string | null> {
   const api = window.allay.models;
   if (!api) return null;
-  const r = await (replace ? api.replace(replace) : api.import()).catch((): ImportModelResult => ({ ok: false, error: 'unreadable', detail: '' }));
+  const r = await api.import().catch((): ImportModelResult => ({ ok: false, error: 'unreadable', detail: '' }));
   if ('canceled' in r) return null;
   if (!r.ok) {
     const reason = i18next.t(`anim.model.importError.${r.error}`);
@@ -35,7 +35,7 @@ export async function importModel(replace?: string): Promise<string | null> {
     return null;
   }
   await refreshModels();
-  notify('info', i18next.t(replace ? 'anim.model.replaced' : 'anim.model.imported', { name: r.model.name }));
+  notify('info', i18next.t('anim.model.imported', { name: r.model.name }));
   return r.model.id;
 }
 

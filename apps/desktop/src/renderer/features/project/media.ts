@@ -102,6 +102,7 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
     const { id, kind } = entry;
     const hint = hints.get(kind + ':' + id);
     const item: ProjectMediaItem = { ...entry, name: hint?.name ?? shortId(id), status: 'missing', ...(hint && { hash: hint.hash }) };
+    item.source = i18next.t(`mediaFlow.sources.${kind}`);
     switch (kind) {
       case 'image': {
         const image = images.get(id);
@@ -116,6 +117,7 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
       case 'asset': {
         const source = data.animation ? data.assetSource : data.template;
         item.name = id.slice('asset:'.length);
+        if (source) item.source += ' · ' + source.id + ' @ ' + source.version;
         if (source && await api.templates.readAsset(source, item.name)) item.status = 'ok';
         break;
       }
@@ -158,6 +160,7 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
         break;
       case 'structure': {
         const structure = structures?.user.find((s) => s.id === id);
+        if (!id.startsWith('user:')) item.source = i18next.t('mediaFlow.sources.vanilla') + (structures?.vanilla.gameVersion ? ' · ' + structures.vanilla.gameVersion : '');
         if (structure && await api.structures.info(id)) {
           item.name = structure.name;
           item.status = 'ok';
@@ -179,7 +182,10 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
       }
       case 'sound': {
         const sound = sounds?.events.find((e) => e.id === id);
+        if (!id.startsWith('allay_user:')) item.source = i18next.t('mediaFlow.sources.stack');
         if (!sound) break;
+        if (sound.packs?.length) item.source = sound.packs.join(' · ');
+        else if (sound.origin === 'vanilla') item.source = i18next.t('mediaFlow.sources.vanilla');
         item.name = sound.names?.[i18next.language.startsWith('zh') ? 'zh-CN' : 'en'] || item.name;
         if (sound.state === 'remote') item.status = 'unverified';
         else if (sound.state === 'local') {
@@ -205,6 +211,7 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
         const template = templates?.find((t) => t.id + '@' + t.version === id && !t.baseMissing);
         if (template) {
           item.name = localize(template.manifest.name, i18next.language) + ' · ' + template.version;
+          item.source = i18next.t(template.source === 'builtin' ? 'mediaFlow.sources.builtin' : 'mediaFlow.sources.template') + ' · ' + template.id;
           item.status = 'ok';
         }
         break;
@@ -215,9 +222,9 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
   return result;
 }
 
-let focus: Pick<ProjectMediaRef, 'kind' | 'id'> | undefined;
-export function openProjectMedia(item?: Pick<ProjectMediaRef, 'kind' | 'id'>): void {
-  focus = item;
+let focus: (Pick<ProjectMediaRef, 'kind' | 'id'> & { layerId?: string }) | undefined;
+export function openProjectMedia(item?: Pick<ProjectMediaRef, 'kind' | 'id'>, layerId?: string): void {
+  focus = item ? { ...item, ...(layerId && { layerId }) } : undefined;
   useUiStore.getState().openDialog('projectMedia');
 }
 

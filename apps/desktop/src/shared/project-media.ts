@@ -23,6 +23,8 @@ export interface ProjectMediaRef {
 }
 export interface ProjectMediaItem extends ProjectMediaRef {
   name: string;
+  /** 仅用于本机素材清单的来源提示，不能带出图片路径或会话标识。 */
+  source?: string;
   status: 'ok' | 'missing' | 'changed' | 'unverified';
   /** 无权读取的外来图片可以按文件名匹配，但不能用工程里的路径直接读。 */
   needsPermission?: boolean;
@@ -179,6 +181,13 @@ function visit(data: ProjectData, defs: readonly ParamDef[] | undefined, each: V
     if (layer.type === 'player') {
       value(layer, 'skin', 'skin', use);
       if (layer.cape) value(layer.cape, 'texture', 'texture', use);
+    }
+    if (layer.type === 'player' || layer.type === 'entity') {
+      const helmet = layer.armor?.head;
+      for (const item of [layer.items?.mainHand, layer.items?.offHand, helmet && typeof helmet === 'object' && 'item' in helmet ? helmet.item : undefined]) {
+        if (!item || typeof item === 'string' || !item.textures) continue;
+        for (const [key, id] of Object.entries(item.textures)) if (USER_TEXTURE_RE.test(id)) value(item.textures, key, 'texture', use);
+      }
     }
     if (layer.type === 'image') {
       value(layer, 'image', 'texture', use, layer.referenceOnly === true);

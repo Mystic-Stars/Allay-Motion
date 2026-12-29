@@ -291,6 +291,7 @@ export const IPC = {
   },
   models: {
     import: 'models:import',
+    previewReplacement: 'models:previewReplacement',
     replace: 'models:replace',
     save: 'models:save',
     list: 'models:list',
@@ -538,6 +539,7 @@ export const INVOKE_CHANNELS = [
   IPC.skins.removeOnQuit,
   IPC.skins.rename,
   IPC.models.import,
+  IPC.models.previewReplacement,
   IPC.models.replace,
   IPC.models.save,
   IPC.models.list,

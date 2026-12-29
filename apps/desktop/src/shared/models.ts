@@ -33,3 +33,30 @@ export const ImportModelResultSchema = z.union([
   z.strictObject({ ok: z.literal(false), error: z.enum(MODEL_IMPORT_ERRORS), detail: z.string().max(500) }),
 ]);
 export type ImportModelResult = z.infer<typeof ImportModelResultSchema>;
+
+// 换文件分两步。先由用户选文件，再在看过差异后决定范围。界面只能交回主进程签发的票据。
+export const MODEL_REVIEW_MS = 5 * 60_000;
+export const ModelReplacementRequestSchema = z.strictObject({
+  id: ModelIdSchema,
+  epoch: z.int().nonnegative(),
+  revision: z.int().nonnegative(),
+});
+export type ModelReplacementRequest = z.infer<typeof ModelReplacementRequestSchema>;
+export const ModelReplacementPreviewSchema = z.union([
+  z.strictObject({
+    ok: z.literal(true), ticket: z.uuid(), originalHash: ModelIdSchema.nullable(),
+    candidateHash: ModelIdSchema, name: ModelNameSchema, bytes: ModelBytesSchema,
+  }),
+  z.strictObject({ canceled: z.literal(true) }),
+  z.strictObject({ ok: z.literal(false), error: z.enum(MODEL_IMPORT_ERRORS), detail: z.string().max(500) }),
+]);
+export type ModelReplacementPreview = z.infer<typeof ModelReplacementPreviewSchema>;
+const Decision = ModelReplacementRequestSchema.extend({ ticket: z.uuid() });
+export const ModelReplacementDecisionSchema = z.discriminatedUnion('scope', [
+  Decision.extend({ scope: z.literal('cancel') }),
+  Decision.extend({ scope: z.literal('project') }),
+  Decision.extend({ scope: z.literal('library'), confirmShared: z.literal(true) }),
+]);
+export type ModelReplacementDecision = z.infer<typeof ModelReplacementDecisionSchema>;
+export const ModelReplacementResultSchema = z.union([ImportModelResultSchema, z.strictObject({ ok: z.literal(false), error: z.literal('stale') })]);
+export type ModelReplacementResult = z.infer<typeof ModelReplacementResultSchema>;

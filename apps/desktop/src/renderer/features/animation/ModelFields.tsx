@@ -9,6 +9,7 @@ import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { MODEL_LAYER_LOOPS, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { importModel, refreshModels, useModelLibrary } from '../models/modelLibrary';
+import { openProjectMedia } from '../project/media';
 import { useModelBones } from '../models/modelBones';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
@@ -67,7 +68,7 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
             </SelectContent>
           </Select>
           {info && (
-            <Button size="sm" variant="secondary" title={t('anim.model.replaceHint')} data-testid="anim-layer-model-replace" onClick={() => void importModel(info.id)}>
+            <Button size="sm" variant="secondary" title={t('mediaFlow.compare.modelHint')} disabled={layer.locked} data-testid="anim-layer-model-replace" onClick={() => openProjectMedia({ kind: 'model', id: info.id }, layer.id)}>
               {t('anim.model.replace')}
             </Button>
           )}
