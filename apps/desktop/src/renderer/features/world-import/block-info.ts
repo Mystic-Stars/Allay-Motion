@@ -1,5 +1,5 @@
 // 俯视图的方块颜色（docs/structures.md 第 15 节）：资源栈里方块顶面贴图的平均色，不带任何颜色表。
-import { AIR, textureIdToPath, type BakedBlock } from '@allay/assets';
+import { AIR, terrainTint, textureIdToPath, type BakedBlock, type TerrainTint } from '@allay/assets';
 import { bakeStatesForEditor } from '../../engine-host/structure-client';
 
 export type Rgb = [number, number, number];
@@ -46,7 +46,12 @@ async function averageColor(path: string): Promise<Rgb | null> {
 /** 按方块名取颜色；取过的记着。资源栈变了要换一个新的 */
 export class BlockColors {
   private readonly colors = new Map<string, Rgb>();
+  private readonly tints = new Map<string, TerrainTint>();
   private readonly textures = new Map<string, Promise<Rgb | null>>();
+
+  tint(name: string): TerrainTint | undefined {
+    return this.tints.get(name);
+  }
 
   async get(names: readonly string[]): Promise<ReadonlyMap<string, Rgb>> {
     const fresh = names.filter((n) => !this.colors.has(n));
@@ -62,6 +67,8 @@ export class BlockColors {
           if (!p) this.textures.set(path, (p = averageColor(path).catch(() => null)));
           color = await p;
         }
+        const tint = terrainTint(quad?.tint);
+        if (color && tint) this.tints.set(name, tint);
         this.colors.set(name, color ? (color.map((c, k) => c * (quad?.tint?.[k] ?? 1)) as Rgb) : fallbackColor(name));
       }),
     );

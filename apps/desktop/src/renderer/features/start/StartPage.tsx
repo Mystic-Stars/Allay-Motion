@@ -1,9 +1,11 @@
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
-import { ArrowLeft, FilmSlate, FolderOpen, ImageSquare, SquaresFour } from '@phosphor-icons/react';
+import { ArrowLeft, FilmSlate, FolderOpen, ImageSquare, Play, SquaresFour } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RecentProject } from '../../../shared/project';
+import type { TemplateEntry } from '../../../shared/templates';
+import { localize } from '@allay/template-sdk';
 import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
@@ -19,6 +21,7 @@ import { HoverPlayer } from '../gallery/HoverPlayer';
 import { newProject, openRecent } from '../project/actions';
 import { kindIcon } from '../project/kinds';
 import { hasUnsavedWork } from '../project/unsaved';
+import { trySilentExample } from '../templates/pick';
 import { closeStartPage } from './open';
 import { recentDate } from './recent-date';
 
@@ -29,16 +32,23 @@ import { recentDate } from './recent-date';
 /** 没有原版素材和资源包时播这个：它缺贴图时自己画冰面，别的多半是一片占位格 */
 const TEXTURELESS_TEMPLATE_ID = 'allay.builtin.ice-shatter';
 
-/** 模板卡片的画面：默认模板的悬停预览，和模板库卡片里播的是同一份 */
-function TemplateArt() {
+function useExample() {
   // 素材状态还没到时先不挑，免得刚播起来又换掉
   const id = useResourceStore((s) => (!s.state || (s.state.detecting && !s.state.hasAssets) ? null : s.state.hasAssets ? DEFAULT_TEMPLATE_ID : TEXTURELESS_TEMPLATE_ID));
-  const entry = useTemplateStore((s) => (id === null ? undefined : (s.entries.findLast((e) => e.id === id) ?? s.entries.find((e) => !e.baseMissing))));
+  return useTemplateStore((s) => (id === null ? undefined : (s.entries.findLast((e) => e.id === id && !e.baseMissing) ?? s.entries.find((e) => !e.baseMissing))));
+}
+
+/** 模板卡片的画面：默认模板的悬停预览，和模板库卡片里播的是同一份 */
+function TemplateArt({ entry }: { entry?: TemplateEntry }) {
   const key = entry ? coverKey(entry.id, entry.version) : null;
   const hover = useCoverStore((s) => (s.hover?.key === key ? s.hover : null));
   const cover = useCoverStore((s) => (key ? s.covers[key]?.url : undefined));
   useEffect(() => {
-    if (!entry || document.documentElement.dataset.reducedMotion === 'true') return;
+    if (!entry) return;
+    if (document.documentElement.dataset.reducedMotion === 'true') {
+      covers.check([entry]);
+      return;
+    }
     covers.setHover(entry);
     return () => covers.setHover(null);
   }, [entry]);
@@ -128,7 +138,9 @@ async function startWithTemplate(): Promise<void> {
 }
 
 export function StartPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const example = useExample();
+  const offline = example?.id === TEXTURELESS_TEMPLATE_ID;
   const greeting = useSupporterGreeting();
   const launch = useUiStore((s) => s.startPage === 'launch');
   // 启动时初始模板装好之前先不让点：装它会换掉工程。之后打开的这一页随时能点（可能一个能用的模板都没有），离开它总是可以
@@ -177,11 +189,19 @@ export function StartPage() {
           </Button>
         </header>
         <div className="grid grid-cols-2 gap-4">
-          <Card title={t('start.template.title')} body={t('start.template.body')} art={<TemplateArt />} testId="start-template-card">
-            <Button ref={first} disabled={!ready} onClick={() => void startWithTemplate()} data-testid="start-template">
-              <SquaresFour size={ICON.sm} />
-              {t('start.template.action')}
-            </Button>
+          <Card title={t('start.template.title')} body={t(offline ? 'presetFlow.exampleBody' : 'start.template.body')} art={<TemplateArt entry={example} />} testId="start-template-card">
+            <div className="flex flex-wrap gap-2">
+              <Button ref={first} disabled={!ready} onClick={() => void startWithTemplate()} data-testid="start-template">
+                <SquaresFour size={ICON.sm} />
+                {t('start.template.action')}
+              </Button>
+              {offline && (
+                <Button variant="secondary" disabled={!ready} onClick={() => void trySilentExample(example.id, example.version, i18n.language)} data-testid="start-try-example">
+                  <Play size={ICON.sm} />
+                  {t('presetFlow.tryExample', { name: localize(example.manifest.name, i18n.language) })}
+                </Button>
+              )}
+            </div>
           </Card>
           {creating ? (
             <section className="flex min-w-0 flex-col gap-3 rounded-xl bg-surface-1 p-4" aria-label={t('anim.commands.new')} data-testid="start-animation-form">

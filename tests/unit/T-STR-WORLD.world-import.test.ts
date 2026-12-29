@@ -10,7 +10,8 @@ import { decompress, dimensionOf } from '../../apps/desktop/src/main/resources/w
 import { WorldService } from '../../apps/desktop/src/main/resources/worlds';
 import { boxOf, countByName, parseCoordinate, startAt, toBlock, visibleTiles, zoomAt } from '../../apps/desktop/src/renderer/features/world-import/view';
 import { overLimit, TILE_BLOCKS, WorldBoxRequestSchema, type OpenWorldResult, type WorldSummary } from '../../apps/desktop/src/shared/worlds';
-import { compound, int, list, str, type W } from './helpers/nbt-writer';
+import { byte, compound, gz, int, list, long, str, writeNbt, type W } from './helpers/nbt-writer';
+import { worldClimate } from '../../apps/desktop/src/renderer/features/world-import/environment';
 import { writeZip } from './helpers/resource-fixtures';
 import { chunkNbt, COMPRESS, levelDat, lz4, regionsOf, type Blocks, type ChunkOptions } from './helpers/world-fixtures';
 
@@ -144,6 +145,35 @@ describe('T-STR-WORLD-2 区块压缩', () => {
 });
 
 describe('T-STR-WORLD-3 取一块区域', () => {
+  it('T-STR-WORLD-BIOME-2 读取环境并按需套用：统一色板不改缓存，原配色重复导入得到相同 ID', async () => {
+    const data = writeNbt(compound({ DataVersion: int(4000), xPos: int(0), zPos: int(0), sections: list([compound({
+      Y: byte(4), block_states: compound({ palette: list([compound({ Name: str('minecraft:grass_block') })]) }),
+      biomes: compound({ palette: list([str('minecraft:snowy_plains')]) }),
+    })]) }));
+    const w = opened(await service.open(await put({
+      'level.dat': gz(writeNbt(compound({ Data: compound({ DayTime: long(36000n), raining: byte(1) }) }))),
+      ...under('region', regionsOf([{ x: 0, z: 0, type: 2, data: deflateSync(data) }])),
+    })));
+    const min: [number, number, number] = [3, 64, 0], max: [number, number, number] = [8, 64, 0];
+    const summary = await inspected(min, max, w.world);
+    expect(summary.biomes).toEqual([{ name: 'minecraft:snowy_plains', count: 6 }]);
+    const save = w.saves[0]!;
+    expect(worldClimate(save, 'minecraft:overworld', summary)).toEqual({ dimension: 'overworld', worldTime: { start: 12000, speed: 0 }, climate: { biome: 'snowy_plains', strength: 1, weather: 'snow' } });
+    expect(worldClimate(save, 'minecraft:the_end', summary)?.climate?.weather).toBe('clear');
+    expect(worldClimate(save, 'test:sky', summary)).toBeNull();
+    expect(worldClimate(save, 'minecraft:overworld', summary, 'swamp')?.climate).toMatchObject({ biome: 'swamp', weather: 'rain' });
+    const tile = await service.tile({ world: w.world, save: 0, dimension: 0, x: 0, z: 0, minY: 64, maxY: 64 });
+    expect(tile?.climates?.[0]).toBeGreaterThan(0);
+    const initial = await imported(min, max, w.world);
+    const override = await service.import({ world: w.world, save: 0, dimension: 0, min, max, tint: 'swamp' }, '车厢');
+    if (!override.ok) throw new Error(override.error);
+    const raw = (await store.readRaw(override.structure.id))!;
+    const { decodeStructureFile } = await import('../../apps/desktop/src/main/resources/structures');
+    expect(decodeStructureFile(raw.bytes, { id: override.structure.id, name: '车厢' }).biomes?.palette).toEqual(['minecraft:swamp']);
+    expect(override.structure.id).not.toBe(initial.info.id);
+    expect((await imported(min, max, w.world)).info.id).toBe(initial.info.id);
+    expect(initial.data.biomes?.palette).toEqual(['minecraft:snowy_plains']);
+  });
   it('跨区块、跨区域、负坐标：每格都在原来的位置，存进结构库后读回来一样，存档一个字节没变', async () => {
     const blocks: Blocks = {};
     // 围着 (0,0) 的四个区域各放一串，再加几个远端的

@@ -288,7 +288,7 @@ test.describe('导出对话框与任务', () => {
     }
   });
 
-  test('H.264 编码器全部失败：绿幕 MP4 禁用并说明原因；设置里“重新检测”可用；结果缓存在设置里', async () => {
+  test('H.264 编码器全部失败：绿幕和成片 MP4 禁用并说明原因；设置里“重新检测”可用；结果缓存在设置里', async () => {
     const dir = makeUserDataDir();
     // h264_vaapi 在 Windows 上一定打不开；allay_bogus 不在 -encoders 里
     const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: join(dir, 'exports'), ALLAY_FFMPEG: requirePinnedFfmpeg(), ALLAY_E2E_H264: 'allay_bogus,h264_vaapi' });
@@ -296,22 +296,26 @@ test.describe('导出对话框与任务', () => {
       const msg = await messages(page);
       await waitReady(page);
       await page.getByTestId('topbar-export').click();
-      const card = page.getByTestId('export-preset-greenscreen-mp4');
-      await expect(card).toHaveAttribute('data-state', 'no-h264', { timeout: 30_000 });
-      await expect(card.locator('input')).toBeDisabled();
-      await expect(page.getByTestId('export-preset-greenscreen-mp4-reason')).toHaveText(msg.export.blockers.noH264!);
+      for (const p of ['greenscreen-mp4', 'opaque-mp4']) {
+        const card = page.getByTestId(`export-preset-${p}`);
+        await expect(card).toHaveAttribute('data-state', 'no-h264', { timeout: 30_000 });
+        await expect(card.locator('input')).toBeDisabled();
+        await expect(page.getByTestId(`export-preset-${p}-reason`)).toHaveText(msg.export.blockers.noH264!);
+      }
       // 其他预设不受影响
       await expect(page.getByTestId('export-preset-webm-vp9')).toHaveAttribute('data-state', 'ok');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('export-dialog')).toHaveCount(0);
 
-      // 顶栏的格式下拉：四个都列出，绿幕置灰并说明
+      // 顶栏的格式下拉：全部列出，两个 MP4 都置灰并说明
       await page.getByTestId('topbar-export-format').click();
       for (const p of ['prores4444', 'png-sequence', 'webm-vp9']) await expect(page.getByTestId(`topbar-export-${p}`)).toHaveAttribute('data-state', 'ok');
-      const item = page.getByTestId('topbar-export-greenscreen-mp4');
-      await expect(item).toHaveAttribute('data-state', 'no-h264');
-      await expect(item).toHaveAttribute('data-disabled', '');
-      await expect(item).toContainText(msg.export.blockers.noH264!);
+      for (const p of ['greenscreen-mp4', 'opaque-mp4']) {
+        const item = page.getByTestId(`topbar-export-${p}`);
+        await expect(item).toHaveAttribute('data-state', 'no-h264');
+        await expect(item).toHaveAttribute('data-disabled', '');
+        await expect(item).toContainText(msg.export.blockers.noH264!);
+      }
       await page.keyboard.press('Escape');
 
       // 结果连同 FFmpeg 版本缓存在设置里
@@ -332,6 +336,53 @@ test.describe('导出对话框与任务', () => {
       await page.getByTestId('redetect-encoders').click();
       await expect.poll(() => (readMainLog(dir).match(/h264 encoders probed/g) ?? []).length).toBe(2);
       await expect(page.getByTestId('redetect-encoders')).toBeEnabled();
+    } finally {
+      await app.close();
+      removeUserDataDir(dir);
+    }
+  });
+
+  test('T-EXP-MP4 切换到成片后，绿幕底色不影响首末帧，画面正常并带 BT.709 标记', async () => {
+    test.setTimeout(120_000);
+    const dir = makeUserDataDir();
+    const out = join(dir, 'exports');
+    mkdirSync(out);
+    const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+    try {
+      await waitReady(page);
+      await page.getByTestId('topbar-export').click();
+      const card = page.getByTestId('export-preset-opaque-mp4');
+      await expect(card).toHaveAttribute('data-state', 'ok', { timeout: 30_000 });
+      await page.getByTestId('export-preset-greenscreen-mp4').click();
+      await page.getByTestId('export-key-blue').click();
+      await card.click();
+      await expect(page.getByTestId('export-key-hex')).toHaveCount(0);
+      await page.getByTestId('export-quality-draft').click();
+      await page.getByTestId('export-filename').fill('finished');
+      await page.getByTestId('export-start').click();
+      await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
+      const path = join(out, 'finished.mp4');
+      await expect(page.getByTestId('export-path')).toHaveText(path);
+      expect(probe(path, 'stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,nb_read_frames'))
+        .toMatchObject({ codec_name: 'h264', pix_fmt: 'yuv420p', r_frame_rate: '60/1', nb_read_frames: '67', ...TAGS });
+      const peaks: number[] = [];
+      let tailOver4 = 0;
+      const total = await decodeAllRgba(path, 1920 * 1080 * 4, (frame, i) => {
+        if (i !== 0 && i !== 33 && i !== 66) return;
+        let peak = 0;
+        for (let p = 0; p < frame.length; p += 4) {
+          const value = Math.max(frame[p]!, frame[p + 1]!, frame[p + 2]!);
+          peak = Math.max(peak, value);
+          if (i === 66 && value > 4) tailOver4++;
+        }
+        peaks.push(peak);
+      });
+      expect(total).toBe(67);
+      expect(peaks[0]).toBeLessThanOrEqual(4);
+      expect(peaks[1]).toBeGreaterThan(16);
+      expect(peaks[2]).toBeLessThanOrEqual(16);
+      expect(tailOver4 / (1920 * 1080)).toBeLessThan(0.001);
+      expect(readdirSync(out)).toEqual(['finished.mp4']);
     } finally {
       await app.close();
       removeUserDataDir(dir);

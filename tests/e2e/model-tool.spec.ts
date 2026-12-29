@@ -93,10 +93,24 @@ test('T-MDL-84 右键用内嵌组件编辑：点了才下载，坏文件过不�
     // 组件自己崩溃：动画不受影响，回到原来的界面
     await enter();
     await expect(editor).toHaveAttribute('data-phase', 'ready');
+    await inside(app, 'change("manual draft")');
+    const record = page.getByTestId('model-tool-record-draft');
+    await record.click();
+    await expect(editor.getByRole('status')).not.toBeEmpty();
+    await expect(record).toBeEnabled();
+    expect(await page.evaluate(() => window.allay.editorDrafts!.list())).toEqual([]);
     await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((c) => c.getURL().startsWith('app://modeler/'))!.forcefullyCrashRenderer());
     await expect(editor).toHaveCount(0);
     await expect(page.locator('[data-testid="notice"][data-kind="error"]')).toBeVisible();
     expect(await modelOf(page)).toBe(model);
+    expect(await page.evaluate(() => window.allay.editorDrafts!.list())).toMatchObject([{ kind: 'component', name: 'robot' }]);
+    await dispatch(page, 'editorDrafts');
+    const row = page.getByTestId('editor-draft-row-component');
+    const models = () => page.evaluate(() => window.allay.models!.list().then((list) => list.length));
+    const before = await models();
+    await row.getByTestId('editor-draft-copy').click();
+    await expect.poll(models).toBe(before + 1);
+    await page.keyboard.press('Escape');
 
     expect(await page.evaluate(() => window.allay.modelTool!.act('remove'))).toMatchObject({ status: 'absent' });
     expect(existsSync(join(dir, 'model-tool/test'))).toBe(false);

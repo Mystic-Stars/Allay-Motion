@@ -5,7 +5,7 @@ import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { usePreviewStore } from '../stores/previewStore';
-import { flushRecovery } from '../features/project/recovery';
+import { flushRecovery, useRecoveryStatus } from '../features/project/recovery';
 import { useProjectStore } from '../stores/projectStore';
 import { buildDiagnostics, copyText, errorInfo, uncaughtLine } from './diagnostics';
 
@@ -85,7 +85,7 @@ export class ErrorBoundary extends Component<Props, State> {
 /** 重新载入整个界面：经主进程（渲染进程自己的 location.reload 会被导航拦截挡住，1.6 不放宽） */
 function reload(): void {
   // 刚改的还没来得及写进恢复文件：先写，重新载入之后能找回来
-  flushRecovery().then(() => window.allay.window.reload()).catch((error: unknown) => console.error(uncaughtLine('unhandled-rejection', 'reload', error)));
+  flushRecovery().then((ok) => ok ? window.allay.window.reload() : undefined).catch((error: unknown) => console.error(uncaughtLine('unhandled-rejection', 'reload', error)));
 }
 
 /** 诊断信息里的现场：当前模板、预览状态（不含参数里的图片数据之外的东西；路径本来就不在渲染进程） */
@@ -111,6 +111,7 @@ export function ErrorFallback({
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState<boolean | null>(null);
+  const recoveryFailed = useRecoveryStatus((s) => s.failed);
   const reason = errorInfo(error).message || errorInfo(error).name;
   const copy = () => {
     let text: string;
@@ -141,6 +142,7 @@ export function ErrorFallback({
           <p className={app ? 'text-lg font-semibold' : 'text-sm font-semibold'}>{app ? t('errorBoundary.title') : t('errorBoundary.panelTitle')}</p>
         </div>
         <p className="text-xs text-fg-muted">{app ? t('errorBoundary.hint') : t('errorBoundary.panelHint')}</p>
+        {recoveryFailed && <p className="text-xs text-danger">{t('saveFlow.reloadFailed')}</p>}
         <p className="text-xs break-words">
           <span className="text-fg-subtle">{t('errorBoundary.reason')}</span>
           <span className="num" data-testid="error-boundary-reason">

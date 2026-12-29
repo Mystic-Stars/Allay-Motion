@@ -7,7 +7,8 @@ import { Input, Spinner, ToggleGroup, ToggleGroupItem } from '@allay/ui/componen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { boxSize, type BlockReport } from '@allay/assets';
+import { boxSize, type BiomePreset, type BlockReport } from '@allay/assets';
+import { useProjectStore } from '../../stores/projectStore';
 import { reportBlocks } from '../../engine-host/structure-client';
 import { MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, overLimit, type OpenWorldResult, type WorldBoxRequest, type WorldSummary } from '../../../shared/worlds';
 import { blockName } from '../structure-editor/blocks';
@@ -16,6 +17,8 @@ import { notifyStructureSaved } from '../structure-editor/shared-state';
 import { finishWorldImport, useWorldImport } from './store';
 import { boxOf, countByName, FIELDS, parseCoordinate, startAt, zoomAt, type Field, type Fields, type MapView } from './view';
 import { WorldMap } from './WorldMap';
+import { WorldEnvironment } from './WorldEnvironment';
+import { worldClimate } from './environment';
 
 type World = Extract<OpenWorldResult, { ok: true }>;
 const EMPTY: Fields = { x1: '', x2: '', y1: '-64', y2: '319', z1: '', z2: '' };
@@ -52,6 +55,8 @@ function WorldImportDialog() {
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<{ key: string; request: WorldBoxRequest; summary: WorldSummary; report: BlockReport } | null>(null);
   const [name, setName] = useState('');
+  const [tint, setTint] = useState<BiomePreset>();
+  const [sync, setSync] = useState(false);
 
   // 关掉对话框就关掉存档，不占着文件
   const current = useRef<string | null>(null);
@@ -73,6 +78,8 @@ function WorldImportDialog() {
   const load = useCallback((x: number, z: number) => window.allay.worlds!.tile({ world: place!, save, dimension, x, z, minY, maxY }), [place, save, dimension, minY, maxY]);
 
   const show = (w: World, s: number, d: number) => {
+    setTint(undefined);
+    setSync(false);
     setSave(s);
     setDimension(d);
     const target = w.saves[s]!.dimensions[d]!;
@@ -115,11 +122,14 @@ function WorldImportDialog() {
   };
   const run = async () => {
     if (!result || !name.trim()) return;
+    const project = useProjectStore.getState();
+    const patch = sync && world && dim ? worldClimate(world.saves[save]!, dim.id, result.summary, tint) : null;
     setBusy('import');
     setError(null);
-    const r = await api!.import(result.request, name.trim()).catch(() => ({ ok: false, error: 'failed' }) as const);
+    const r = await api!.import(tint ? { ...result.request, tint } : result.request, name.trim()).catch(() => ({ ok: false, error: 'failed' }) as const);
     setBusy(null);
     if (!r.ok) return failed(r.error);
+    if (patch && project.template === useProjectStore.getState().template && project.revision === useProjectStore.getState().revision) project.patchShader(patch);
     notifyStructureSaved();
     finishWorldImport(r.structure.id);
   };
@@ -284,6 +294,7 @@ function WorldImportDialog() {
               )}
               {result && (
                 <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 text-xs" tabIndex={0} role="region" aria-label={t('worldImport.blocks')} data-testid="world-summary">
+                  <WorldEnvironment save={world.saves[save]!} dimension={dim.id} summary={result.summary} tint={tint} sync={sync} onTint={setTint} onSync={setSync} />
                   {(result.report.problems.length > 0 || result.report.untinted.length > 0) && (
                     <section className="flex flex-col gap-1 rounded-md bg-control p-2" data-testid="world-unsupported">
                       {result.report.problems.length > 0 && (

@@ -11,17 +11,20 @@ import { registerCore } from './app/core';
 import { applyThemeToDocument } from './app/useThemeSync';
 import { initI18n, resolveLanguage, setSystemLocale } from './i18n';
 import { loadInitialTemplate } from './features/templates/actions';
+import { startTemplateRecents } from './features/gallery/collections';
 import { invalidateShaderCache, onShaderMissing } from './engine-host/shaders';
 import { previewEngine } from './features/preview/previewEngine';
 import { offerRecovery } from './features/project/offerRecovery';
 import { startRecovery } from './features/project/recovery';
+import { startEditorDrafts } from './features/drafts/controller';
+import { offerEditorDrafts } from './features/drafts/EditorDraftDialog';
 import { startShaderPersistence } from './features/shaders/state';
 import { installTestHooks } from './test-hooks';
 import { previewAudio } from './audio/app-audio';
 import { startSoundLibrary } from './audio/sound-library';
 import { useResourceStore } from './stores/resourceStore';
 import { useProjectStore } from './stores/projectStore';
-import { flushShaderSettings, useUiStore } from './stores/uiStore';
+import { flushEditorSettings, flushShaderSettings, useUiStore } from './stores/uiStore';
 import { refreshSupporters } from './stores/supporterStore';
 
 async function bootstrap(): Promise<void> {
@@ -46,6 +49,7 @@ async function bootstrap(): Promise<void> {
     if (shader?.enabled && shader.packId === id) previewEngine.retry();
   });
   window.addEventListener('beforeunload', flushShaderSettings);
+  window.addEventListener('beforeunload', flushEditorSettings);
   // 先拿到资源栈（和它的 stamp）再装载模板，免得用空栈白装一次
   useResourceStore.getState().replace(resources);
   window.allay.resources.onChanged((next) => useResourceStore.getState().replace(next));
@@ -70,6 +74,8 @@ async function bootstrap(): Promise<void> {
 
   // 初始模板装好之后才开始记没保存的改动（装它本身不算）
   void initial.then(startRecovery);
+  if (webgl2) void initial.then(startTemplateRecents);
+  if (webgl2) void initial.then(startEditorDrafts);
 
   // 设置可能在别处被改（以后的设置对话框、测试），以主进程推来的为准
   window.allay.settings.onChanged((next) => useUiStore.getState().replace(next));
@@ -103,7 +109,8 @@ async function bootstrap(): Promise<void> {
     })
     .catch((error: unknown) => console.error('[recovery] offer failed', error))
     .then(() => window.allay.host.ready())
-    .catch((error: unknown) => console.error('[startup] ready signal failed', error));
+    .catch((error: unknown) => console.error('[startup] ready signal failed', error))
+    .then(() => { if (webgl2) void offerEditorDrafts(); });
 }
 
 void bootstrap();
