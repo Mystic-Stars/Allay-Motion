@@ -9,6 +9,16 @@
 5. 点分镜卡片跳到该镜头。缩略图使用正式分镜下该镜头的中间输出帧，分页按需生成，播放和导出期间暂停更新。降帧率后若某个极短的镜头不占任何输出帧，会提示「无输出帧」。这类镜头也不会进入导出队列。
 6. 导出时可选一个镜头，或将分镜逐段加入队列。队列单批最多 20 项，超过剩余容量时可以填写起止镜头编号，分批加入。同时有多条分镜轨时按非隐藏场景的切点并集划分。相邻片段不重复边界帧，最后一段包含动画末帧。单独预览、换角度看和播放头位置均不改导出分镜。
 
+## 同时对照两个机位
+
+在「多机位分镜」的缩略图下点「打开机位对照窗」。主画布继续显示原视角，小窗默认选另一台机位。主画布正固定在分镜以外的机位时，小窗会先选「跟随分镜」。小窗里的下拉菜单可以随时固定在任一机位，或跟着切点切换。角上的时间码对应已经画出的帧，跟随分镜时也显示该帧的机位名。
+
+小窗默认关闭。打开后可以切去编辑角色、移动播放头或播放动画。拖动标题栏左侧的移动按钮，或让该按钮获得焦点后用方向键移动，按住 Shift 加速。双击移动按钮或按 Home 复位。右侧可以放大、缩小和关闭。换工程、删除目标场景或移除所看的机位会自动关闭小窗。
+
+小窗单独使用一个预览 Worker，复用动画脚本授权检查和分层预览设置。画布最长边为 512 像素，沿用工程画幅和时间轴。打开高质量预览后也按 8 子帧采样。高负载下只保留最新待画时刻。打开导出对话框、导出期间或关闭小窗时释放该 Worker。机位选择、窗口位置和代理几何都不写进工程、历史或导出参数。
+
+在[质量检查](qa.md)里，遇到切到另一个机位、最多两帧又切回来的闪切，可直接对照原机位。主画布定位到中间镜头的开头，小窗固定在切回后的机位，便于判断这次短切是否有意保留。
+
 ## 文档与采样
 
 沿用动画文档原版本。三维场景组的可选 `shots` 要求同组存在 `camera`，原来的单机位文档无需迁移。示例中主机位拍摄第一秒，随后切到近景。
@@ -40,4 +50,18 @@
 
 编号 `T-ANIM-SHOTS`。单元用例见 [分镜测试](../../tests/unit/T-ANIM-SHOTS.test.ts)，像素对照见 [引擎场景测试](../../tests/engine/anim-scene3d.spec.ts)，拖动、撤销、缩略图、重开和导出区间见 [桌面场景测试](../../tests/e2e/anim-scene3d.spec.ts)。同文件的 `T-ANIM-SHOTS-EXPORT` 用 FFmpeg 输出整片和各个镜头，逐帧核对 PNG，并解码切点前后两帧的透明度与预览比较。
 
-本轮分镜专项的 12 个单元用例、1 个引擎用例和 2 个桌面用例通过。360° 快门的静态机位对照逐字节一致。24 fps 的动画共 7 帧，两个镜头分别输出 3 帧和 4 帧，按顺序拼回后每张 PNG 与整片相同。切点左右画面中心的 alpha 回读为 255 和 0，与预览一致。路径追踪的相机资格判断通过单元测试，尚未实际输出多机位路径追踪影片，也未在外部剪辑软件中检查。
+2026-12-28 的分镜专项中，12 个单元用例、1 个引擎用例和 2 个桌面用例通过。360° 快门的静态机位对照逐字节一致。24 fps 的动画共 7 帧，两个镜头分别输出 3 帧和 4 帧，按顺序拼回后每张 PNG 与整片相同。切点左右画面中心的 alpha 回读为 255 和 0，与预览一致。路径追踪的相机资格判断通过单元测试，尚未实际输出多机位路径追踪影片，也未在外部剪辑软件中检查。
+
+2026-12-29 新增的 `T-ANIM-SHOTS-MONITOR` 见[对照窗单元测试](../../tests/unit/T-ANIM-SHOTS-MONITOR.test.ts)和[对照窗桌面测试](../../tests/e2e/anim-shot-monitor.spec.ts)。6 个单元用例和上述 12 个分镜单元用例通过。桌面用例对照两块画布的像素，检查切换机位、重新选择图层、移动小窗、关闭、保存内容和实际 PNG 导出。
+
+### P1.3 对应实现
+
+| 功能 | 核对位置 |
+|---|---|
+| 场景内多个相机对象 | [机位、切点与临时视图](../../apps/desktop/src/shared/animation/shots.ts) |
+| 镜头切换轨 | [分镜轨与键盘、拖动操作](../../apps/desktop/src/renderer/features/animation/ShotTrack.tsx) |
+| 分镜缩略图列表 | [按各镜头的输出区间生成卡片](../../apps/desktop/src/renderer/features/animation/ShotCards.tsx) |
+| 独立镜头窗口 | [对照窗](../../apps/desktop/src/renderer/features/animation/ShotMonitor.tsx)和[独立预览调度](../../apps/desktop/src/renderer/features/animation/shotMonitorState.ts) |
+| 按镜头导出 | [区间量化](../../apps/desktop/src/renderer/features/export/selection.ts)和[单镜头、分批导出入口](../../apps/desktop/src/renderer/features/export/ExportRanges.tsx) |
+| 切点隔离运动模糊 | [子帧时间](../../packages/engine/src/frames.ts)和[模板层的同镜头判断](../../apps/desktop/src/shared/animation/runtime.template.js) |
+| 构图与连续性 | [五种构图](../../apps/desktop/src/renderer/features/animation/ShotEditor.tsx)、[镜头跳变与闪切检查](../../apps/desktop/src/shared/animation/quality-timeline.ts)、[对照原机位](../../apps/desktop/src/renderer/features/animation/qualityReview.ts) |

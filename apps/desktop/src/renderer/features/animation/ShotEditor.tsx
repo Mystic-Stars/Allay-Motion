@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@allay/ui/components/misc';
 import { EnumField } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
-import { CaretDown, CaretRight, FilmSlate, Plus, Scissors, Trash } from '@phosphor-icons/react';
+import { CaretDown, CaretRight, FilmSlate, MonitorPlay, Plus, Scissors, Trash } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { docDuration, resolveShared, timeShifts } from '../../../shared/animation/resolve';
@@ -19,6 +19,7 @@ import { easeEval } from './easeEval';
 import { Row } from './InspectorFields';
 import { ShotCards } from './ShotCards';
 import { editShots, seekShot, useShotSelection } from './shotTools';
+import { toggleMonitor, useShotMonitor } from './shotMonitorState';
 import { setView, soloCamera } from './stageTools';
 import { useAnimationUi } from './uiState';
 
@@ -52,6 +53,7 @@ export function ShotEditor({ doc, scene }: { doc: AnimationDoc; scene: ShotScene
   const [target, setTarget] = useState(scene.id);
   const duration = docDuration(doc);
   const { camera, id, active, preview } = useShotSelection(scene, duration);
+  const comparing = useShotMonitor((s) => s.target?.scene === scene.id);
   const board = scene.shots;
   const fps = useProjectStore((s) => s.output.fps);
   const index = useTransportStore((s) => board ? shotIndex(board, s.time, duration) : 0);
@@ -88,6 +90,10 @@ export function ShotEditor({ doc, scene }: { doc: AnimationDoc; scene: ShotScene
       {opened && <>
         {board && <>
           <ShotCards board={board} duration={duration} />
+          <Button className="h-auto min-h-control w-full whitespace-normal" size="sm" variant="secondary" aria-pressed={comparing} title={t('shotsFlow.monitor.hint')} data-testid="anim-shot-monitor"
+            onClick={() => toggleMonitor(scene.id, preview)}>
+            <MonitorPlay size={ICON.sm} />{t(comparing ? 'shotsFlow.monitor.close' : 'shotsFlow.monitor.open')}
+          </Button>
           <Row label={t('shotsFlow.shot', { n: index + 1 })}>
             <div className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate" title={cameraName(board, active)}>{cameraName(board, active)}</span>

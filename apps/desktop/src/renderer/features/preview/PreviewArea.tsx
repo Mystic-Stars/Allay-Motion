@@ -6,6 +6,7 @@ import { StageAddMenu, StageNumbers, StageTools, StageViewControls, STAGE_TOOLS_
 import { ScriptNotice } from '../animation/ScriptNotice';
 import { ProxyNotice } from '../animation/PreviewPerformance';
 import { StageOverlay } from '../animation/StageOverlay';
+import { ShotMonitor } from '../animation/ShotMonitor';
 import { CoverReference } from '../cover/CoverReference';
 import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
@@ -331,6 +332,7 @@ export function PreviewArea() {
       {/* 动画工作区：在预览里直接选中、拖动、缩放、旋转图层 */}
       {/* 改动后预览会重新装载：装载中也不卸下这一层，免得拖到一半断掉 */}
       {animation && !failed && <StageOverlay />}
+      {animation && !failed && <ShotMonitor inline={inline} />}
       {animation && !failed && <ScriptNotice />}
       {animation && !failed && <StageTools />}
       {animation && !failed && <StageNumbers />}
