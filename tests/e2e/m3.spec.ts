@@ -194,8 +194,18 @@ test('T-TPL-7 派生模板：覆盖默认值、隐藏参数、引用自带图片
   expect(await page.evaluate(() => window.__allayTest!.selectTemplate('user.e2e.sprite', '1.0.0'))).toBe(true);
   await ready(page);
   expect((await page.evaluate(() => window.__allayTest!.previewPixel(0.5, 0.5, 0.5)))[3]).toBe(0);
+  // 删除手头的模板前先确认，取消不能先删包或丢掉参数。
+  await page.evaluate(() => window.__allayTest!.setParams({ size: 6 }));
+  const remove = () => page.evaluate(() => window.__allayTest!.removeTemplate('user.e2e.sprite', '1.0.0'));
+  const cancel = remove();
+  await page.getByTestId('confirm-cancel').click();
+  expect(await cancel).toBe(false);
+  expect((await page.evaluate(() => window.__allayTest!.project())).params.size).toBe(6);
+  expect((await page.evaluate(() => window.__allayTest!.templates())).some((e) => e.id === 'user.e2e.sprite')).toBe(true);
   // 删除基模板：派生模板保留，标记为基模板缺失，不能选；当前模板换回 T1
-  expect(await page.evaluate(() => window.__allayTest!.removeTemplate('user.e2e.sprite', '1.0.0'))).toBe(true);
+  const removed = remove();
+  await page.getByTestId('confirm-discard').click();
+  expect(await removed).toBe(true);
   await ready(page);
   const list = await page.evaluate(() => window.__allayTest!.templates());
   expect(list.find((e) => e.id === 'user.e2e.logo')).toMatchObject({ baseMissing: true });

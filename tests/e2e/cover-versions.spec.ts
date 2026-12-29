@@ -49,7 +49,7 @@ test('T-COVER-25/26 横竖稿保存重开、对比切换、校对原尺寸、批
     await dispatch(page, 'animUpdateLayer', { layer, fields: { color: '#00FF00' } });
     await expect(el('project-dirty')).toBeVisible();
     await dispatch(page, 'saveProject');
-    // 这些命令发起异步操作后就返回。工程名与文件名相同，必须等保存真正完成再新建。
+    // 工程名与文件名相同，同时检查保存后已清除未保存标记。
     await expect(el('project-dirty')).toHaveCount(0);
     await expect(el('project-name')).toHaveText('Version');
     await dispatch(page, 'newProject');

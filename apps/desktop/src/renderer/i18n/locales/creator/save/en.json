@@ -18,6 +18,7 @@
     "loading": "Reading save history…",
     "failed": "Could not read save history. Check the local data folder.",
     "copy": "Open a copy",
+    "changed": "The current project changed while loading. Your latest edits were kept.",
     "stale": "The current project changed. Select a version again.",
     "protected": "The original could not be backed up and was left intact. Check disk space and folder permissions, or save to a new file.",
     "size": "{{size}} KB",

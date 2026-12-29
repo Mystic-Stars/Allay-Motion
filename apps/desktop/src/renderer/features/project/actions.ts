@@ -11,8 +11,8 @@ import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { endCodeBurst, pendingCode } from '../animation/codeText';
-import { confirmDropPaint } from '../animation/paintSession';
-import { leaveModelTool } from '../models/modelTool';
+import { confirmDropPaint, usePaintSession } from '../animation/paintSession';
+import { leaveModelTool, useModelTool } from '../models/modelTool';
 import { sourceFromDoc } from '../animation/source';
 import { keepModels } from '../models/clientModels';
 import { keepSkins } from '../skins/clientSkins';
@@ -69,12 +69,10 @@ export async function confirmDiscard(): Promise<boolean> {
   // 没画完的先问：下面选了保存也只存动画，不含画到一半的东西
   if (!(await confirmDropPaint()) || !(await leaveModelTool())) return false;
   pendingCode()?.flush();
+  if (pendingCode()) return false;
   const s = useProjectStore.getState();
   if (!hasUnsavedWork(s)) return true;
-  const unchanged = () => {
-    const now = useProjectStore.getState();
-    return now.epoch === s.epoch && now.revision === s.revision && !pendingCode();
-  };
+  const unchanged = projectGuard();
   // 无效文本只在编辑器里，写入最后合法的文档不能算作存好了。默认继续编辑。
   if (s.template?.animation?.issues.length) {
     const answer = await askChoice({
@@ -109,23 +107,63 @@ export async function confirmDiscard(): Promise<boolean> {
   if (!unchanged()) return false;
   if (answer === 'discard') return true;
   if (answer !== 'save') return false;
-  return (await saveProject())?.current ?? false;
+  return !!(await saveProject())?.current && unchanged();
+}
+
+/** 读盘和切换模板期间界面仍可编辑。绘制和建模在完成前不会增加工程修订号，需要单独核对。 */
+export function projectGuard(message?: string): () => boolean {
+  const { epoch, revision } = useProjectStore.getState();
+  const paint = usePaintSession.getState().session;
+  const model = useModelTool.getState().session;
+  return () => {
+    const now = useProjectStore.getState();
+    const drawing = usePaintSession.getState().session;
+    const modeling = useModelTool.getState().session;
+    if (now.epoch === epoch && now.revision === revision && !pendingCode() &&
+      (!drawing || drawing === paint) && (!modeling || modeling === model)) return true;
+    if (message) notify('error', t(message));
+    return false;
+  };
+}
+
+// 快捷键、菜单、文件关联可以同时发起请求。旧读盘即使先返回，也不能替后来的一次选择做决定。
+let latestOpen = 0;
+function openGuard(request: number, message: string): () => boolean {
+  const unchanged = projectGuard(message);
+  return () => request === latestOpen && unchanged();
+}
+
+async function confirmReplacement() {
+  const request = ++latestOpen;
+  if (!(await confirmDiscard()) || request !== latestOpen) return null;
+  return openGuard(request, 'saveFlow.changed');
 }
 
 export async function newProject(): Promise<void> {
-  if (!(await confirmDiscard())) return;
+  const current = await confirmReplacement();
+  if (!current?.()) return;
   const entries = await useTemplateStore.getState().refresh();
   const flagship = entries.filter((e) => e.id === DEFAULT_TEMPLATE_ID).at(-1) ?? entries.find((e) => !e.baseMissing);
-  if (!flagship) return;
+  if (!flagship || !current()) return;
   const template = await readTemplate(flagship.id, flagship.version);
-  if (!template) return;
+  if (!template || !current()) return;
   useProjectStore.getState().reset({ template, name: null, handle: null, locale: i18next.language });
   clearHistory();
   previewEngine.retry();
 }
 
-export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false, exact?: () => boolean, confirmIfCurrent?: () => boolean): Promise<boolean> {
-  if (result.canceled) return false;
+interface OpenOptions {
+  recovered?: boolean;
+  /** 历史版本和工程包必须精确匹配，普通文件仍能临时预览可用版本。 */
+  exact?: boolean;
+  current?: () => boolean;
+  /** 恢复副本先检查文件和模板，再确认是否放弃当前工程。 */
+  confirm?: boolean;
+}
+
+export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, options: OpenOptions = {}): Promise<boolean> {
+  const { recovered = false, exact = false, current = projectGuard(), confirm = false } = options;
+  if (result.canceled || !current()) return false;
   if (!result.ok) {
     notify('error', t(`project.errors.${result.error}`));
     return false;
@@ -139,10 +177,12 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
     if (data.assetSource) template.assets = data.assetSource;
   } else {
     const entries = await useTemplateStore.getState().refresh();
+    if (!current()) return false;
     // 同一个版本优先，没有就用同一个 id 的最高版本（模板升级后工程照常可用）
     const versions = entries.filter((e) => e.id === data.template.id && !e.baseMissing).map((e) => e.version).sort(compareVersionStrings);
     const version = versions.includes(data.template.version) ? data.template.version : exact ? undefined : versions.at(-1);
     template = version ? await readTemplate(data.template.id, version) : null;
+    if (!current()) return false;
     if (!template) {
       notify('error', t('project.errors.templateMissing', { id: data.template.id, version: data.template.version }));
       return false;
@@ -157,9 +197,7 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
   }
   if (data.mediaHints) template = { ...template, mediaHints: data.mediaHints };
   template = keepTemplateValues(template, data, params);
-  if (exact && !exact()) return false;
-  // 恢复草稿时先确认文件和模板都读得出，再询问是否放下手头的工程。
-  if (confirmIfCurrent && (!confirmIfCurrent() || !(await confirmDiscard()) || !confirmIfCurrent())) return false;
+  if (!current() || (confirm && (!(await confirmDiscard()) || !current()))) return false;
   // 旧工程沿用全局设定，有光影设定时以工程的为准。
   useProjectStore.getState().reset({
     template,
@@ -177,11 +215,13 @@ export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResu
   if (data.animation?.cover) selectCover(data.animation);
   useUiStore.getState().setEditor({ background: data.preview.background, ...(!data.animation ? { spatialAudio: data.audio?.spatial ?? false } : {}) });
   // 先启动扫描使旧包缓存失效，再让预览读取新工程引用的内容。
+  const openedEpoch = useProjectStore.getState().epoch;
   const shaderNotices = openedShaderNotices(data.shader);
   previewEngine.retry();
   // 通知同一时刻只有一条（新的替换旧的）：几条提示合成一条，光影替换、缺光影包、素材不同同时可见；
   // 缺图片是错误，放在最前面、整条按错误显示
   const infos = await shaderNotices;
+  if (useProjectStore.getState().epoch !== openedEpoch) return false;
   if (template.offlineStructures) infos.push(t('editor.structure.missing'));
   if (data.template.version !== template.ref.version) infos.push(t('mediaFlow.templateChanged', { from: data.template.version, to: template.ref.version }));
   if (result.missingSkins.length) infos.push(t('mediaFlow.missingSkin', { count: result.missingSkins.length }));
@@ -207,60 +247,50 @@ async function missingStructures(defs: readonly ParamDef[], params: Readonly<Rec
   return Object.fromEntries(keys.filter((k) => !user.has(params[k] as string)).map((k) => [k, params[k] as string]));
 }
 
-export async function openProject(): Promise<boolean> {
-  if (!(await confirmDiscard())) return false;
-  return applyOpened(await window.allay.project.open());
+async function replaceFromFile(read: () => Promise<ProjectOpenResult>): Promise<boolean> {
+  const current = await confirmReplacement();
+  if (!current?.()) return false;
+  return applyOpened(await read(), { current });
+}
+
+export function openProject(): Promise<boolean> {
+  return replaceFromFile(() => window.allay.project.open());
 }
 
 /** 双击关联的 .allay（M8）：主进程经命令通道发来一次性令牌，路径不经过界面 */
-export async function openAssociatedProject(token: string): Promise<boolean> {
-  if (!(await confirmDiscard())) return false;
-  return applyOpened(await window.allay.project.openRequested(token));
+export function openAssociatedProject(token: string): Promise<boolean> {
+  return replaceFromFile(() => window.allay.project.openRequested(token));
 }
 
 /** 按列表中选定的编号恢复。读取期间改了当前稿、写盘失败或切到其他工程都要保留原记录。 */
 export async function restoreRecovery(id: string): Promise<boolean> {
   pendingCode()?.flush();
   const before = useProjectStore.getState();
-  const current = (offset: number) => {
-    const now = useProjectStore.getState();
-    return now.epoch === before.epoch + offset && now.revision === before.revision + offset && !pendingCode();
-  };
-  const unchanged = () => {
-    if (current(0)) return true;
-    notify('error', t('saveFlow.stale'));
-    return false;
-  };
+  const current = openGuard(++latestOpen, 'saveFlow.stale');
   const result = await window.allay.project.restoreRecovery(id);
-  if (!unchanged() || !(await applyOpened(result, true, undefined, unchanged))) return false;
+  if (!(await applyOpened(result, { recovered: true, current, confirm: true }))) return false;
   // reset 会让 epoch 和 revision 各加一。即使在启动光影扫描或写盘期间又换了工程也不能误清理。
-  if (current(1) && await checkpointRecoveredProject() && current(1)) {
+  const restored = () => {
+    const now = useProjectStore.getState();
+    return now.epoch === before.epoch + 1 && now.revision === before.revision + 1 && !pendingCode();
+  };
+  if (restored() && await checkpointRecoveredProject() && restored()) {
     if (!await window.allay.project.discardRecovery(id)) notify('error', t('saveFlow.keepPending'));
   }
   return true;
 }
 
-export async function openRecent(id: string): Promise<boolean> {
-  if (!(await confirmDiscard())) return false;
-  return applyOpened(await window.allay.project.openRecent(id));
+export function openRecent(id: string): Promise<boolean> {
+  return replaceFromFile(() => window.allay.project.openRecent(id));
 }
 
 /** 有可能先保存了当前稿，因此在确认前先把选中的历史版本读出来。 */
 export async function openProjectVersion(handle: string, id: string): Promise<boolean> {
-  const initial = useProjectStore.getState();
-  if (handle !== initial.handle) return false;
+  if (handle !== useProjectStore.getState().handle) return false;
+  pendingCode()?.flush();
+  const current = openGuard(++latestOpen, 'saveFlow.stale');
   const result = await window.allay.project.openVersion(handle, id);
-  if (!result.ok) return applyOpened(result);
-  if (!(await confirmDiscard())) return false;
-  const now = useProjectStore.getState();
-  if (initial.epoch !== now.epoch || initial.revision !== now.revision) {
-    notify('error', t('saveFlow.stale'));
-    return false;
-  }
-  return applyOpened(result, true, () => {
-    const current = useProjectStore.getState();
-    return initial.epoch === current.epoch && initial.revision === current.revision;
-  });
+  return applyOpened(result, { recovered: true, exact: true, current, confirm: true });
 }
 
 /**

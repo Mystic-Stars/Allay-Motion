@@ -49,6 +49,52 @@ test.afterEach(async () => {
   removeUserDataDir(dir);
 });
 
+test('T-ARC-9 打开请求返回前继续编辑，保留修改、撤销和磁盘上的原稿', async () => {
+  const { app, page } = await launch();
+  const original = join(dir, 'slow.allay');
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = (() => Promise.resolve({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog;
+    (dialog as unknown as Record<string, unknown>).showOpenDialog = () => new Promise((resolve) => {
+      (globalThis as { finishOpen?: () => void }).finishOpen = () => resolve({ canceled: false, filePaths: [path] });
+    });
+  }, original);
+  await edit(page, 20);
+  await page.evaluate(() => window.__allayTest!.dispatch('saveProject'));
+  await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+  const bytes = readFileSync(original);
+  const opening = page.evaluate(() => window.__allayTest!.dispatch('openProject'));
+  await expect.poll(() => app.evaluate(() => !!(globalThis as { finishOpen?: () => void }).finishOpen)).toBe(true);
+  await edit(page, 27);
+  await app.evaluate(() => (globalThis as { finishOpen?: () => void }).finishOpen!());
+  expect(await opening).toMatchObject({ ok: true });
+  await expect(page.getByTestId('notice')).toContainText(/project changed|当前工程有变化/);
+  expect(await cols(page)).toBe(27);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await expect.poll(() => existsSync(currentCopy(dir))).toBe(true);
+  await page.evaluate(() => window.__allayTest!.dispatch('undo'));
+  expect(await cols(page)).toBe(20);
+  expect(readFileSync(original)).toEqual(bytes);
+});
+
+test('T-ARC-9 连续等待保存、新建、打开，每个命令完成时都能读到对应的工程', async () => {
+  const file = join(dir, 'ordered.allay');
+  const { page } = await launch({ ALLAY_E2E_PROJECT_PATH: file });
+  await edit(page, 26);
+  const results = await page.evaluate(async () => {
+    const api = window.__allayTest!;
+    const steps = [];
+    for (const id of ['saveProject', 'newProject', 'openProject']) {
+      const { ok } = await api.dispatch(id);
+      steps.push({ ok, value: api.project().params.cols });
+    }
+    return steps;
+  });
+  expect(results).toEqual([{ ok: true, value: 26 }, { ok: true, value: 12 }, { ok: true, value: 26 }]);
+  expect(JSON.parse(readFileSync(file, 'utf8')).params.cols).toBe(26);
+  await expect(page.getByTestId('project-name')).toHaveText('ordered');
+  await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+});
+
 test('T-ARC-11 从文件菜单打开保存历史，取消保持改动，恢复的副本另存且原稿不变', async () => {
   const original = join(dir, 'original.allay');
   const copy = join(dir, 'copy.allay');
