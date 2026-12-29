@@ -1,8 +1,10 @@
 // 场景有自己的镜头，成就卡在场景外锁定画面。全片镜头、已有角色和已有的灯不参与改写。
 import type { z } from 'zod';
 import { round } from './edit';
-import { duelTimes, eventEnd, eventTime, miningTimes } from './event-cues';
-import { CONTACT, duelMotion, EVENT_UNIT as U, eventTrack, HIT_POSES, minerMotion, MINER, ORE } from './event-motion';
+import { duelTimes, eventEnd, eventTime, miningTimes, stepSpeed } from './event-cues';
+import { contactLayout } from './event-contact';
+import { duelMotion, EVENT_UNIT as U, eventTrack, HIT_POSES, minerMotion, MINER, ORE } from './event-motion';
+import { hotbarLayers } from './event-inventory';
 import type { DuelPlan, EventSequence, MiningPlan } from './event-plan';
 import { LayerSchema, type CameraMotion, type Layer, type Perspective } from './schema';
 
@@ -10,7 +12,7 @@ type Fields<T> = T extends unknown ? Omit<T, 'id' | 'name' | 'parent'> : never;
 type LayerFields = Fields<z.input<typeof LayerSchema>>;
 type Player = Extract<Layer, { type: 'player' }>;
 export type EventActor = Pick<Player, 'skin' | 'expression' | 'armor' | 'cape' | 'textures'>;
-type Place = (key: string, values: LayerFields, title?: string, parent?: string) => string;
+export type Place = (key: string, values: LayerFields, title?: string, parent?: string) => string;
 
 /** 按实际横纵比算能同时容下两人的距离。横版至少留一点头顶、脚底的空间，竖版以两人的间距决定。 */
 function sceneCamera({ plan, aspect }: EventSequence): Perspective {
@@ -19,23 +21,26 @@ function sceneCamera({ plan, aspect }: EventSequence): Perspective {
   const lens = 0.5 / Math.tan(fov * Math.PI / 360);
   const base = 1080 / Math.min(1, aspect) * lens;
   const keys: CameraMotion['keys'] = [];
-  const shot = (time: number, span: number, x: number, arc: number, down: number, roll = 0) => {
-    const distance = Math.max(3.6, span / aspect) * U * lens;
+  const side = plan.kind === 'duel' && plan.pairing?.reverse ? -1 : 1;
+  const shot = (time: number, span: number, x: number, arc: number, down: number, roll = 0, height = 3.6) => {
+    const distance = Math.max(height, span / aspect) * U * lens;
     keys.push({
-      t: eventTime(plan, time), x: round(x * U), y: round(distance * Math.tan(down * Math.PI / 180)), z: round(distance - base),
+      t: eventTime(plan, time), x: round(side * x * U), y: round(distance * Math.tan(down * Math.PI / 180)), z: round(distance - base),
       pitch: -down, yaw: 0, roll, orbit: plan.camera === 'arc' ? arc : 0, fov,
     });
   };
   if (plan.kind === 'duel') {
     const t = duelTimes(plan);
+    const layout = contactLayout(plan);
+    const clearance = Math.max(0, 2 * layout.guard - 1.56);
     const full = plan.distance + 2.5;
-    const wide = 4.8 + plan.knockback;
+    const wide = 4.8 + plan.knockback + clearance;
     if (plan.camera === 'steady') shot(0, Math.max(full, wide + plan.knockback), 0, 0, 7);
     else {
       shot(0, full, 0, -13, 9);
       shot(t.draw, full * 0.56 + 1.8, 0, -5, 7);
-      shot(t.guard - 0.06, 4.35, 0, 4, 4);
-      shot(t.guard + 0.03, 4.1, -0.03, 5, 3, -2);
+      shot(t.guard - 0.06, 4.35 + clearance, 0, 4, 4);
+      shot(t.guard + 0.03, 4.1 + clearance, -0.03, 5, 3, -2);
       shot(t.guard + 0.29, wide, plan.knockback * 0.45, 9, 8);
       shot(t.roll + 0.14, wide, plan.knockback * 0.46, 13, 9);
       if (plan.ending !== 'roll') {
@@ -46,8 +51,16 @@ function sceneCamera({ plan, aspect }: EventSequence): Perspective {
     }
   } else {
     const t = miningTimes(plan);
-    shot(0, 5.8, 0, -16, 10);
-    if (plan.camera !== 'steady') {
+    const punch = plan.quickZoom && plan.camera !== 'steady';
+    shot(0, 5.8, 0, -16, 10, 0, punch ? 4.6 : 3.6);
+    if (punch) {
+      shot(t.fracture, 4.9, 0, 2, 8, -1, 4.1);
+      shot(t.pickup, 4.7, -0.18, 10, 9, 0, 4.1);
+      shot(t.reward, 4.7, -0.18, 11, 8, 0, 4.1);
+      shot(t.reward + 0.23, 3.25, -0.53, 15, 4, 0, 3.05);
+      shot(t.fly, 3.35, -0.56, 14, 4, 0, 3.12);
+      shot(t.end, 5.7, -0.18, 6, 6, 0, 4.5);
+    } else if (plan.camera !== 'steady') {
       shot(t.fracture, 3.9, 0.1, 5, 6, -1);
       shot(t.pickup, 4.6, -0.14, 14, 11);
       shot(t.reward + 0.32, 5.4, -0.18, 13, 7);
@@ -59,26 +72,34 @@ function sceneCamera({ plan, aspect }: EventSequence): Perspective {
 
 function combat(place: Place, plan: DuelPlan, lead: EventActor, rival: EventActor) {
   const t = duelTimes(plan);
+  const layout = contactLayout(plan);
   place('lead', { type: 'player', ...lead, size: U, action: 'still', tagColor: 'blue', items: { mainHand: plan.weapon }, props: duelMotion(plan, false) });
   place('rival', {
     type: 'player', ...rival, size: U, action: 'still', tagColor: 'rose',
     items: { mainHand: plan.rivalWeapon, ...(plan.shield && { offHand: 'minecraft:shield' }) }, props: duelMotion(plan, true),
   });
+  const contact = { x: layout.blockX(HIT_POSES[plan.target].x) * U, y: HIT_POSES[plan.target].y * U, z: !plan.shield && plan.pairing ? 0 : layout.side * U * 0.24 };
+  const anchor = plan.pairing && place('contact', {
+    type: 'null', tagColor: 'amber', from: eventTime(plan, t.guard), to: eventTime(plan, t.shove), props: contact,
+  }, plan.shield ? 'shieldContact' : 'weaponContact');
   if (!plan.particles) return;
-  const flash = (key: string, hit: number, x: number, color: string) => {
+  const flash = (key: string, hit: number, where: typeof contact, color: string) => {
     const from = eventTime(plan, hit);
-    const where = { x: x * U, y: HIT_POSES[plan.target].y * U, z: Math.sign(x) * U * 0.24 };
+    const rate = stepSpeed(plan, key === 'guard-fx' ? 'guard' : 'counter');
+    const follow = anchor && key === 'guard-fx' ? {
+      links: { x: { source: anchor, prop: 'x' }, y: { source: anchor, prop: 'y' }, z: { source: anchor, prop: 'z' } },
+    } as const : {};
     place(key, {
-      type: 'fx', kind: 'crit', from, to: eventTime(plan, hit + 0.58), count: 26, size: 29, color, seed: 23,
-      speed: 490 * plan.speed, gravity: 1050 * plan.speed ** 2, life: 0.36 / plan.speed, props: { ...where, emission: 1.75 },
+      type: 'fx', kind: 'crit', ...follow, from, to: eventTime(plan, hit + 0.58), count: 26, size: 29, color, seed: 23,
+      speed: 490 * rate, gravity: 1050 * rate ** 2, life: 0.36 / rate, props: { ...where, emission: 1.75 },
     }, 'sparks');
     place(`${key}-light`, {
-      type: 'light', kind: 'point', from, to: eventTime(plan, hit + 0.2), color, range: 2.6 * U,
+      type: 'light', kind: 'point', ...follow, from, to: eventTime(plan, hit + 0.2), color, range: 2.6 * U,
       props: { ...where, intensity: eventTrack(plan, [[hit, 4, 'quadOut'], [hit + 0.2, 0]]) },
     }, 'flash');
   };
-  flash('guard-fx', t.guard, HIT_POSES[plan.target].x, '#FFCB67');
-  if (plan.ending !== 'roll') flash('counter-fx', t.counter, -CONTACT + 0.25, '#9FE8FF');
+  flash('guard-fx', t.guard, contact, '#FFCB67');
+  if (plan.ending !== 'roll') flash('counter-fx', t.counter, { x: layout.counterX * U, y: contact.y, z: -layout.side * U * 0.24 }, '#9FE8FF');
 }
 
 function mining(place: Place, plan: MiningPlan, lead: EventActor) {
@@ -86,6 +107,7 @@ function mining(place: Place, plan: MiningPlan, lead: EventActor) {
   const miner = place('lead', { type: 'player', ...lead, size: U, action: 'still', tagColor: 'blue', items: { mainHand: plan.tool }, props: minerMotion(plan) }, 'miner');
   const dt = (v: number) => eventTime(plan, v);
   const fracture = dt(t.fracture);
+  const rate = stepSpeed(plan, 'fracture');
   const where = { x: ORE * U, y: -0.5 * U };
   // 引擎里同一层开启 shatter 后没有裂纹。前后两层在碎开的那一刻交接，只画一份。
   place('ore', {
@@ -95,19 +117,23 @@ function mining(place: Place, plan: MiningPlan, lead: EventActor) {
   place('fragments', {
     type: 'block', block: plan.block, size: U, from: fracture, to: dt(t.fracture + 0.81), props: where,
     shatter: {
-      at: 0, pieces: plan.pieces, speed: 365 * plan.speed, lift: 290 * plan.speed, spin: 500 * plan.speed,
-      gravity: 2100 * plan.speed ** 2, ground: -U, bounce: 0.24, life: 0.79 / plan.speed, seed: 47,
+      at: 0, pieces: plan.pieces, speed: 365 * rate, lift: 290 * rate, spin: 500 * rate,
+      gravity: 2100 * rate ** 2, ground: -U, bounce: 0.24, life: 0.79 / rate, seed: 47,
     },
   });
   if (plan.particles) {
-    t.strikes.forEach((hit, i) => place(`chip-${i + 1}`, {
-      type: 'fx', kind: 'debris', block: plan.block, from: dt(hit), to: dt(hit + 0.57), seed: 15 + i,
-      count: 10, size: 12, radius: 37, life: 0.46 / plan.speed, speed: 250 * plan.speed, gravity: 1600 * plan.speed ** 2,
-      rest: 0.83 * U, props: { x: (ORE - 0.42) * U, y: -0.17 * U, z: 0.25 * U },
-    }, 'chips'));
+    t.strikes.forEach((hit, i) => {
+      const chipRate = i === t.strikes.length - 1 ? rate : stepSpeed(plan, 'tap');
+      place(`chip-${i + 1}`, {
+        type: 'fx', kind: 'debris', block: plan.block, from: dt(hit), to: dt(hit + 0.57), seed: 15 + i,
+        count: 10, size: 12, radius: 37, life: 0.46 / chipRate, speed: 250 * chipRate, gravity: 1600 * chipRate ** 2,
+        rest: 0.83 * U, props: { x: (ORE - 0.42) * U, y: -0.17 * U, z: 0.25 * U },
+      }, 'chips');
+    });
+    const rewardRate = stepSpeed(plan, 'reward');
     place('stars', {
       type: 'fx', kind: 'happy', from: dt(t.reward), to: dt(t.reward + 0.9), color: '#CDFF8A',
-      radius: 78, count: 18, emit: 0.22 / plan.speed, life: 0.5 / plan.speed,
+      radius: 78, count: 18, emit: 0.22 / rewardRate, life: 0.5 / rewardRate,
       props: { x: MINER * U, y: 0.88 * U, emission: 1.4 },
     });
   }
@@ -123,8 +149,8 @@ function mining(place: Place, plan: MiningPlan, lead: EventActor) {
     },
   });
   place('held', {
-    type: 'item', item: plan.loot, size: 0.4 * U, attach: 'rightHand', from: dt(b), to: dt(b + 0.96),
-    props: { y: 0.09 * U, emission: 0.43, scale: eventTrack(plan, [[b, 1], [b + 0.74, 1, 'quadIn'], [b + 0.96, 0]]) },
+    type: 'item', item: plan.loot, size: 0.4 * U, attach: 'rightHand', from: dt(b), to: dt(plan.hotbar ? t.fly : b + 0.96),
+    props: plan.hotbar ? { emission: 0.43 } : { y: 0.09 * U, emission: 0.43, scale: eventTrack(plan, [[b, 1], [b + 0.74, 1, 'quadIn'], [b + 0.96, 0]]) },
   }, 'held', miner);
 }
 
@@ -157,8 +183,9 @@ export function eventLayers(id: string, settings: EventSequence, lead: EventActo
     layers.push(layer);
     return layer.id;
   };
+  const camera = sceneCamera(settings);
   place('scene', {
-    type: 'group', composite: true, scene3d: true, camera: sceneCamera(settings), from: root.from, to: root.to,
+    type: 'group', composite: true, scene3d: true, camera, from: root.from, to: root.to,
     ...(plan.backdrop && {
       look: {
         sky: { top: '#1A3154', horizon: '#FFCFAD', ground: '#394657', sunGlow: 0.35, cloudColor: '#B398A6', curve: 0.42 },
@@ -180,6 +207,7 @@ export function eventLayers(id: string, settings: EventSequence, lead: EventActo
   else {
     mining(place, plan, lead);
     achievement(place, plan, id, settings.aspect, name);
+    if (plan.hotbar) hotbarLayers(place, plan, id, settings.aspect, camera);
   }
   return layers;
 }

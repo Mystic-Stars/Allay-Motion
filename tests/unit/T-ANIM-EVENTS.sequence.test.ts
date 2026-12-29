@@ -174,7 +174,15 @@ describe('T-ANIM-EVENTS 事件时序', () => {
     for (const aspect of [16 / 9, 9 / 16, 1]) {
       const width = 1080 * Math.max(1, aspect);
       const height = 1080 / Math.min(1, aspect);
-      for (const plan of [duel(), { ...duel(), distance: 12, impact: 0.85, knockback: 3.5 }, { ...duel(), distance: 3, impact: 2.5, knockback: 0.75 }, mine()]) {
+      const plans: EventPlan[] = [
+        duel(), { ...duel(), distance: 12, impact: 0.85, knockback: 3.5 },
+        { ...duel(), distance: 3, impact: 2.5, knockback: 0.75 }, mine(),
+        { ...duel(), distance: 12, impact: 0.85, knockback: 3.5, shield: false,
+          pairing: { attack: 'thrust', reverse: true, reach: 1.35, rivalReach: 1.35 },
+          stepSpeeds: { dash: 0.5, draw: 1.5, slash: 0.5, guard: 1.5, shove: 0.5, roll: 1.5 } },
+        { ...defaultMining(0.25, 'Diamond'), hotbar: { slot: 9, travel: 1.3 }, stepSpeeds: { pickup: 1.5, reward: 0.5, fly: 1.5 } },
+      ];
+      for (const plan of plans) {
         const doc = resolveDoc(previewEvent(base(), request(plan), { width, height }, 'en', name)!);
         const scene = doc.layers.find((l) => l.type === 'group' && l.scene3d);
         if (scene?.type !== 'group' || !scene.camera?.motion) throw new Error('missing camera');

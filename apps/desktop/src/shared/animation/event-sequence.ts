@@ -1,5 +1,5 @@
 // 事件编排的事务：只替换自己原样生成的内容。重新生成对不上时仍允许用原参数另建一组。
-import { eventCues, eventEnd } from './event-cues';
+import { eventCaption, eventCues, eventEnd } from './event-cues';
 import { EventGroupId, EventInputSchema, type EventInput, type EventSequence } from './event-plan';
 import { eventLayers, type EventActor } from './event-scene';
 import type { Marker } from './markers';
@@ -38,7 +38,10 @@ function parts(id: string, settings: EventSequence, lead: EventActor, rival: Eve
   const sounds: AnimSound[] = [];
   for (const cue of eventCues(plan)) {
     const key = id + '-' + cue.key;
-    if (plan.markers) markers.push({ id: key, t: cue.at, label: name(cue.label), tagColor: plan.kind === 'duel' ? 'violet' : 'green' });
+    if (plan.markers) markers.push({
+      id: key, t: cue.at, label: name(eventCaption(plan, cue.label, true)),
+      tagColor: plan.kind === 'mine' ? 'green' : plan.pairing && cue.label === 'guard' ? 'amber' : 'violet',
+    });
     if (plan.sound && cue.sound) sounds.push(AnimSoundSchema.parse({ id: key, at: cue.at, sound: cue.sound, gain: cue.gain, rate: cue.rate }));
   }
   return { layers, markers, sounds };

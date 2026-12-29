@@ -3,6 +3,7 @@ import { gait, lowestPoint, type Row } from './clip-build';
 import { BUILTIN_CLIPS } from './clip-library';
 import { mirrorTracks } from './clips';
 import { round } from './edit';
+import { contactLayout } from './event-contact';
 import { duelTimes, eventTime, miningTimes } from './event-cues';
 import type { DuelPlan, EventPlan, MiningPlan } from './event-plan';
 import type { AnimEasing, AnimProp, ClipKey, ClipTracks, Layer } from './schema';
@@ -23,9 +24,10 @@ export const HIT_POSES = {
     block: { leftArmX: -21, leftArmY: 14, leftElbow: 12 },
   },
 };
-export const CONTACT = 0.78;
 export const MINER = -0.82;
 export const ORE = 0.68;
+/** 掉落物离手前的定姿，投影到物品栏用同一个姿势。 */
+export const CATCH_POSE = { rightArmX: -43, rightArmZ: 0, rightArmY: -8, rightElbow: 66, rotX: 0, rotZ: 0 };
 
 type Tracks = Partial<Record<AnimProp, Row[]>>;
 type Pose = Partial<Record<AnimProp, number>>;
@@ -76,11 +78,12 @@ class Actor {
   }
 
   props(plan: EventPlan, yaw: number): Layer['props'] {
-    const out: Layer['props'] = { rotY: yaw };
+    const side = plan.kind === 'duel' && plan.pairing?.reverse ? -1 : 1;
+    const out: Layer['props'] = { rotY: yaw * side };
     for (const [prop, list] of Object.entries(this.rows) as [AnimProp, Row[]][]) {
       // 两段共用边界时刻时以后写的姿势为准。速度很快时也不产生重复时刻。
       const rows = [...new Map(list.map((r) => [eventTime(plan, r[0]), r])).values()].sort((a, b) => a[0] - b[0]);
-      out[prop] = eventTrack(plan, rows, isPosition(prop) ? EVENT_UNIT : 1);
+      out[prop] = eventTrack(plan, rows, isPosition(prop) ? EVENT_UNIT * (prop === 'y' ? 1 : side) : 1);
     }
     return out;
   }
@@ -103,10 +106,15 @@ const recoil = {
 };
 
 /** 先扭腰蓄力，挥臂过中线，握柄前转使刀尖跟住手腕。高、中、低三档同时改变进攻和架盾姿势。 */
-function sweep(actor: Actor, start: number, hit: number, contact: typeof HIT_POSES[DuelPlan['target']]) {
+function strikePose(actor: Actor, start: number, hit: number, contact: typeof HIT_POSES[DuelPlan['target']], attack: 'thrust' | 'sweep' | 'chop') {
+  const windup = attack === 'thrust'
+    ? { rightArmX: -22, rightArmY: -8, rightArmZ: 6, rightElbow: 98, mainHandRotX: 110, bodyY: 21, rotX: -4 }
+    : attack === 'chop'
+      ? { rightArmX: -159, rightArmY: -3, rightArmZ: 12, rightElbow: 36, mainHandRotX: 46, bodyY: 7, rotX: -9 }
+      : {};
   actor.pose(start, {
     ...ready, rotX: 4, bodyY: 32, headY: -12, rightArmX: -100, rightArmY: 49, rightArmZ: 26,
-    rightElbow: 57, mainHandRotX: 67, leftArmX: -74, leftElbow: 45, leftKnee: 62,
+    rightElbow: 57, mainHandRotX: 67, leftArmX: -74, leftElbow: 45, leftKnee: 62, ...windup,
   }, 'cubicIn');
   actor.pose(hit, {
     ...ready, rotX: 15, bodyY: -24, headY: 9, headX: -contact.y * 20,
@@ -116,6 +124,8 @@ function sweep(actor: Actor, start: number, hit: number, contact: typeof HIT_POS
   actor.pose(hit + 0.13, {
     ...ready, bodyY: -36, headY: 11, rightArmX: -67, rightArmY: -61, rightArmZ: -3,
     rightElbow: 32, mainHandRotX: 49, leftArmX: 16, leftLegX: -61, leftKnee: 62,
+    ...(attack === 'thrust' && { bodyY: -16, rightArmX: -39, rightArmY: -8, rightElbow: 44, mainHandRotX: 79 }),
+    ...(attack === 'chop' && { bodyY: -8, rightArmX: -27, rightArmY: -17, rightElbow: 13, mainHandRotX: 51, rotX: 24 }),
   });
   actor.pose(hit + 0.5, ready);
 }
@@ -130,41 +140,54 @@ function flash(actor: Actor, hit: number, strength: number) {
 export function duelMotion(plan: DuelPlan, rival: boolean) {
   const t = duelTimes(plan);
   const actor = new Actor();
+  const contactPlan = contactLayout(plan);
+  const { guard, counter, approach, attack } = contactPlan;
   const dir = rival ? -1 : 1;
   const start = -dir * plan.distance / 2;
-  const run = charge(plan.distance / 2 - 1.08);
+  const run = charge(plan.distance / 2 - approach);
   const stride = rival ? mirrorTracks(run.tracks) : run.tracks;
   const duration = t.guard * 0.65;
   for (let i = 0; i < run.cycles; i++) actor.clip(stride, duration * i / run.cycles, duration / run.cycles, dir);
   for (const prop of ['headY', 'rightArmY', 'leftArmY', 'rightArmZ', 'leftArmZ'] as const) actor.key(prop, duration, 0);
   actor.key('x', 0, start, 'linear');
-  actor.key('x', duration, -dir * 1.08);
-  actor.key('x', t.guard, -dir * CONTACT, 'quadOut');
+  if (stepChanged(plan)) actor.key('x', t.draw, start + (-dir * approach - start) * t.draw / duration, 'linear');
+  actor.key('x', duration, -dir * approach);
+  actor.key('x', t.guard, -dir * guard, 'quadOut');
   actor.key('mainHandScale', 0, 0.001, 'hold');
   actor.key('mainHandScale', t.draw, 0.001, 'quadOut');
   actor.key('mainHandScale', duration, 1);
   const contact = HIT_POSES[plan.target];
   if (!rival) {
-    sweep(actor, t.slash, t.guard, contact);
-    actor.key('x', t.roll, -CONTACT - 0.14);
+    strikePose(actor, t.slash, t.guard, contact, attack);
+    actor.key('x', t.roll, -guard - 0.14);
     if (plan.ending !== 'roll') {
       actor.pose(t.counter - 0.24, ready);
       actor.pose(t.counter, brace, 'quadOut');
       actor.pose(t.counter + 0.16, recoil, 'quadIn', 0.22);
       actor.pose(t.counter + 0.36, { ...ready, rotX: 24, headX: 18, leftKnee: 94, rightKnee: 84, leftLegX: -80, rightLegX: -50 }, 'quadOut');
       actor.pose(t.end, ready);
-      actor.key('x', t.counter, -CONTACT, 'quadOut');
-      actor.key('x', t.counter + 0.45, -CONTACT - plan.knockback * 0.55);
+      actor.key('x', t.counter, -counter, 'quadOut');
+      actor.key('x', t.counter + 0.45, -counter - plan.knockback * 0.55);
       flash(actor, t.counter, plan.hurt);
     }
   } else {
-    const pushed = CONTACT + plan.knockback;
-    actor.pose(t.slash, { ...brace, ...contact.block, leftArmX: contact.block.leftArmX + 5 });
-    actor.pose(t.guard, { ...brace, ...contact.block, rightArmX: -70 - contact.y * 35 }, 'quadOut');
+    const pushed = guard + plan.knockback;
+    if (plan.pairing && !plan.shield) {
+      // 没有盾时用主手横架，剑柄和前臂一起升降。
+      const parry = { ...brace, rightArmX: contact.block.leftArmX, rightArmY: -24, rightElbow: contact.block.leftElbow,
+        rightArmZ: 8, mainHandRotX: -contact.block.leftArmX + contact.block.leftElbow - 25, mainHandRotY: -31, leftArmX: -20, leftElbow: 42 };
+      actor.pose(t.slash, { ...parry, rightArmX: parry.rightArmX + 8, mainHandRotY: -15 });
+      actor.pose(t.guard, parry, 'quadOut');
+      actor.key('mainHandRotY', duration, 0);
+      actor.key('mainHandRotY', t.guard + 0.18, 0);
+    } else {
+      actor.pose(t.slash, { ...brace, ...contact.block, leftArmX: contact.block.leftArmX + 5 });
+      actor.pose(t.guard, { ...brace, ...contact.block, rightArmX: -70 - contact.y * 35 }, 'quadOut');
+    }
     actor.pose(t.shove, { ...recoil, rotX: -8, leftElbow: 112 }, 'quadOut', 0.1);
     actor.pose(t.guard + 0.22, recoil, 'quadIn', Math.min(0.55, plan.knockback * 0.17));
     actor.pose(t.guard + 0.43, { ...ready, rotX: 16, leftLegX: -74, rightLegX: -39, leftKnee: 88, rightKnee: 78 }, 'quadOut');
-    actor.key('x', t.shove, CONTACT + 0.12, 'quadOut');
+    actor.key('x', t.shove, guard + 0.12, 'quadOut');
     actor.key('x', t.roll, pushed, 'quadIn');
     flash(actor, t.shove, plan.hurt);
     if (plan.ending !== 'counter') {
@@ -179,20 +202,23 @@ export function duelMotion(plan: DuelPlan, rival: boolean) {
         actor.key(hand, t.roll + 0.86, 1);
       }
       actor.key('x', t.roll + 0.28, pushed * 0.74, 'quadOut');
-      actor.key('x', t.roll + 0.88, plan.ending === 'roll' ? CONTACT + plan.knockback * 0.43 : 1.1);
+      actor.key('x', t.roll + 0.88, plan.ending === 'roll' ? guard + plan.knockback * 0.43 : counter + 0.32);
       actor.pose(t.roll + 1.05, ready);
     } else {
       actor.pose(t.roll, ready);
-      actor.key('x', t.counter - 0.21, 1.25);
+      actor.key('x', t.counter - 0.21, counter + 0.47);
     }
     if (plan.ending !== 'roll') {
-      sweep(actor, t.counter - 0.22, t.counter, contact);
-      actor.key('x', t.counter, CONTACT, 'quadOut');
-      actor.key('x', t.end, CONTACT + 0.22);
+      strikePose(actor, t.counter - 0.22, t.counter, contact, attack);
+      actor.key('x', t.counter, counter, 'quadOut');
+      actor.key('x', t.end, counter + 0.22);
     }
   }
   return actor.props(plan, dir * 90);
 }
+
+/** 变速分界处插一个位移键，让脚步和路程同时变速。 */
+const stepChanged = (plan: DuelPlan) => (plan.stepSpeeds?.dash ?? 1) !== (plan.stepSpeeds?.draw ?? 1);
 
 export function minerMotion(plan: MiningPlan) {
   const actor = new Actor();
@@ -212,10 +238,18 @@ export function minerMotion(plan: MiningPlan) {
   actor.pose(t.fracture + 0.13, { ...ready, headX: 18 });
   actor.key('mainHandScale', t.fracture + 0.14, 1);
   actor.key('mainHandScale', t.fracture + 0.34, 0.001);
-  actor.key('mainHandScale', t.reward + 0.64, 0.001);
-  actor.key('mainHandScale', t.reward + 0.92, 1);
   const pickup = BUILTIN_CLIPS.pickup;
-  actor.clip(pickup.tracks, t.fracture + 0.25, (t.pickup - t.fracture - 0.25) / 0.68, 1, MINER);
+  const pickupScale = (t.pickup - t.fracture - 0.25) / 0.68;
+  // 必须等右手放下且物品入栏后才能亮出工具。无物品栏的旧工程保留原来的收放键。
+  const restore = Math.max(t.slot, t.fracture + 0.25 + pickup.length * pickupScale);
+  actor.key('mainHandScale', plan.hotbar ? restore : t.reward + 0.64, 0.001);
+  actor.key('mainHandScale', plan.hotbar ? restore + 0.17 : t.reward + 0.92, 1);
+  actor.clip(pickup.tracks, t.fracture + 0.25, pickupScale, 1, MINER);
+  if (plan.hotbar) {
+    actor.key('x', t.fly, MINER);
+    actor.key('y', t.fly, 0);
+    for (const [prop, value] of Object.entries(CATCH_POSE) as [AnimProp, number][]) actor.key(prop, t.fly, value);
+  }
   actor.pose(t.end, { ...ready, headX: -14, headY: -22 });
   return actor.props(plan, 90);
 }
