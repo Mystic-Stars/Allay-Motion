@@ -22,6 +22,7 @@ import { useAnimationUi } from '../uiState';
 import { useTimeUnits } from '../TimeField';
 import type { SpeechProps } from './actions';
 import { Field, SpanFields, SpeakerField, VoiceField } from './DialogueFields';
+import type { VoiceSelection } from './voiceSelection';
 
 type Analysis = { frames: MouthFrame[]; span: Span } | { error: 'missing' | 'decode' | 'range' };
 
@@ -100,13 +101,12 @@ function LipPreview({ doc, apply, cue, request, span, strength, gateDb }: Speech
   );
 }
 
-export function LipPanel(props: SpeechProps) {
-  const { doc, selected } = props;
+export function LipPanel(props: SpeechProps & { voice: VoiceSelection }) {
+  const { doc, selected, voice } = props;
   const { t } = useTranslation();
   const duration = docDuration(doc);
   const actors = speakers(doc);
   const current = useAnimationUi.getState();
-  const [index, change] = useState(() => String(Math.max(0, doc.sounds.findIndex((s) => s.id === current.sound))));
   const [target, assign] = useState(() => selected.length ? '_assigned' : actors.find((a) => a.id === current.layer)?.id ?? actors[0]?.id ?? '');
   const [gateDb, setGate] = useState(-42);
   const [strength, setStrength] = useState(1);
@@ -114,8 +114,8 @@ export function LipPanel(props: SpeechProps) {
   const [span, setSpan] = useState<Span>(() => doc.workArea ?? { from: 0, to: duration });
   const cues = usePreviewStore((s) => s.audioCues);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
-  const sound = resolveShared(doc).sounds[Number(index)];
-  const match = sound && ready && resolvedCue(sound, Number(index), cues);
+  const sound = resolveShared(doc).sounds[voice.index];
+  const match = sound && ready && resolvedCue(sound, voice.index, cues);
   const track = doc.audioTracks?.[(sound?.track ?? 1) - 1];
   const muted = sound?.muted || track?.muted || (doc.audioTracks?.some((a) => a.solo) && !track?.solo);
   const cue = sound && match && match.gain === (muted ? 0 : sound.gain * (track?.gain ?? 1)) ? match : null;
@@ -129,9 +129,10 @@ export function LipPanel(props: SpeechProps) {
       const [id] = await importOnTrack();
       if (id) {
         const latest = useProjectStore.getState().template?.animation?.doc;
-        const chosen = latest?.sounds.findIndex((s) => s.id === id) ?? -1;
-        if (chosen >= 0) change(String(chosen));
-        if (latest) setSpan({ from: 0, to: docDuration(latest) });
+        if (latest) {
+          voice.select(id, latest);
+          setSpan({ from: 0, to: docDuration(latest) });
+        }
       }
     } finally {
       setImporting(false);
@@ -144,6 +145,7 @@ export function LipPanel(props: SpeechProps) {
   );
   if (!actors.length || !doc.sounds.length) return (
     <div className="flex flex-col items-start gap-2 rounded-md bg-well p-4 text-fg-muted">
+      {voice.stale && <VoiceField doc={doc} voice={voice} />}
       {!actors.length && <>
         <p>{t('speechFlow.needActor')}</p>
         <Button size="sm" disabled={importing} variant="secondary" data-testid="dialogue-add-actor" onClick={() => {
@@ -159,7 +161,7 @@ export function LipPanel(props: SpeechProps) {
   return (
     <div className="grid grid-cols-2 gap-5">
       <div className="flex min-w-0 flex-col gap-2">
-        <VoiceField doc={doc} value={index} onChange={change} />
+        <VoiceField doc={doc} voice={voice} />
         <div className="flex justify-end">{importButton}</div>
         <SpeakerField doc={doc} value={target} onChange={assign} extra={selected.length ? [{ value: '_assigned', label: t('speechFlow.assigned', { count: selected.length }) }] : []} />
         <div className="flex flex-wrap gap-1">
@@ -179,7 +181,7 @@ export function LipPanel(props: SpeechProps) {
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         {cue ? <LipPreview {...props} cue={cue} request={request} span={span} gateDb={gateDb} strength={strength} /> :
-          <p role="status" className="text-fg-muted">{t('speechFlow.waitAudio')}</p>}
+          <p role="status" className="text-fg-muted">{t(voice.id ? 'speechFlow.waitAudio' : 'speechFlow.pickAudio')}</p>}
         <p className="text-xs leading-snug text-fg-subtle">{t('speechFlow.analysisHint')}</p>
       </div>
     </div>

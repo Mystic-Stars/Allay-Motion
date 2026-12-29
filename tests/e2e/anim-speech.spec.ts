@@ -29,7 +29,7 @@ function fixture(root: string) {
   writeFiles(path, {
     'pack.mcmeta': packMcmeta('dialogue'),
     'assets/minecraft/textures/entity/player/wide/steve.png': encodePng({ width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).fill(255) }),
-    'assets/minecraft/sounds.json': JSON.stringify({ 'test.dialogue': { sounds: ['test/voice'] } }),
+    'assets/minecraft/sounds.json': JSON.stringify({ 'test.dialogue': { sounds: ['test/voice'] }, 'test.alternate': { sounds: ['test/voice'] } }),
     'assets/minecraft/sounds/test/voice.wav': encodeWav([samples, samples], 48000),
   });
   writeFileSync(join(root, 'settings.json'), JSON.stringify({ formatVersion: 1,
@@ -153,6 +153,72 @@ test('T-ANIM-SPEECH-2 连续校对保留筛选、列表位置和样式页，换�
     await page.getByTestId('dialogue-discard').click();
     await expect(page.getByTestId('dialogue-dialog')).toHaveCount(0);
     expect((await readDoc(page)).layers.find((l) => l.id === 'caption-19')).toMatchObject({ text: '甲第19句' });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-ANIM-SPEECH-3 口型和字幕按片段 ID 对齐，音轨重排不漂移，替换或删除后等待重选', async () => {
+  const dir = makeUserDataDir();
+  fixture(dir);
+  const { app, page } = await launchApp(dir);
+  const ready = () => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30000 });
+  try {
+    await ready();
+    await dispatch(page, 'animNew', { name: 'Voice selection', blank: true });
+    await dispatch(page, 'animUpdateDoc', { duration: 5 });
+    await dispatch(page, 'animAddLayer', { type: 'player' });
+    const id = String(await dispatch(page, 'animAddSound', { sound: 'minecraft:test.dialogue', at: 1 }));
+    await ready();
+    await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-phase', 'idle');
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-open-dialogue').click();
+    await page.getByTestId('dialogue-page-lip').click();
+    const voice = page.getByTestId('dialogue-voice');
+    const picker = page.getByTestId('dialogue-audio');
+    const changed = page.getByTestId('dialogue-voice-changed');
+    const sync = page.getByTestId('dialogue-sync');
+    const selectAgain = async () => {
+      await picker.click();
+      await page.getByRole('option', { name: /^2 ·/ }).click();
+      await expect(voice).toHaveAttribute('data-clip', id);
+    };
+    await expect(sync).toBeVisible({ timeout: 15000 });
+    await expect(voice).toHaveAttribute('data-clip', id);
+    // 模拟另一端通过工程命令把新片段插到前面。排序改变，但目标仍是刚才的录音。
+    await dispatch(page, 'animAddSound', { sound: 'minecraft:test.alternate', at: 0 });
+    await ready();
+    await expect(voice).toHaveAttribute('data-clip', id);
+    await expect(picker).toContainText('2 ·');
+    await expect(sync).toBeVisible();
+    await dispatch(page, 'animUpdateSound', { id, patch: { sound: 'minecraft:test.alternate' } });
+    await ready();
+    await expect(changed).toBeVisible();
+    await expect(sync).toHaveCount(0);
+    await selectAgain();
+    await expect(sync).toBeVisible();
+    await page.getByTestId('dialogue-page-import').click();
+    const anchor = page.getByTestId('dialogue-anchor');
+    if (await anchor.getAttribute('role') === 'combobox') {
+      await anchor.click();
+      await page.getByRole('option', { name: '首句对齐音频' }).click();
+    } else await anchor.getByText('首句对齐音频').click();
+    await expect(voice).toHaveAttribute('data-clip', id);
+    const text = '1\n00:00:00,000 --> 00:00:01,000\nHello';
+    await page.getByTestId('dialogue-srt').fill(text);
+    const add = page.getByTestId('dialogue-add');
+    await expect(add).toBeEnabled();
+    await dispatch(page, 'animRemoveSound', { id });
+    await expect(changed).toBeVisible();
+    await expect(add).toBeDisabled();
+    await dispatch(page, 'undo');
+    await ready();
+    await expect(add).toBeDisabled();
+    await expect(page.getByTestId('dialogue-srt')).toHaveValue(text);
+    await selectAgain();
+    await add.click();
+    expect((await readDoc(page)).layers.find((l) => l.id === 'caption-1')).toMatchObject({ from: 1, to: 2, text: 'Hello' });
   } finally {
     await app.close();
     removeUserDataDir(dir);

@@ -7,6 +7,7 @@ import type { AnimationDoc } from '../../../../shared/animation/schema';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useSoundLibraryStore } from '../../../audio/sound-library';
 import { TimeField, useTimeUnits } from '../TimeField';
+import type { VoiceSelection } from './voiceSelection';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -46,19 +47,24 @@ export function SpeakerField({ doc, value, onChange, extra = [] }: Choice & { ex
   );
 }
 
-export function VoiceField({ doc, value, onChange }: Choice) {
+export function VoiceField({ doc, voice }: { doc: AnimationDoc; voice: VoiceSelection }) {
   const { t, i18n } = useTranslation();
   const events = useSoundLibraryStore((s) => s.events);
   const { format } = useTimeUnits();
   const label = t('speechFlow.audio');
+  const options = resolveShared(doc).sounds.flatMap((s, i) => {
+    if (!s.id) return [];
+    const names = events.find((event) => event.id === s.sound)?.names;
+    const name = (i18n.language.startsWith('zh') ? names?.['zh-CN'] : names?.en) ?? names?.en ?? s.sound;
+    return [{ value: s.id, label: (i + 1) + ' · ' + format(s.at) + ' · ' + name }];
+  });
+  if (!voice.id) options.unshift({ value: '_pick', label: t('speechFlow.pickAudio') });
   return (
-    <Field label={label}>
-      <EnumField value={value} label={label} testId="dialogue-audio" onChange={onChange}
-        options={resolveShared(doc).sounds.map((s, i) => {
-          const names = events.find((event) => event.id === s.sound)?.names;
-          const name = (i18n.language.startsWith('zh') ? names?.['zh-CN'] : names?.en) ?? names?.en ?? s.sound;
-          return { value: String(i), label: (i + 1) + ' · ' + format(s.at) + ' · ' + name };
-        })} />
-    </Field>
+    <div className="flex min-w-0 flex-col gap-1" data-testid="dialogue-voice" data-clip={voice.id ?? ''}>
+      {!!doc.sounds.length && <Field label={label}>
+        <EnumField value={voice.id ?? '_pick'} label={label} testId="dialogue-audio" onChange={voice.select} options={options} />
+      </Field>}
+      {voice.stale && <p role="alert" data-testid="dialogue-voice-changed" className="text-xs text-warning">{t('speechFlow.audioChanged')}</p>}
+    </div>
   );
 }

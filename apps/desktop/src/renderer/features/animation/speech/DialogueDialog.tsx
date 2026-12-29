@@ -13,6 +13,7 @@ import { CaptionEditor } from './CaptionEditor';
 import { CaptionImport } from './CaptionImport';
 import { useCaptionGuard, type CaptionGuard } from './captionDraft';
 import { LipPanel } from './LipPanel';
+import { useVoiceSelection } from './voiceSelection';
 
 const pages = [['import', FileText], ['captions', Subtitles], ['lip', Waveform]] as const;
 type Page = (typeof pages)[number][0];
@@ -20,6 +21,7 @@ type Page = (typeof pages)[number][0];
 function DialogueBody({ doc, guard, onClose }: { doc: AnimationDoc; guard: CaptionGuard; onClose(): void }) {
   const { t } = useTranslation();
   const revision = useProjectStore((s) => s.revision);
+  const voice = useVoiceSelection(doc);
   const [selected, select] = useState(() => {
     const ui = useAnimationUi.getState();
     return doc.layers.flatMap((l) => l.type === 'text' && ui.layers.includes(l.id) ? [l.id] : []);
@@ -61,9 +63,9 @@ function DialogueBody({ doc, guard, onClose }: { doc: AnimationDoc; guard: Capti
         ))}
       </div>
       <div className="min-h-0 overflow-y-auto px-1 py-1">
-        {page === 'import' && <CaptionImport {...props} />}
+        {page === 'import' && <CaptionImport {...props} voice={voice} />}
         {page === 'captions' && <CaptionEditor {...props} revision={revision} select={select} />}
-        {page === 'lip' && <LipPanel {...props} />}
+        {page === 'lip' && <LipPanel {...props} voice={voice} />}
       </div>
       <DialogFooter className="items-center">
         <span className={status?.error ? 'mr-auto text-danger' : 'mr-auto text-fg-muted'} role={status?.error ? 'alert' : 'status'}>{status?.message}</span>

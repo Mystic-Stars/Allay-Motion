@@ -10,12 +10,12 @@ import { MAX_ANIMATION_DURATION, MAX_LAYERS } from '../../../../shared/animation
 import { useProjectStore } from '../../../stores/projectStore';
 import { useTransportStore } from '../../../stores/transportStore';
 import { TimeField, useTimeUnits } from '../TimeField';
-import { useAnimationUi } from '../uiState';
+import type { VoiceSelection } from './voiceSelection';
 import type { SpeechProps } from './actions';
 import { useCaptionDraft, type CaptionGuard } from './captionDraft';
 import { Field, SpanFields, SpeakerField, VoiceField } from './DialogueFields';
 
-export function CaptionImport({ doc, apply, guard }: SpeechProps & { guard: CaptionGuard }) {
+export function CaptionImport({ doc, apply, guard, voice }: SpeechProps & { guard: CaptionGuard; voice: VoiceSelection }) {
   const { t } = useTranslation();
   const duration = docDuration(doc);
   const output = useProjectStore((s) => s.output);
@@ -29,7 +29,6 @@ export function CaptionImport({ doc, apply, guard }: SpeechProps & { guard: Capt
   const [manual, setManual] = useState('');
   const [span, setSpan] = useState(() => ({ from: playhead, to: Math.min(MAX_ANIMATION_DURATION, playhead + 2) }));
   const [anchor, setAnchor] = useState('original');
-  const [audio, setAudio] = useState(() => String(Math.max(0, doc.sounds.findIndex((s) => s.id === useAnimationUi.getState().sound))));
   const [nudge, setNudge] = useState(0);
   const [speaker, setSpeaker] = useState('_auto');
   const [extend, setExtend] = useState(false);
@@ -37,9 +36,10 @@ export function CaptionImport({ doc, apply, guard }: SpeechProps & { guard: Capt
     if (mode === 'manual') return manual.trim() ? { cues: [{ ...span, text: manual }] } : null;
     return file?.parsed ?? (raw ? parseSrt(raw) : null);
   }, [mode, raw, manual, file, span]);
-  const cues = parsed && 'cues' in parsed ? parsed.cues : [];
+  const waiting = mode === 'srt' && anchor === 'sound' && !voice.id;
+  const cues = !waiting && parsed && 'cues' in parsed ? parsed.cues : [];
   const first = cues[0]?.from ?? 0;
-  const target = anchor === 'head' ? playhead : anchor === 'sound' ? doc.sounds[Number(audio)]?.at ?? 0 : first;
+  const target = anchor === 'head' ? playhead : anchor === 'sound' && voice.id ? doc.sounds[voice.index]!.at : first;
   const offset = mode === 'manual' ? 0 : target - first + nudge;
   const end = cues.reduce((n, c) => Math.max(n, c.to + offset), 0);
   const needsTime = end > duration + 1e-8;
@@ -84,9 +84,9 @@ export function CaptionImport({ doc, apply, guard }: SpeechProps & { guard: Capt
             <p className="text-xs leading-snug text-fg-subtle">{t('speechFlow.importHint')}</p>
             <Field label={t('speechFlow.align')}>
               <EnumField value={anchor} label={t('speechFlow.align')} testId="dialogue-anchor" onChange={setAnchor}
-                options={['original', 'head', ...(doc.sounds.length ? ['sound'] : [])].map((value) => ({ value, label: t(`speechFlow.anchor.${value}`) }))} />
+                options={['original', 'head', ...(doc.sounds.length || anchor === 'sound' ? ['sound'] : [])].map((value) => ({ value, label: t(`speechFlow.anchor.${value}`) }))} />
             </Field>
-            {anchor === 'sound' && <VoiceField doc={doc} value={audio} onChange={setAudio} />}
+            {anchor === 'sound' && <VoiceField doc={doc} voice={voice} />}
             <Field label={t('speechFlow.nudge')}>
               <TimeField value={nudge} min={-MAX_ANIMATION_DURATION} max={MAX_ANIMATION_DURATION} step={1 / output.fps} decimals={4}
                 label={t('speechFlow.nudge')} testId="dialogue-nudge" onChange={setNudge} />

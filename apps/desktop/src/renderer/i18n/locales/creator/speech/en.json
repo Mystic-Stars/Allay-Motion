@@ -32,6 +32,8 @@
       "sound": "First line at audio start"
     },
     "audio": "Audio clip",
+    "pickAudio": "Choose an audio clip",
+    "audioChanged": "The selected clip was removed or its audio, timing or resources changed. Choose an audio clip again.",
     "from": "Start",
     "to": "End",
     "nudge": "Shift by",
