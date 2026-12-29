@@ -1,6 +1,6 @@
 // 只用测试自己写的 UTF-8 动捕数据，走真实文件选择控件、Worker、预览、撤销。
 import { expect, test, type Page } from '@playwright/test';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 const data = [
   'HIERARCHY ROOT Hips { OFFSET 0 0 0 CHANNELS 1 Zposition',
@@ -33,7 +33,10 @@ test('T-ANIM-BVH 本地动捕文件：拒绝坏帧、改映射和朝向、预览
     await ready();
     await page.evaluate(() => window.__allayTest!.setTime(0.5));
     const before = await text();
+    // 文档已装载时，时间轴仍可能在展开，画布的设备像素尺寸会随布局改变。
+    await layoutSettled(page);
     const plain = await hash();
+    await page.evaluate(() => window.__allayTest!.previewKeep(0.75, 'before-bvh'));
     await page.getByTestId('pose-import').click();
     const dialog = page.getByTestId('pose-dialog');
     const file = dialog.getByTestId('pose-file');
@@ -68,11 +71,15 @@ test('T-ANIM-BVH 本地动捕文件：拒绝坏帧、改映射和朝向、预览
       } }],
     });
     await ready();
+    await layoutSettled(page);
     expect(await hash()).not.toBe(plain);
+    expect(await page.evaluate(() => window.__allayTest!.previewMaxDiff(0.75, 'before-bvh'))).toBeGreaterThan(0);
     await dispatch(page, 'undo');
     expect(await text()).toBe(before);
     await ready();
+    await layoutSettled(page);
     expect(await hash()).toBe(plain);
+    expect(await page.evaluate(() => window.__allayTest!.previewMaxDiff(0.75, 'before-bvh'))).toBe(0);
     await page.getByTestId('pose-import').click();
     await select(data);
     await expect(apply).toBeEnabled();
