@@ -67,12 +67,22 @@ export const AudioCueVariantSchema = z.strictObject({
 });
 export type AudioCueVariant = z.infer<typeof AudioCueVariantSchema>;
 
-/** offset 用音源的秒数，其他三个字段用时间轴的秒数。 */
+/** 裁掉的关键帧仍可位于片段开头以前，向左拉回时恢复。相邻两键间按音量倍率线性插值。 */
+export const MAX_AUDIO_GAIN_KEYS = 256;
+export const AudioGainKeysSchema = z.array(z.strictObject({
+  t: z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+  v: z.number().min(0).max(2),
+})).min(1).max(MAX_AUDIO_GAIN_KEYS).refine((keys) => keys.every((key, i) => !i || key.t > keys[i - 1]!.t), 'gain keys must be strictly ordered');
+export type AudioGainKey = z.infer<typeof AudioGainKeysSchema>[number];
+
+/** offset 用音源的秒数，时长、淡化和音量关键帧用时间轴的秒数。 */
 export const AudioClipTimingSchema = z.strictObject({
   offset: z.number().nonnegative().optional(),
+  trimStart: z.number().nonnegative().optional(),
   duration: z.number().positive().optional(),
   fadeIn: z.number().nonnegative().optional(),
   fadeOut: z.number().nonnegative().optional(),
+  gainKeys: AudioGainKeysSchema.optional(),
 });
 
 export const AudioCueSchema = z.strictObject({

@@ -64,7 +64,7 @@ export function peakPath(wave: Waveform, cue: AudioCue, start: number, end: numb
     const to = Math.min(wave.peaks.length, Math.ceil(index(t + dt)));
     let peak = 0;
     for (let i = from; i < to; i++) peak = Math.max(peak, wave.peaks[i]!);
-    const h = Math.round(90 * Math.min(1, peak) * levelAt(fades, t + dt / 2 - cue.at));
+    const h = Math.round(90 * Math.min(1, peak * levelAt(fades, t + dt / 2 - cue.at)));
     if (h > 0) path += `M${x * 2 + 1} ${(100 - h) / 10}V${(100 + h) / 10}`;
   }
   return path;

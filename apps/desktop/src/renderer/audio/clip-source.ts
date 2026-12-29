@@ -6,6 +6,7 @@ export function resolvedCue(sound: ResolvedDoc['sounds'][number], index: number,
   const cue = cues[index];
   if (!cue || cue.sound !== sound.sound || cue.at !== sound.at || cue.rate !== (sound.rate ?? 1)) return null;
   if (cue.offset !== sound.offset || cue.duration !== sound.duration || cue.fadeIn !== sound.fadeIn || cue.fadeOut !== sound.fadeOut) return null;
+  if (cue.gainKeys?.length !== sound.gainKeys?.length || sound.gainKeys?.some((k, j) => k.t !== cue.gainKeys?.[j]?.t || k.v !== cue.gainKeys?.[j]?.v)) return null;
   return cue;
 }
 
@@ -17,6 +18,6 @@ export function displayCue(sound: ResolvedDoc['sounds'][number], index: number, 
   if (!current || current.sound !== sound.sound) return null;
   return {
     sound: sound.sound, at: sound.at, gain: sound.gain, rate: sound.rate ?? 1, pan: sound.pan ?? 0,
-    offset: sound.offset, duration: sound.duration, fadeIn: sound.fadeIn, fadeOut: sound.fadeOut, variant: current.variant,
+    offset: sound.offset, duration: sound.duration, fadeIn: sound.fadeIn, fadeOut: sound.fadeOut, gainKeys: sound.gainKeys, variant: current.variant,
   };
 }

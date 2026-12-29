@@ -59,6 +59,7 @@ function resolveAnimation(doc, values) {
     for (const s of out.sounds || []) {
       s.at *= scale;
       for (const k of ['duration', 'fadeIn', 'fadeOut']) if (typeof s[k] === 'number') s[k] *= scale;
+      for (const key of s.gainKeys || []) key.t *= scale;
     }
     const stretch = (camera) => {
       if (!camera || !camera.motion) return;
@@ -4510,6 +4511,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     // 静音时仍声明这个事件，其他同名音效的随机变体序号不变。
     const opts = { gain: muted ? 0 : s.gain * (track.gain ?? 1) };
     for (const k of ['rate', 'pan', 'offset', 'duration', 'fadeIn', 'fadeOut']) if (typeof s[k] === 'number') opts[k] = s[k];
+    if (s.gainKeys) opts.gainKeys = s.gainKeys;
     if (s.position) opts.position = { x: s.position.x, y: s.position.y, z: s.position.z };
     ctx.audio.cue(s.sound, s.at, opts);
   }
@@ -4543,11 +4545,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     last = Math.min(last, duration);
     for (const { sound, at, options } of child.cues) {
       const when = from + shift + (at - start) / rate;
-      if (when < first - 1e-9 || when >= last - 1e-9 || when < 0) continue;
-      const opts = { ...options, rate: (options.rate ?? 1) * rate, duration: Math.min(last - when, (options.duration ?? Infinity) / rate) };
+      const visible = Math.max(0, first, when);
+      const skipped = visible - when;
+      const remaining = (options.duration ?? Infinity) / rate - skipped;
+      if (at < 0 || visible >= last - 1e-9 || remaining <= 1e-9) continue;
+      // 模板内的录音可能在裁剪入点前就已开始。引擎挑好声音变体后，宿主才知道该跳过多少个音源样本。
+      const opts = { ...options, rate: (options.rate ?? 1) * rate, duration: Math.min(last - visible, remaining) };
+      if (skipped > 0 || options.trimStart !== undefined) opts.trimStart = skipped + (options.trimStart ?? 0) / rate;
       if (opts.fadeIn !== undefined) opts.fadeIn /= rate;
       if (opts.fadeOut !== undefined) opts.fadeOut /= rate;
-      ctx.audio.cue(sound, when, opts);
+      if (opts.gainKeys) opts.gainKeys = opts.gainKeys.map((key) => ({ t: key.t / rate - skipped, v: key.v }));
+      ctx.audio.cue(sound, visible, opts);
     }
   }
 

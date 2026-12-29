@@ -250,6 +250,7 @@ export const SoundPatchSchema = z.strictObject({
   rate: z.number().min(0.5).max(2).nullable().optional(),
   track: AnimSoundSchema.shape.track.nullable(),
   pan: AnimSoundSchema.shape.pan.nullable(),
+  gainKeys: AnimSoundSchema.shape.gainKeys.nullable(),
   muted: AnimSoundSchema.shape.muted.nullable(),
   offset: AnimSoundSchema.shape.offset.nullable(),
   duration: AnimSoundSchema.shape.duration.nullable(),

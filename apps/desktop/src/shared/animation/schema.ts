@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { motionMirrorName, motionPartOf } from './motion-math';
-import { MAX_LAYER_TEMPLATES } from '@allay/template-sdk';
+import { AudioGainKeysSchema, MAX_LAYER_TEMPLATES } from '@allay/template-sdk';
 import { layerTemplates, templateBindingKind, TemplateLayerFields, TemplateParamKeySchema, TemplateParamValueSchema } from './template-layer';
 import { FLAGS, PICKS } from './creatures';
 import { EventSequenceSchema } from './event-plan';
@@ -1130,6 +1130,8 @@ export const AnimSoundSchema = z.strictObject({
   at: finite.min(0).max(MAX_ANIMATION_DURATION),
   sound: bindable(resourceId),
   gain: finite.min(0).max(2).default(1),
+  /** 相对声音入点的线性音量倍率。裁剪手柄外的关键帧仍保留。 */
+  gainKeys: AudioGainKeysSchema.optional(),
   rate: finite.min(0.5).max(2).optional(),
   track: z.int().min(1).max(MAX_AUDIO_TRACKS).optional(),
   pan: finite.min(-1).max(1).optional(),

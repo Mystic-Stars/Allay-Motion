@@ -2,6 +2,7 @@
 // 结尾 10 ms 淡出，峰值超过 0 dBFS 时整体压到 −1 dBFS，输出 48 kHz 立体声 16 位 PCM 的 WAV。
 import type { AudioCue } from '@allay/template-sdk';
 import { MAX_AUDIO_BYTES } from '../../shared/export';
+import { gainWindow } from '../../shared/animation/audio-gain';
 import { scheduleCues, voiceWindow } from './schedule';
 import { MIX_SAMPLE_RATE, type SoundBank } from './sound-bank';
 import { encodeWav, sliceStereoWav } from './wav';
@@ -35,7 +36,13 @@ const TARGET_PEAK = 10 ** (-1 / 20);
 type SoundIssue = { cue: AudioCue; kind: 'missing' | 'undecodable' };
 type WholeMix = { result: MixResult; issues: SoundIssue[] };
 const batches = new WeakMap<object, { bank: SoundBank; revision: number; key: string; result: Promise<WholeMix> }>();
-const overlaps = (cue: AudioCue, from: number, until: number) => cue.at < until && (cue.duration === undefined || cue.at + cue.duration > from);
+/** 预检与实际混音用同一个时间窗。被静音、落在选区外、选区内音量曲线始终为零的事件不算缺声。 */
+export function audibleInRange(cue: AudioCue, from: number, until: number): boolean {
+  if (cue.gain <= 0 || cue.variant?.volume === 0 || cue.at < 0) return false;
+  const start = Math.max(0, from - cue.at);
+  const end = Math.min(cue.duration ?? Infinity, until - cue.at);
+  return end > start && (!cue.gainKeys?.length || gainWindow(cue.gainKeys, start, end).some((key) => key.v > 0));
+}
 
 /** 音频的样本数：与视频的长度（帧数 / 帧率）严格相等（5.5） */
 export function mixFrames(videoFrames: number, fps: number): number {
@@ -70,7 +77,7 @@ export async function mixOffline(cues: readonly AudioCue[], length: number, bank
   const missing = new Set<string>();
   const undecodable = new Set<string>();
   for (const issue of issues) {
-    if (!overlaps(issue.cue, first / MIX_SAMPLE_RATE, (first + length) / MIX_SAMPLE_RATE)) continue;
+    if (!audibleInRange(issue.cue, first / MIX_SAMPLE_RATE, (first + length) / MIX_SAMPLE_RATE)) continue;
     missing.add(issue.cue.sound);
     if (issue.kind === 'undecodable') undecodable.add(issue.cue.sound);
   }
@@ -82,7 +89,7 @@ export async function mixOffline(cues: readonly AudioCue[], length: number, bank
 async function renderMix(cues: readonly AudioCue[], length: number, bank: SoundBank, opts: MixOptions, issues?: SoundIssue[]): Promise<MixResult> {
   const from = opts.from ?? 0;
   const until = from + length / MIX_SAMPLE_RATE;
-  const { voices, missing, undecodable } = await bank.prepare(cues.filter((c) => overlaps(c, from, until)), (cue, kind) => issues?.push({ cue, kind }));
+  const { voices, missing, undecodable } = await bank.prepare(cues.filter((c) => audibleInRange(c, from, until)), (cue, kind) => issues?.push({ cue, kind }));
   if (voices.length === 0 || length <= 0) return { wav: null, peakNormalized: false, missing, undecodable };
   // 每个声音单独在一个离线上下文里渲染（同一个 scheduleCues），再按 cue 的顺序在这里相加。
   // 不把所有声音接到同一个 destination 上：Chromium 对一个节点的多路输入求和的顺序不固定，

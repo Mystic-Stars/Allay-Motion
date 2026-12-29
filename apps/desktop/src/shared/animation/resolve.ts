@@ -68,6 +68,7 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
       s.at = st(s.at);
       // 音频原文件的入点和速度不随合成长度变化。
       for (const k of ['duration', 'fadeIn', 'fadeOut'] as const) if (s[k] !== undefined) s[k] = st(s[k]);
+      if (s.gainKeys) for (const key of s.gainKeys) key.t = st(key.t);
     }
     const stretch = (motion: CameraMotion | undefined) => {
       if (!motion) return;

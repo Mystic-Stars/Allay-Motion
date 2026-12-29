@@ -634,6 +634,13 @@
           "doc": "从音频文件中略过多少秒再开始播放，不受播放速率影响"
         },
         {
+          "name": "trimStart",
+          "kind": "property",
+          "optional": true,
+          "signature": "trimStart?: number;",
+          "doc": "对应模板图层已裁去的播放秒数，按最终播放速率和变体音高换算源文件入点，不重新淡入"
+        },
+        {
           "name": "duration",
           "kind": "property",
           "optional": true,
@@ -653,6 +660,13 @@
           "optional": true,
           "signature": "fadeOut?: number;",
           "doc": ""
+        },
+        {
+          "name": "gainKeys",
+          "kind": "property",
+          "optional": true,
+          "signature": "gainKeys?: readonly { t: number; v: number }[];",
+          "doc": "最多 256 个音量关键帧。t 从声音开始计秒，严格递增。v 是 0–2 倍的线性增益，叠乘在 gain 和淡入淡出上。"
         },
         {
           "name": "position",

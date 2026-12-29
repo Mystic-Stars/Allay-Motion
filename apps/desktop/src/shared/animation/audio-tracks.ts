@@ -88,6 +88,8 @@ export function trimSound(
   return {
     at,
     offset: nextOffset || null,
+    // 左裁只改变片段参考点。保留入点以外的键，用户把手柄拉回去就能恢复。
+    ...(s.gainKeys && { gainKeys: s.gainKeys.map((key) => ({ ...key, t: key.t - dt })) }),
     ...(s.duration !== undefined && { duration: Math.min(MAX_ANIMATION_DURATION, Math.max(min, round(duration - dt, 6))) }),
   };
 }

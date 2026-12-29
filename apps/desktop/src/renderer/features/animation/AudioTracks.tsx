@@ -4,7 +4,7 @@ import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { Plus, SpeakerHigh, SpeakerSlash, Stop, Waveform as WaveformIcon } from '@phosphor-icons/react';
-import { memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { trackCount, trimSound } from '../../../shared/animation/audio-tracks';
 import { KEY_EPSILON, SNAP_PX, snapTime, timelineSnapPoints } from '../../../shared/animation/edit';
@@ -22,6 +22,7 @@ import { beginGesture, endGesture, projectRevision } from '../../stores/projectS
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { AudioTrackHeader } from './AudioTrackHeader';
+import { AudioGainLane } from './AudioGain';
 import { trackPointer } from './pointer';
 import { currentAnimation, replaceDoc } from './source';
 import { useTimeUnits } from './TimeField';
@@ -68,11 +69,14 @@ const WavePath = memo(function WavePath({ wave, cue, from, to, width }: { wave: 
 }, (a, b) => a.wave === b.wave && a.width === b.width && a.from === b.from && a.to === b.to
   && a.cue.at === b.cue.at && a.cue.offset === b.cue.offset && a.cue.duration === b.cue.duration
   && a.cue.rate === b.cue.rate && a.cue.variant?.pitch === b.cue.variant?.pitch
-  && a.cue.fadeIn === b.cue.fadeIn && a.cue.fadeOut === b.cue.fadeOut);
+  && a.cue.fadeIn === b.cue.fadeIn && a.cue.fadeOut === b.cue.fadeOut && a.cue.gainKeys === b.cue.gainKeys);
 
 export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen, onListen, onScrub }: Props) {
   const { t, i18n } = useTranslation();
   const selected = useAnimationUi((s) => s.sound);
+  const editing = doc.sounds.find((s) => s.id === selected);
+  const [gainPanel, setGainPanel] = useState<{ id: string; open: boolean } | null>(null);
+  const gainOpen = !!selected && (gainPanel?.id === selected ? gainPanel.open : !!editing?.gainKeys?.length);
   const muted = useUiStore((s) => s.settings.editor.muted);
   const auditioning = useLongAudition((s) => s.id !== null);
   const cues = usePreviewStore((s) => s.audioCues);
@@ -110,7 +114,7 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
     const error = source?.kind === 'undecodable' ? t('audioEdit.badFile')
       : cue?.variant === null || source?.kind === 'missing' ? t(sound?.state === 'remote' ? 'audioEdit.remote' : 'audioEdit.missing')
       : wave && !length ? t('audioEdit.outside') : '';
-    const silent = !!s.muted || s.gain === 0 || !!lane?.muted || lane?.gain === 0 || !!(hasSolo && !lane?.solo);
+    const silent = !!s.muted || s.gain === 0 || !!lane?.muted || lane?.gain === 0 || !!(hasSolo && !lane?.solo) || !!s.gainKeys?.every((k) => k.v === 0);
     lanes[track - 1]!.push({ id, at, track, end: at + length, name, error, cue, wave, silent });
   }
 
@@ -175,6 +179,10 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
           onClick={() => trigger('animAudioTrack', { kind: 'add' })}><Plus size={ICON.xs} />{t('audioEdit.addTrack')}</Button>
         <Button variant="ghost" size="xs" aria-pressed={listen} title={t('audioEdit.listenHint')} data-testid="audio-scrub"
           onClick={onListen}><WaveformIcon size={ICON.sm} />{t('audioEdit.listen')}</Button>
+        <Button variant="ghost" size="xs" aria-pressed={gainOpen} disabled={!editing} data-testid="audio-gain-open"
+          title={t('audioEdit.curve.choose')} onClick={() => selected && setGainPanel({ id: selected, open: !gainOpen })}>
+          {t('audioEdit.curve.title')}
+        </Button>
         <Button variant="ghost" size="xs" aria-pressed={muted} title={t('audioEdit.previewHint')} data-testid="audio-preview-mute"
           onClick={() => useUiStore.getState().setEditor({ muted: !muted })}>
           {muted ? <SpeakerSlash size={ICON.sm} /> : <SpeakerHigh size={ICON.sm} />}{t('audioEdit.previewMute')}
@@ -185,6 +193,7 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
       </div>
       {lanes.map((clips, i) => {
         const rows: number[] = [];
+        const focused = gainOpen && clips.find((clip) => clip.id === selected);
         const bars = [...clips].sort((a, b) => a.at - b.at).map((clip) => {
           if (clip.at > end || clip.end < start) return null;
           const from = Math.max(clip.at, start);
@@ -228,7 +237,8 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
           );
         });
         return (
-          <div key={i} className="flex items-center" data-audio-lane={i + 1} style={{ height: Math.max(1, rows.length) * HEIGHT }}>
+          <Fragment key={i}>
+          <div className="flex items-center" data-audio-lane={i + 1} style={{ height: Math.max(1, rows.length) * HEIGHT }}>
             <AudioTrackHeader doc={doc} track={i + 1} width={nameWidth} />
             <div className="relative h-full min-w-0 flex-1 overflow-hidden rounded-sm bg-well" onPointerDown={(e) => { e.stopPropagation(); onScrub(e); }}>
               <span className="pointer-events-none absolute top-1/2 h-px w-full bg-divider" />
@@ -236,6 +246,10 @@ export function AudioTracks({ doc, resolved, start, span, fps, nameWidth, listen
               {clips.length === 0 && <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center truncate bg-well px-1 text-xs text-fg-subtle">{t('audioEdit.empty')}</span>}
             </div>
           </div>
+          {focused && editing && <AudioGainLane clip={editing} id={focused.id}
+            length={Math.max(0, Math.min(duration, focused.wave || editing.duration ? focused.end : duration) - focused.at)}
+            start={start} span={span} fps={fps} nameWidth={nameWidth} markers={resolved.markers ?? []} />}
+          </Fragment>
         );
       })}
     </div>

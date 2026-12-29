@@ -1,6 +1,6 @@
 // 模板层与父模板在同一个受限 Worker 里。模块按版本复用，实例和会随时间变化的资源按层独立。
 import {
-  CameraCutsSchema, LayerTemplateRefSchema, ParamValuesSchema, sanitizeParams, seedOf,
+  AudioGainKeysSchema, CameraCutsSchema, LayerTemplateRefSchema, ParamValuesSchema, sanitizeParams, seedOf,
   type AudioCueOptions, type LayerModule, type LoadRequest, type SetupContext,
   type TemplateInstance, type TemplateModule, type TemplateRef,
 } from '@allay/template-sdk';
@@ -112,7 +112,10 @@ export class LayerTemplateScope {
               if (ready || !canCreate()) throw new Error('ctx.audio.cue() may only be called during setup()');
               if (sound === null) return;
               if (typeof sound !== 'string' || !Number.isFinite(at)) throw new TypeError('invalid template layer cue');
-              cues.push({ sound, at, options: { ...opts } });
+              // 子模板可复用或改写自己的数组。保留调用当下的音量曲线，转录时再按片段速度换算。
+              const options = { ...opts };
+              if (options.gainKeys !== undefined) options.gainKeys = AudioGainKeysSchema.parse(options.gainKeys);
+              cues.push({ sound, at, options });
             },
           },
         };

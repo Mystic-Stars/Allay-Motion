@@ -88,7 +88,7 @@ export class SoundBank {
     const voices: CueVoice[] = [];
     const missing: string[] = [];
     const undecodable: string[] = [];
-    const audible = cues.filter((c) => c.gain > 0 && c.variant?.volume !== 0);
+    const audible = cues.filter((c) => c.gain > 0 && c.variant?.volume !== 0 && (!c.gainKeys || c.gainKeys.some((k) => k.v > 0)));
     const decoded = await Promise.all(audible.map((c) => (c.variant ? this.inspect(c.variant.file) : null)));
     audible.forEach((cue, i) => {
       const result = decoded[i];

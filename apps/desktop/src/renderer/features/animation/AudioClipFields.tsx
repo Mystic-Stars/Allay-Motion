@@ -18,6 +18,7 @@ import { useResourceStore } from '../../stores/resourceStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { planSoundEdit, readClipSource, type ClipSource } from './audioSelection';
+import { AudioGainFields } from './AudioGain';
 import { Group, Row } from './InspectorFields';
 import { TimeField, useTimeUnits } from './TimeField';
 import { useAudioSources } from './useAudioSources';
@@ -98,6 +99,7 @@ export function AudioClipFields({ doc, resolved, id, index }: { doc: AnimationDo
         )}
         <p className="text-xs leading-snug text-fg-subtle">{t('audioEdit.trimHint')}</p>
       </Group>
+      <AudioGainFields id={id} clip={sound} length={Math.max(0, Math.min(length, resolved.duration - sound.at))} />
       {wave && cue && length > 0 && <BeatFields resolved={resolved} cue={cue} wave={wave} />}
     </>
   );

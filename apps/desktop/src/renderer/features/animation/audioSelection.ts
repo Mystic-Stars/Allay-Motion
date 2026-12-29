@@ -1,6 +1,7 @@
 // 复制和拆分只改片段引用。保留同一音源、相同播放速度、左右声像和空间位置。
 import type { AudioCue } from '@allay/template-sdk';
 import i18next from 'i18next';
+import { splitGainKeys } from '../../../shared/animation/audio-gain';
 import { nextSoundId } from '../../../shared/animation/params';
 import { docDuration, resolveShared } from '../../../shared/animation/resolve';
 import { isParamRef, MAX_SOUNDS, type AnimationDoc, type AnimSound } from '../../../shared/animation/schema';
@@ -93,6 +94,7 @@ export async function editSelectedSound(action: Action): Promise<boolean> {
   if (action === 'split') {
     const elapsed = plan.at - clip.at;
     const left = { ...clip, duration: elapsed };
+    if (clip.gainKeys) [left.gainKeys, copy.gainKeys] = splitGainKeys(clip.gainKeys, elapsed);
     delete left.fadeOut;
     if (clip.fadeIn !== undefined) left.fadeIn = plan.inEnd;
     next.sounds[doc.sounds.indexOf(clip)] = left;

@@ -1,6 +1,7 @@
 // 音频 cue 的调度（docs/05-export.md 5.5、02-engine.md 2.10）。这一段只写一份：
 // 预览时传实时的 AudioContext，导出时传 OfflineAudioContext，两边走同一条 buffer → gain → pan 的链路。
 import type { AudioCue } from '@allay/template-sdk';
+import { gainAt, gainWindow } from '../../shared/animation/audio-gain';
 
 /** 一个能播的 cue：引擎选定的变体已经解码成 AudioBuffer */
 export interface CueVoice {
@@ -57,23 +58,29 @@ export function voiceParams(cue: AudioCue, spatial?: { channels: number; enabled
 
 /** 播放时长用时间轴秒数。素材的入点始终是源秒数，变速作用在剩余部分。 */
 export function clipDuration(cue: AudioCue, sourceSeconds: number): number {
-  const available = Math.max(0, sourceSeconds - (cue.offset ?? 0)) / voiceParams(cue).rate;
+  const available = Math.max(0, (sourceSeconds - (cue.offset ?? 0)) / voiceParams(cue).rate - (cue.trimStart ?? 0));
   return Math.min(available, cue.duration ?? available);
 }
 
 /** 两端淡化如果相交，按比例缩短到刚好相接。波形显示、从中间开始和离线混音都走同一条包络。 */
-export function fadeTimes(cue: Pick<AudioCue, 'fadeIn' | 'fadeOut'>, duration: number) {
+export function fadeTimes(cue: Pick<AudioCue, 'fadeIn' | 'fadeOut' | 'gainKeys' | 'trimStart'>, duration: number) {
   const left = cue.fadeIn ?? 0;
   const right = cue.fadeOut ?? 0;
-  const scale = left + right > duration ? duration / (left + right) : 1;
-  return { inEnd: left * scale, outStart: duration - right * scale, duration };
+  const trim = cue.trimStart ?? 0;
+  const scale = left + right > duration + trim ? (duration + trim) / (left + right) : 1;
+  return { inEnd: left * scale - trim, outStart: duration - right * scale, duration, trim, ...(cue.gainKeys && { gainKeys: cue.gainKeys }) };
 }
 
-export function levelAt(fades: ReturnType<typeof fadeTimes>, elapsed: number): number {
+function fadeAt(fades: ReturnType<typeof fadeTimes>, elapsed: number): number {
   if (elapsed < 0 || elapsed > fades.duration) return 0;
-  if (elapsed < fades.inEnd) return elapsed / fades.inEnd;
+  if (elapsed < fades.inEnd) return (elapsed + fades.trim) / (fades.inEnd + fades.trim);
   if (elapsed > fades.outStart) return (fades.duration - elapsed) / (fades.duration - fades.outStart);
   return 1;
+}
+
+/** 画波形和对白分析所用的包络与实时、离线 Web Audio 的两个串联增益节点相同。 */
+export function levelAt(fades: ReturnType<typeof fadeTimes>, elapsed: number): number {
+  return fadeAt(fades, elapsed) * gainAt(fades.gainKeys, elapsed);
 }
 
 /** 完全在区间外的声音不调度。原来没有裁切、没有包络的短触发音效不在普通预览跳转时补播。 */
@@ -82,12 +89,12 @@ export function voiceWindow(voice: CueVoice, opts: ScheduleOptions) {
   if (!Number.isFinite(cue.at) || cue.at < 0) return null;
   const duration = clipDuration(cue, buffer.duration);
   if (cue.at < opts.from && !opts.includeTails && duration <= 1
-    && cue.offset === undefined && cue.duration === undefined && cue.fadeIn === undefined && cue.fadeOut === undefined) return null;
+    && cue.offset === undefined && cue.duration === undefined && cue.fadeIn === undefined && cue.fadeOut === undefined && !cue.gainKeys && !cue.trimStart) return null;
   const start = Math.max(cue.at, opts.from);
   const end = Math.min(cue.at + duration, opts.until ?? Infinity);
   if (!(end > start)) return null;
   const elapsed = start - cue.at;
-  const offset = (cue.offset ?? 0) + elapsed * voiceParams(cue).rate;
+  const offset = (cue.offset ?? 0) + (elapsed + (cue.trimStart ?? 0)) * voiceParams(cue).rate;
   return { elapsed, offset, duration, start, end };
 }
 
@@ -109,7 +116,7 @@ export function scheduleCues(ctx: BaseAudioContext, destination: AudioNode, voic
     const gain = ctx.createGain();
     const when = Math.max(0, opts.startAt + (window.start - opts.from));
     const fades = fadeTimes(cue, window.duration);
-    const level = levelAt(fades, window.elapsed);
+    const level = fadeAt(fades, window.elapsed);
     gain.gain.value = p.gain * level;
     if (fades.inEnd > 0 || fades.outStart < window.duration) {
       gain.gain.setValueAtTime(p.gain * level, when);
@@ -121,12 +128,23 @@ export function scheduleCues(ctx: BaseAudioContext, destination: AudioNode, voic
     }
     const pan = ctx.createStereoPanner();
     pan.pan.value = p.pan;
-    source.connect(gain).connect(pan).connect(destination);
+    // 两条斜线相乘是曲线，不能只把拐点的值相乘后再直线插值。让 Web Audio 逐样本相乘。
+    const automation = cue.gainKeys ? ctx.createGain() : null;
+    if (automation) {
+      const keys = gainWindow(cue.gainKeys, window.elapsed, window.end - cue.at);
+      automation.gain.setValueAtTime(gainAt(cue.gainKeys, window.elapsed), when);
+      for (let i = 1; i < keys.length; i++) {
+        const key = keys[i]!;
+        automation.gain.linearRampToValueAtTime(key.v, when + (key.t - window.elapsed));
+      }
+      source.connect(gain).connect(automation).connect(pan).connect(destination);
+    } else source.connect(gain).connect(pan).connect(destination);
     source.start(when, window.offset);
     source.stop(when + (window.end - window.start));
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
+      automation?.disconnect();
       pan.disconnect();
     };
     sources.push(source);

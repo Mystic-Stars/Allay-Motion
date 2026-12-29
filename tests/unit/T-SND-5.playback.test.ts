@@ -80,11 +80,11 @@ describe('T-SND-5 导入和声音预检', () => {
       const bank = new SoundBank(async (name) => name === 'voice' ? new Uint8Array(readFileSync(file)) : new Uint8Array(Number(name)));
       expect((await bank.buffer('voice'))?.duration).toBe(100);
       expect(MAX_SOUND_FILE_BYTES).toBe(32 * MiB);
-      for (const size of [16 * MiB, 20 * MiB, 32 * MiB]) {
+      for (const size of [16 * MiB, 16 * MiB + 4, 20 * MiB, 32 * MiB]) {
         expect((await bank.inspect(String(size))).kind).toBe('ready');
       }
       expect((await bank.inspect(String(32 * MiB + 1))).kind).toBe('undecodable');
-      expect(AudioMock.sizes).toEqual([100 * MIX_SAMPLE_RATE * 4 + 44, 16 * MiB, 20 * MiB, 32 * MiB]);
+      expect(AudioMock.sizes).toEqual([100 * MIX_SAMPLE_RATE * 4 + 44, 16 * MiB, 16 * MiB + 4, 20 * MiB, 32 * MiB]);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -95,6 +95,7 @@ describe('T-SND-5 导入和声音预检', () => {
     let voice: Uint8Array | null = null;
     const bank = new SoundBank(async () => voice);
     const cues = [cue(), cue(), cue({ sound: 'test:muted', variant: null, gain: 0 }), cue({ sound: 'test:none', variant: null })];
+    cues.push(cue({ sound: 'test:silent', variant: null, gainKeys: [{ t: 0, v: 0 }, { t: 1, v: 0 }] }));
     expect(await bank.prepare(cues)).toEqual({ voices: [], missing: ['test:voice', 'test:none'], undecodable: [] });
     voice = new Uint8Array(8);
     expect(await bank.prepare(cues)).toEqual({ voices: [], missing: ['test:voice', 'test:none'], undecodable: ['test:voice'] });
@@ -106,6 +107,42 @@ describe('T-SND-5 导入和声音预检', () => {
 });
 
 describe('T-SND-6 起止、重放、区间混音', () => {
+  it('T-SND-11 子模板已裁的时间按播放速率及变体音高换算音源入点，淡入和关键帧不重头播', () => {
+    const cut = cue({ at: 2, offset: 0.25, trimStart: 1, rate: 1.25, duration: 2, fadeIn: 2,
+      gainKeys: [{ t: -1, v: 0 }, { t: 1, v: 2 }], variant: { file: 'test:file', volume: 1, pitch: 1.2 } });
+    const voice = { cue: cut, buffer: buffer(4.75) };
+    expect(clipDuration(cut, voice.buffer.duration)).toBe(2);
+    expect(voiceWindow(voice, { from: 0, startAt: 0 })).toMatchObject({ start: 2, offset: 1.75, end: 4 });
+    expect(voiceWindow(voice, { from: 2.5, startAt: 0 })).toMatchObject({ start: 2.5, offset: 2.5, end: 4 });
+    expect(voiceWindow({ cue: cut, buffer: buffer(1.5) }, { from: 0, startAt: 0 })).toBeNull();
+    expect(levelAt(fadeTimes(cut, 2), 0)).toBe(0.5);
+    expect(levelAt(fadeTimes(cut, 2), 0.5)).toBe(0.75 * 1.5);
+    expect(AudioCueSchema.safeParse({ ...cut, trimStart: -1 }).success).toBe(false);
+  });
+
+  it('T-SND-10 十秒录音从第五秒继续，增益线和淡入分别插值，预览和离线调度只差上下文起点', async () => {
+    const raw = { cue: cue({ at: 0 }), buffer: buffer(10) };
+    expect(voiceWindow(raw, { from: 5, startAt: 11 })).toMatchObject({ start: 5, offset: 5, end: 10 });
+    const gainKeys = [{ t: 0, v: 0 }, { t: 8, v: 2 }, { t: 10, v: 1 }];
+    const sound = cue({ at: 0, gain: 1, duration: 10, fadeIn: 8, gainKeys });
+    const ctx = new AudioMock(2, 1) as unknown as BaseAudioContext;
+    scheduleCues(ctx, ctx.destination, [{ cue: sound, buffer: buffer(10) }], { from: 5, startAt: 11, until: 9 });
+    expect(AudioMock.starts).toEqual([[11, 5]]);
+    expect(AudioMock.stops).toEqual([15]);
+    expect(AudioMock.envelope).toEqual([
+      ['set', 0.625, 11], ['ramp', 1, 14],
+      ['set', 1.25, 11], ['ramp', 2, 14], ['ramp', 1.5, 15],
+    ]);
+    expect(levelAt(fadeTimes(sound, 10), 5)).toBe(0.625 * 1.25);
+    const preview = AudioMock.envelope;
+    AudioMock.envelope = [];
+    vi.stubGlobal('OfflineAudioContext', AudioMock);
+    const bank = new SoundBank(async () => new Uint8Array(44 + 4 * 10 * MIX_SAMPLE_RATE));
+    await mixOffline([sound], 4 * MIX_SAMPLE_RATE, bank, { from: 5, fadeTail: false });
+    expect(AudioMock.starts.at(-1)).toEqual([0, 5]);
+    expect(AudioMock.envelope).toEqual(preview.map(([kind, v, t]) => [kind, v, t - 11]));
+  });
+
   it('预览从变速长音频中间继续播，短音效仍在触发点播放，区间导出保留短音效的尾音', () => {
     const long = { cue: cue({ rate: 2 }), buffer: buffer(20) };
     const short = { cue: cue(), buffer: buffer(0.25) };

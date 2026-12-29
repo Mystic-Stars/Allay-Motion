@@ -218,11 +218,15 @@ export interface AudioCueOptions {
   pan?: number;
   /** 从音频文件中略过多少秒再开始播放，不受播放速率影响 */
   offset?: number;
+  /** 对应模板图层已裁去的播放秒数，按最终播放速率和变体音高换算源文件入点，不重新淡入 */
+  trimStart?: number;
   /** 在时间轴上最多播多少秒。不写时播到文件末尾 */
   duration?: number;
   /** 在线性增益上淡入、淡出的时间轴秒数 */
   fadeIn?: number;
   fadeOut?: number;
+  /** 最多 256 个音量关键帧。t 从声音开始计秒，严格递增。v 是 0–2 倍的线性增益，叠乘在 gain 和淡入淡出上。 */
+  gainKeys?: readonly { t: number; v: number }[];
   position?: { x: number; y: number; z: number };
 }
 

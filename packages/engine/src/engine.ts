@@ -1144,9 +1144,11 @@ export class Engine implements EngineApi {
           if (p !== undefined && (typeof p !== 'object' || p === null || ![p.x, p.y, p.z].every((v) => typeof v === 'number' && Number.isFinite(v)))) throw new TypeError('invalid audio cue position');
           const timing = AudioClipTimingSchema.parse({
             ...(opts.offset !== undefined && { offset: opts.offset }),
+            ...(opts.trimStart !== undefined && { trimStart: opts.trimStart }),
             ...(opts.duration !== undefined && { duration: opts.duration }),
             ...(opts.fadeIn !== undefined && { fadeIn: opts.fadeIn }),
             ...(opts.fadeOut !== undefined && { fadeOut: opts.fadeOut }),
+            ...(opts.gainKeys !== undefined && { gainKeys: opts.gainKeys }),
           });
           cues.push({ sound, at, gain: opts.gain ?? 1, rate: opts.rate ?? 1, pan: opts.pan ?? 0, variant: null, ...timing, ...(p ? { spatial: { x: p.x, y: p.y, z: p.z } } : {}) });
         },

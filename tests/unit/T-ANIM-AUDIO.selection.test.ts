@@ -10,6 +10,7 @@ import { useAnimationUi } from '../../apps/desktop/src/renderer/features/animati
 import { clearHistory, historyList, redo, undo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import { useTransportStore } from '../../apps/desktop/src/renderer/stores/transportStore';
 import { AnimationDocSchema, MAX_SOUNDS, newAnimationDoc, type AnimSound } from '../../apps/desktop/src/shared/animation/schema';
+import { gainAt } from '../../apps/desktop/src/shared/animation/audio-gain';
 
 const clip = { id: 'voice', at: 1, sound: 'test:voice', track: 2, offset: 0.5, duration: 2, rate: 1.5,
   gain: 0.8, fadeIn: 0.25, fadeOut: 0.5, pan: -0.25, position: { x: 1, y: 0, z: -2 } };
@@ -47,6 +48,50 @@ afterEach(() => {
 });
 
 describe('T-ANIM-AUDIO-4 声音选区', () => {
+  it('T-ANIM-AUDIO-7 在爆炸帧插入可编辑声音，拒绝重复写入，撤销恢复原工程', async () => {
+    const doc = AnimationDocSchema.parse({ ...newAnimationDoc('A', 'B', { duration: 5 }), sounds: [], layers: [
+      { id: 'blast', type: 'fx', kind: 'explosion', name: 'FX', from: 1.25, props: { x: -480, z: 640 } },
+    ] });
+    useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), name: null, handle: null });
+    clearHistory();
+    ui().setInside(null);
+    useTransportStore.setState({ duration: 5, time: 0, playing: false });
+    const request = { layer: 'blast', sound: 'test:voice', track: 2, range: 10, gain: 1.5, unit: 160 };
+    expect(await dispatch('animBakeExplosionSound', request)).toBe('sound-1');
+    expect(read().sounds).toEqual([{ id: 'sound-1', at: 1.25, sound: 'test:voice', track: 2, gain: 0.75, pan: -0.6 }]);
+    expect(ui().sound).toBe('sound-1');
+    expect(useTransportStore.getState().time).toBe(1.25);
+    expect(await dispatch('animBakeExplosionSound', request)).toBeNull();
+    const gainKeys = [{ t: 0, v: 0.5 }, { t: 1, v: 1 }];
+    expect(await dispatch('animUpdateSound', { id: 'sound-1', patch: { gainKeys } })).toBe(true);
+    expect(read().sounds[0]?.gainKeys).toEqual(gainKeys);
+    undo();
+    expect(read().sounds[0]?.gainKeys).toBeUndefined();
+    undo();
+    expect(read()).toEqual(doc);
+  });
+
+  it('T-ANIM-AUDIO-6 手工音量键在复制与拆分时保持，切在斜坡上也不跳音，撤销恢复原曲线', async () => {
+    const keys = [{ t: 0, v: 1 }, { t: 0.5, v: 1.5 }, { t: 1.5, v: 0.25 }, { t: 2, v: 0.8 }];
+    const original = start([{ ...clip, gainKeys: keys }]);
+    await dispatch('animDuplicateSelection');
+    expect(read().sounds[1]?.gainKeys).toEqual(keys);
+    undo();
+    ui().selectSound('voice');
+    useTransportStore.getState().setTime(2);
+    expect(await dispatch('animSplitSelection')).toBe(true);
+    const [left, right] = read().sounds;
+    expect(left?.gainKeys?.at(-1)).toEqual({ t: 1, v: 0.875 });
+    expect(right?.gainKeys?.[0]).toEqual({ t: 0, v: 0.875 });
+    for (let i = 0; i <= 120; i++) {
+      const t = i / 60;
+      const part = t < 1 ? left! : right!;
+      expect(gainAt(part.gainKeys, 1 + t - part.at)).toBeCloseTo(gainAt(keys, t), 10);
+    }
+    undo();
+    expect(read()).toEqual(original);
+  });
+
   it('点声音后不再处理之前的图层。复制紧跟原片段且一次撤销', async () => {
     const original = start();
     expect(ui().layers).toEqual([]);
