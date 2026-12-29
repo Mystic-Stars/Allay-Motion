@@ -5,6 +5,7 @@ import type { AnimationDoc } from '../../shared/animation/schema';
 import { MAX_SELECTION, type AnimationAction, type AnimationResult } from '../../shared/local-animation';
 import { currentAreas, switchWorkspace, useAreas } from '../features/animation/areas';
 import { flashLayers, lastClientStep } from '../features/animation/clientEdits';
+import { pendingCode } from '../features/animation/codeText';
 import { editTime } from '../features/animation/composition';
 import { usePaintSession } from '../features/animation/paintSession';
 import { useStage } from '../features/animation/stageTools';
@@ -14,8 +15,14 @@ import { useProjectStore } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
 import { useUiStore } from '../stores/uiStore';
 
-/** 用户正在画皮肤、改模型、拖东西：这时换掉他眼前的东西会打断他 */
-export const userBusy = () => usePaintSession.getState().session !== null || useModelTool.getState().session !== null || useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+/**
+ * 代码输入还没交给工程、正在拖动，或者刚开始变换（按下 G / R / S 或用工具按住画面）。
+ * 这些操作都基于开始时的整份动画，这时插入客户端的改动会丢掉其中一方的编辑。
+ */
+export const userEditing = () => !!pendingCode() || useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+
+/** 画皮肤、改模型只占用自己的图层，但也不能切走用户眼前的工作区。 */
+export const userBusy = () => userEditing() || usePaintSession.getState().session !== null || useModelTool.getState().session !== null;
 
 export function editorState(connection: string): AnimationResult {
   const project = useProjectStore.getState();

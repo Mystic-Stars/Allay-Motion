@@ -19,6 +19,7 @@ import { docDuration, resolveShared } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc, type AnimationDoc } from '../../shared/animation/schema';
 import { viewScene } from '../../shared/animation/view-from';
 import { ServicesSchema } from '../../shared/local-services';
+import { pendingCode } from '../features/animation/codeText';
 import { easeEval } from '../features/animation/easeEval';
 import { clearHistory, isDirty, useProjectStore, withOrigin } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
@@ -26,7 +27,6 @@ import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
 import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
-import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { reviewExternalExport } from '../features/export/external';
@@ -48,7 +48,7 @@ import { groundBlocks, groundStructures, type GroundStructure } from '../../shar
 import { loadGroundBlocks } from '../features/animation/groundBlocks';
 import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d';
 import { usePreviewStore } from '../stores/previewStore';
-import { editorState, selectForUser, userBusy } from './localEditor';
+import { editorState, selectForUser, userBusy, userEditing } from './localEditor';
 import { listAssets } from './localAssets';
 import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
@@ -117,13 +117,6 @@ function watch(owner: Access) {
 const invalid = (path: string, message: string): AnimationResult => ({ error: 'invalid', issues: [{ path, message }] });
 const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: 'invalid', issues: issues.map((i) => ({ path: i.path.slice(0, 300), message: i.message.slice(0, 500) })).slice(0, 20) });
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
-
-/**
- * 用户正在拖动，或者变换已经开始、还没记撤销：用工具按住画面还没拖动，或刚按下 G / R / S 的那一帧。
- * 后一种已经记下了开始时的整份动画，一动就拿它替换，这时写进去的会被盖掉。
- * 画皮肤、改模型不算，它们只管自己那个图层
- */
-const userEditing = () => useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
 
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
   if (saving) return pending(owner);
@@ -412,8 +405,9 @@ function read(owner: Access, project: Project, { outline, layers }: Extract<Anim
     ? picked.map((l) => ({ id: l.id, name: l.name, type: l.type, ...(l.parent !== undefined && { parent: l.parent }), ...(l.from !== undefined && { from: l.from }), ...(l.to !== undefined && { to: l.to }), ...(l.hidden && { hidden: true }) }))
     : picked;
   const { width, height, fps } = project.output;
+  const codeEditPending = !!pendingCode() || issues.length > 0;
   return AnimationResult.parse({
-    revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: isDirty(project), codeEditPending: issues.length > 0,
+    revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: codeEditPending || isDirty(project), codeEditPending,
     // 经 JSON 去掉值为 undefined 的字段
     animation: owner.refs.hide(JSON.parse(JSON.stringify({ ...doc, layers: shown })), AnimationDocShape),
   });
@@ -433,7 +427,7 @@ async function saveFor(owner: Access, project: Project): Promise<AnimationResult
   if (access !== owner) return { error: 'inactive' };
   if (file?.current) owner.savedHandle = file.handle;
   // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
-  return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
+  return { saved: file !== null, unsaved: !!pendingCode() || isDirty(useProjectStore.getState()) };
 }
 
 async function run({ connection, action }: LocalAnimationRequest): Promise<AnimationResult> {
@@ -568,6 +562,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return stopHigh(owner) ? { ok: true } : { error: 'unavailable' };
     case 'save_animation': {
       // 上一次还在等用户选位置：接着等同一次，不再弹一个窗口
+      if (!saving && (pendingCode() || template.animation.issues.length)) return { error: 'busy' };
       saving ??= { owner, result: saveFor(owner, project).finally(() => { saving = null; }) };
       if (saving.owner !== owner) return { error: 'busy' };
       const result = await Promise.race([saving.result, new Promise<AnimationResult>((done) => setTimeout(done, SAVE_WAIT_MS, { error: 'waiting' }))]);

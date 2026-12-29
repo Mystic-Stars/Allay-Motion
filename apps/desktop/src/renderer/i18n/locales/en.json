@@ -663,12 +663,16 @@
     "noRecents": "No recent projects yet",
     "unsavedMark": "Unsaved changes",
     "saved": "Saved “{{name}}”.",
+    "savedEarlier": "Saved an earlier version of “{{name}}”. Your latest changes are still unsaved.",
     "missingFiles": "Some images are missing; these parameters were reset to their defaults: {{keys}}",
     "resourceHint": "This project was saved with different assets; the picture may look different.",
     "unsaved": {
       "title": "Save your changes?",
       "body": "“{{name}}” has unsaved changes. They will be lost if you don’t save.",
       "discard": "Don’t save",
+      "codeTitle": "Can’t save while the animation code has errors",
+      "codeBody": "Fix or undo the errors, then save the project. Choosing “Don’t save” discards all unsaved changes, including the code you just entered.",
+      "keepEditing": "Keep editing",
       "leftTitle": "Discard your earlier changes?",
       "leftBody": "The changes you made before switching templates haven’t been saved and will be lost. To keep them, cancel, undo back to before the switch, then save.",
       "leftDiscard": "Discard"
@@ -687,6 +691,7 @@
     "errors": {
       "unreadable": "This project file can’t be read.",
       "invalid": "This project file is incomplete or damaged.",
+      "invalidAnimation": "The project wasn’t saved. Fix or undo the errors in the animation code, then save again.",
       "too-new": "This project was made with a newer version of the app. Please update.",
       "too-large": "This file is too large to be a project file.",
       "missing": "The project file can’t be found.",

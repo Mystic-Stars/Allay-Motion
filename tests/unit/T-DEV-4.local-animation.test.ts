@@ -9,6 +9,7 @@ import * as structureClient from '../../apps/desktop/src/renderer/engine-host/st
 import type { BakedBlock } from '../../packages/assets/src';
 import { reviewExternalExport } from '../../apps/desktop/src/renderer/features/export/external';
 import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
+import { CodeSync } from '../../apps/desktop/src/renderer/features/animation/codeText';
 import { draftRef, setAnimationText, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { previewEngine } from '../../apps/desktop/src/renderer/features/preview/previewEngine';
 import { saveProject } from '../../apps/desktop/src/renderer/features/project/actions';
@@ -38,6 +39,21 @@ const get = async (args = {}) => z.object({ revision: z.number(), animation: z.r
 const edit = (operations: object[], revision = project().revision) => invoke(AnimationAction.parse({ name: 'edit_layers', args: { revision, operations } }));
 const save = () => invoke({ name: 'save_animation', args: {} });
 const rect = { op: 'add', layer: { type: 'rect', width: 100, height: 50 } };
+
+/** 保持在“已经输入、还没到解析时间”的窗口内，退出时和编辑器失去焦点一样交回文本。 */
+async function whileTyping(text: string, run: () => Promise<void>) {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', vi.fn());
+  const editor = new CodeSync(project().template!.animation!.text, () => undefined);
+  try {
+    editor.typed(text);
+    await run();
+  } finally {
+    editor.flush();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+}
 
 beforeAll(async () => {
   await initI18n('en');
@@ -390,6 +406,68 @@ describe('T-DEV-4 读写当前动画', () => {
     const seen = await get();
     expect(seen.codeEditPending).toBe(true);
     expect(JSON.stringify(seen)).not.toContain('secret');
+    expect(await save()).toEqual({ error: 'busy' });
+    expect(saveProject).not.toHaveBeenCalled();
+  });
+
+  it('代码等待解析时仍可授权和读取上次合法稿，不能写入、替用户保存或切换工作区；输入生效后恢复编辑', async () => {
+    open();
+    const before = project();
+    await whileTyping(JSON.stringify({ ...doc(), name: 'New draft' }), async () => {
+      expect((await grant()).title).toBe('Local');
+      expect(await get()).toMatchObject({ revision: before.revision, unsaved: true, codeEditPending: true, animation: { name: 'Local' } });
+      expect(await invoke({ name: 'get_editor_state', args: {} })).toMatchObject({ busy: true });
+      expect(await edit([rect])).toEqual({ error: 'busy' });
+      expect(await create()).toEqual({ error: 'busy' });
+      expect(await invoke({ name: 'select_layers', args: { ids: [] } })).toEqual({ error: 'busy' });
+      expect(await invoke({ name: 'undo_last_edit', args: { revision: before.revision } })).toEqual({ error: 'busy' });
+      expect(await save()).toEqual({ error: 'busy' });
+      expect(saveProject).not.toHaveBeenCalled();
+      expect(project()).toBe(before);
+    });
+    expect(await get()).toMatchObject({ codeEditPending: false, animation: { name: 'New draft' } });
+    expect(await invoke({ name: 'get_editor_state', args: {} })).toMatchObject({ busy: false });
+    expect(await edit([rect])).toHaveProperty('revision');
+  });
+
+  it('输入期间打开同标识的新副本，旧面板不阻挡新授权和编辑，也不能在失焦时覆盖副本', async () => {
+    open();
+    const template = project().template!;
+    await whileTyping('{ "fromPreviousProject":', async () => {
+      project().reset({ template, name: 'Copy', handle: null });
+      await grant();
+      expect(await get()).toMatchObject({ codeEditPending: false, unsaved: false });
+      expect(await edit([rect])).toHaveProperty('revision');
+    });
+    expect(doc().layers).toHaveLength(1);
+    expect(project().template!.animation!.issues).toEqual([]);
+  });
+
+  it('刚输入还没交回工程时，客户端用仍相同的修订号也不能写入', async () => {
+    open();
+    await grant();
+    const seen = await get();
+    await whileTyping('{ "unfinished":', async () => {
+      expect(await edit([rect], seen.revision)).toEqual({ error: 'busy' });
+      expect(project().revision).toBe(seen.revision);
+    });
+    expect(project().template?.animation?.text).toBe('{ "unfinished":');
+    expect(doc().layers).toHaveLength(0);
+  });
+
+  it('客户端正在等待保存回执时用户开始打字，再问仍是同一次保存，并告知已有未保存输入', async () => {
+    open();
+    await grant();
+    let finish!: (result: Awaited<ReturnType<typeof saveProject>>) => void;
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = save();
+    await whileTyping('{', async () => {
+      const again = save();
+      finish({ handle: randomUUID(), current: false });
+      expect(await first).toEqual({ saved: true, unsaved: true });
+      expect(await again).toEqual({ saved: true, unsaved: true });
+      expect(saveProject).toHaveBeenCalledOnce();
+    });
   });
 
   it('取帧的时刻不能超过时长；画完之前撤权就不返回画面', async () => {

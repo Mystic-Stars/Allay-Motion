@@ -10,6 +10,7 @@ import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
+import { endCodeBurst, pendingCode } from '../animation/codeText';
 import { confirmDropPaint } from '../animation/paintSession';
 import { leaveModelTool } from '../models/modelTool';
 import { sourceFromDoc } from '../animation/source';
@@ -62,8 +63,26 @@ export function projectData(s = useProjectStore.getState()): ProjectData | null 
 export async function confirmDiscard(): Promise<boolean> {
   // 没画完的先问：下面选了保存也只存动画，不含画到一半的东西
   if (!(await confirmDropPaint()) || !(await leaveModelTool())) return false;
+  pendingCode()?.flush();
   const s = useProjectStore.getState();
   if (!hasUnsavedWork(s)) return true;
+  const unchanged = () => {
+    const now = useProjectStore.getState();
+    return now.epoch === s.epoch && now.revision === s.revision && !pendingCode();
+  };
+  // 无效文本只在编辑器里，写入最后合法的文档不能算作存好了。默认继续编辑。
+  if (s.template?.animation?.issues.length) {
+    const answer = await askChoice({
+      title: t('project.unsaved.codeTitle'),
+      body: t('project.unsaved.codeBody'),
+      cancel: null,
+      choices: [
+        { id: 'discard', label: t('project.unsaved.discard'), variant: 'secondary', testId: 'confirm-discard', aside: true },
+        { id: 'edit', label: t('project.unsaved.keepEditing'), testId: 'confirm-cancel' },
+      ],
+    });
+    return answer === 'discard' && unchanged();
+  }
   // 要丢的是换模板时替换掉的那份：保存只会存下眼前这份，所以不给“保存”，告诉用户怎么找回
   if (!hasOwnWork(s)) {
     return (
@@ -71,7 +90,7 @@ export async function confirmDiscard(): Promise<boolean> {
         title: t('project.unsaved.leftTitle'),
         body: t('project.unsaved.leftBody'),
         choices: [{ id: 'discard', label: t('project.unsaved.leftDiscard'), variant: 'secondary', testId: 'confirm-discard', aside: true }],
-      })) === 'discard'
+      })) === 'discard' && unchanged()
     );
   }
   const answer = await askChoice({
@@ -82,6 +101,7 @@ export async function confirmDiscard(): Promise<boolean> {
       { id: 'save', label: t('project.save'), testId: 'confirm-save' },
     ],
   });
+  if (!unchanged()) return false;
   if (answer === 'discard') return true;
   if (answer !== 'save') return false;
   return (await saveProject())?.current ?? false;
@@ -223,21 +243,31 @@ export async function openProjectVersion(handle: string, id: string): Promise<bo
  * grant 是外部客户端的授权编号：主进程在写盘前再确认它还有效。返回 null 是没有写。
  */
 export async function saveProject(as = false, grant?: string): Promise<{ handle: string; current: boolean } | null> {
-  const data = projectData();
+  // 外部客户端不能代用户提交还在输入的代码。
+  if (grant && pendingCode()) return null;
+  pendingCode()?.flush();
+  const state = useProjectStore.getState();
+  if (state.template?.animation?.issues.length) {
+    if (!grant) notify('error', t('project.errors.invalidAnimation'));
+    return null;
+  }
+  const data = projectData(state);
   if (!data) return null;
+  endCodeBurst();
   keepModels();
   keepStructures();
   keepSkins();
-  const { handle, epoch, revision } = useProjectStore.getState();
+  const { handle, epoch, revision } = state;
   const r = as ? await window.allay.project.saveAs(data, grant) : await window.allay.project.save(handle, data, grant);
   if (r.canceled) return null;
+  const now = useProjectStore.getState();
+  if (now.epoch !== epoch) return r.ok ? { handle: r.handle, current: false } : null;
   if (!r.ok) {
     notify('error', t(r.error === 'backup-failed' ? 'saveFlow.protected' : `project.errors.${r.error}`));
     return null;
   }
-  const now = useProjectStore.getState();
-  const current = now.epoch === epoch && now.revision === revision;
+  const current = now.revision === revision && !pendingCode();
   if (current) now.markSaved(r.name, r.handle, r.mediaHints);
-  notify('info', t('project.saved', { name: r.name }));
+  notify('info', t(current ? 'project.saved' : 'project.savedEarlier', { name: r.name }));
   return { handle: r.handle, current };
 }

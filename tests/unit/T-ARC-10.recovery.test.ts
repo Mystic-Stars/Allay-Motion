@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { FileGrants } from '../../apps/desktop/src/main/file-grants';
 import { RecoveryStore } from '../../apps/desktop/src/main/project/recovery';
 import { ProjectService } from '../../apps/desktop/src/main/project/service';
-import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
+import { CodeSync } from '../../apps/desktop/src/renderer/features/animation/codeText';
+import { draftRef, setAnimationText, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { flushRecovery, RECOVERY_IDLE_MS, RECOVERY_MAX_MS, startRecovery } from '../../apps/desktop/src/renderer/features/project/recovery';
 import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
@@ -168,6 +169,24 @@ describe('T-ARC-10 界面什么时候写', () => {
     project().markSaved('a', 'h');
     expect(writeRecovery).toHaveBeenLastCalledWith(null, null);
     expect(setUnsaved).toHaveBeenLastCalledWith(false);
+  });
+
+  it('T-ARC-9 输入立刻保护关窗，解析失败时保留保护，恢复文件仍只写合法文档', () => {
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    const code = new CodeSync(template.animation!.text, () => undefined, { valid: () => false, commit: setAnimationText });
+    code.typed('{');
+    try {
+      expect(setUnsaved.mock.calls).toEqual([[true]]);
+      code.typed('{ "broken":');
+      code.flush();
+      expect(setUnsaved.mock.calls).toEqual([[true]]);
+      expect(project().template?.animation?.issues.length).toBeGreaterThan(0);
+      vi.advanceTimersByTime(RECOVERY_IDLE_MS);
+      expect(writeRecovery.mock.calls[0]![1]?.animation).toEqual(template.animation!.doc);
+      expect(project().template?.animation?.text).toBe('{ "broken":');
+    } finally {
+      code.flush();
+    }
   });
 
   it('一直不停手也会隔一阵写一次', () => {

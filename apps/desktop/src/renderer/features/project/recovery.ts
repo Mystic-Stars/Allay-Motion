@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useExportTasks } from '../export/exportTasks';
+import { onPendingCodeChange, pendingCode } from '../animation/codeText';
 import { hasUnsavedPaint, usePaintSession } from '../animation/paintSession';
 import { modelToolOpen, useModelTool } from '../models/modelTool';
 import { hasUnsavedStructure, useStructureEditor } from '../structure-editor/store';
@@ -68,7 +69,7 @@ function schedule(): void {
 export function startRecovery(): () => void {
   let reported = false;
   const report = () => {
-    const unsaved = hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || hasUnsavedPaint() || modelToolOpen() || useExportTasks.getState().activeId !== null;
+    const unsaved = !!pendingCode() || hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || hasUnsavedPaint() || modelToolOpen() || useExportTasks.getState().activeId !== null;
     if (unsaved === reported) return;
     reported = unsaved;
     void window.allay.window.setUnsaved(unsaved).catch((error: unknown) => console.warn('[recovery] report failed', error));
@@ -82,6 +83,7 @@ export function startRecovery(): () => void {
       else if (hasOwnWork(s)) schedule();
       else void write();
     }),
+    onPendingCodeChange(report),
     useStructureEditor.subscribe(report),
     usePaintSession.subscribe(report),
     useModelTool.subscribe(report),

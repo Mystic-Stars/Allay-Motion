@@ -177,6 +177,49 @@ test('T-ARC-9 选保存：保存对话框里取消、写不进去都不关；存
   expect(existsSync(currentCopy(dir))).toBe(false);
 });
 
+test('T-ARC-9 动画代码写到一半就关窗：默认继续编辑，无法保存时保留原件，修复后才保存退出', async () => {
+  const path = join(dir, 'animation.allay');
+  const { app, page } = await launch({ ALLAY_E2E_PROJECT_PATH: path });
+  const command = (id: string, input?: unknown) => page.evaluate(async ({ id, input }) => {
+    const result = await window.__allayTest!.dispatch(id, input);
+    if (!result.ok) throw new Error(result.message);
+    return result.output;
+  }, { id, input });
+  await command('animNew', { name: 'Draft', blank: true });
+  await command('animAddLayer', { type: 'rect' });
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await command('saveProject');
+  await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+  const original = readFileSync(path);
+  const { text } = await command('animGet') as { text: string };
+  await command('animToggleCode');
+  const editor = page.getByTestId('anim-code-editor').locator('.cm-content, textarea');
+  await editor.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('{ "unfinished":');
+  // 让上一条 IPC 到达主进程，不等待代码解析或已修改标记。
+  await page.evaluate(() => window.allay.app.info().then(() => undefined));
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-dialog')).toContainText(/动画代码有错误|animation code has errors/);
+  await expect(page.getByTestId('confirm-save')).toHaveCount(0);
+  await expect(page.getByTestId('confirm-cancel')).toBeFocused();
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('anim-code-issues')).toBeVisible();
+  await command('saveProject');
+  await expect(page.getByTestId('notice')).toContainText(/工程未保存|project wasn’t saved/);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  expect(await command('animGet')).toMatchObject({ text: '{ "unfinished":', valid: false });
+  expect(readFileSync(path)).toEqual(original);
+  await command('animSetText', { text: JSON.stringify({ ...JSON.parse(text), duration: 3 }) });
+  await expect(page.getByTestId('anim-code-issues')).toHaveCount(0);
+  await closeWindow(app);
+  const gone = exited(app);
+  await page.getByTestId('confirm-save').click();
+  await gone;
+  expect(JSON.parse(readFileSync(path, 'utf8')).animation.duration).toBe(3);
+});
+
 test('T-ARC-9 界面卡死：能强制关，改动下次能恢复', async () => {
   const { app, page } = await launch();
   await edit(page, 21);
