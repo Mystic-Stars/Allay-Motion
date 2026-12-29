@@ -2,7 +2,7 @@ import { decodePng, encodePng } from '../../scripts/mascot-bake/png';
 import { packMcmeta, solidPng, tex, writeFiles } from '../unit/helpers/resource-fixtures';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
 import { decodeAllRgba } from '../export/ffmpeg';
 import { archiveShot, launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
@@ -462,7 +462,7 @@ async function readGroupFrames(page: Page, frames: number[], x = 108) {
   return result;
 }
 
-async function groupScenario(name: string, run: (page: Page, group: string, child: string) => Promise<void>, exporting = false) {
+async function groupScenario(name: string, run: (page: Page, group: string, child: string, app: ElectronApplication) => Promise<void>, exporting = false) {
   const dir = makeUserDataDir();
   const out = join(dir, 'exports');
   mkdirSync(out);
@@ -485,7 +485,7 @@ async function groupScenario(name: string, run: (page: Page, group: string, chil
     const group = String(await dispatch(page, 'animGroupLayers', { layers: [child] }));
     await page.locator(`[data-testid="anim-layer"][data-layer="${group}"]`).click();
     await page.getByTestId('anim-group-composite').click();
-    await run(page, group, child);
+    await run(page, group, child, app);
   } finally {
     await app.close();
     removeUserDataDir(dir);
@@ -1415,7 +1415,7 @@ test('T-ANIM-74 缩时、变速、定格和拖动重映射点，乱序渲染与�
 });
 
 test('T-ANIM-75 平滑循环、曲线手柄联动和 Alt 单侧编辑', async () => {
-  await groupScenario('loop', async (page, group) => {
+  await groupScenario('loop', async (page, group, _child, app) => {
     for (const [t, v] of [[0, 0], [0.5, 100]] as const) await dispatch(page, 'animSetKeyframe', { layer: group, prop: 'x', t, v });
     await page.locator(`[data-key-layer="${group}"][data-key-t="0.5"]`).first().click();
     await page.getByTestId('anim-close-loop').click();
@@ -1444,7 +1444,16 @@ test('T-ANIM-75 平滑循环、曲线手柄联动和 Alt 单侧编辑', async ()
     const graph = page.getByTestId('anim-graph');
     const hint = (await page.getByTestId('anim-graph-hint').boundingBox())!;
     expect(hint.x + hint.width).toBeLessThanOrEqual((await page.getByTestId('anim-graph-plot').boundingBox())!.x);
-    await graph.screenshot({ path: test.info().outputPath('handles.png'), animations: 'disabled' });
+    // 先等图表落定，再用 Electron 在隐藏窗口里直接截取曲线区域。
+    const rect = await settledBox(graph);
+    const graphPng = await app.evaluate(async ({ BrowserWindow }, r) => {
+      const snapshot = await BrowserWindow.getAllWindows()[0]!.webContents.capturePage({
+        x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height),
+      }, { stayHidden: true });
+      if (snapshot.isEmpty()) throw new Error('empty graph snapshot');
+      return snapshot.toPNG().toString('base64');
+    }, rect);
+    writeFileSync(test.info().outputPath('handles.png'), Buffer.from(graphPng, 'base64'));
     await dispatch(page, 'animSetKeysEase', { keys: [{ layer: group, prop: 'x', t: 0.5 }], ease: 'linear' });
     const linear = page.locator('[data-testid="anim-graph-handle"][data-handle="out"]').last();
     await linear.click({ trial: true });
