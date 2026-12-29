@@ -5,6 +5,7 @@
 import { editTime, editDuration } from './composition';
 import { hasSelectedSound } from './audioSelection';
 import { addBeatMarkers, BeatMarkersSchema, changeAudioTrack, insertSounds, InsertSoundsSchema, TrackChangeSchema, TrackNumber } from '../../../shared/animation/audio-tracks';
+import { BlastSoundSchema, planBlastSound } from '../../../shared/animation/blast-sound';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
 import { MotionCategorySchema, MotionNameSchema } from '../../../shared/motions';
@@ -256,6 +257,34 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
   }),
 
   // ---- 音效轨 ----
+  defineCommand({
+    id: 'animBakeExplosionSound',
+    titleKey: 'audioEdit.blast.bake',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: BlastSoundSchema,
+    output: z.string().nullable(),
+    run: (options) => {
+      const current = currentAnimation();
+      const raw = current?.source.animation?.doc;
+      if (!raw || !current || current.issues.length) return null;
+      const result = planBlastSound(raw, options, useProjectStore.getState().output, easeEval);
+      if ('error' in result || result.issue) {
+        notify('info', i18next.t(`audioEdit.blast.errors.${'error' in result ? result.error : result.issue}`));
+        return null;
+      }
+      const { sound } = result;
+      const sounds = [...current.doc.sounds, sound].sort((a, b) => a.at - b.at);
+      if (!replaceDoc({ ...current.doc, sounds })) return null;
+      useTransportStore.getState().setPlaying(false);
+      useTransportStore.getState().setTime(sound.at);
+      const ui = useAnimationUi.getState();
+      if (ui.inside) ui.setInside(null);
+      ui.selectSound(sound.id);
+      return sound.id;
+    },
+  }),
   defineCommand({
     id: 'animAudioTrack',
     titleKey: 'audioEdit.trackSettings',
