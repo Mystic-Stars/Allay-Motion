@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import type { StructureDraft } from '../../../shared/editor-drafts';
 import type { SaveStructureResult } from '../../../shared/structures';
 import { bakeStatesForEditor, forgetStructure, loadStructureForEngine, readBlockstateJson, type EngineStructure } from '../../engine-host/structure-client';
+import { useProjectStore } from '../../stores/projectStore';
 import type { Projection } from './orbit';
 import { boxFrom, boxIndices, boxVolume, clampBox, copyBox, MAX_SELECTION_CELLS, mirrorClip, pasteCells, rotateClip, type Box, type Clip, type Vec3 } from './selection';
 import { blockPropSpec, defaultProps, stateString, type PropSpec } from './states';
@@ -342,13 +343,14 @@ async function applyCells(cells: readonly { index: number; state: string | null;
   if (usedStep) nextBuildStep++;
   if (changes.length === 0) return [];
   writeEntities(s.data, entities);
+  // 格子已经写入，烘焙期间也要保护新草稿，不能让上一次保存回执把它标为已保存。
+  useStructureEditor.setState((st) => ({ edits: st.edits + 1 }));
   const added = s.data.palette.slice(bakedFrom);
   if (added.length > 0) {
     const { baked } = await bakeStatesForEditor(added);
     s.baked.push(...baked);
   }
   if (useStructureEditor.getState().structure?.data !== s.data) return [];
-  useStructureEditor.setState((st) => ({ edits: st.edits + 1 }));
   if (viewSink) {
     const withData = changes.flatMap((c): [number, BlockEntityData][] => (c.toData ? [[c.index, c.toData]] : []));
     const stats = await viewSink({ palette: [...s.data.palette], bakedFrom, baked: s.baked.slice(bakedFrom), cells: changes.map((c) => [c.index, c.to]), ...(withData.length > 0 ? { entities: withData } : {}) });
@@ -607,10 +609,32 @@ export function cropToBlocks(
   return { size, palette, blocks: palette.length <= 0xffff ? Uint16Array.from(raw) : raw, order, ...(blockEntities.length > 0 ? { blockEntities } : {}), ...(biomes ? { biomes } : {}) };
 }
 
+/** 保存会替换外层结构对象，但一份编辑中的格子数据保持同一引用。 */
+function sameEditor(start: EditorState, request: number): boolean {
+  const now = useStructureEditor.getState();
+  return now.open && !now.loading && request === openRequest && now.revision === start.revision && now.structure?.data === start.structure?.data;
+}
+
+function projectVersion() {
+  const { epoch, revision } = useProjectStore.getState();
+  return { epoch, revision };
+}
+
+function sameProject(target: ReturnType<typeof projectVersion>): boolean {
+  const now = useProjectStore.getState();
+  return now.epoch === target.epoch && now.revision === target.revision;
+}
+
 /** 存当前结构（裁到方块的包围盒）；成功后编辑器记住它的 ID（之后“用在动画里”用这个 ID） */
-export async function saveStructure(name: string, mode: SaveMode = 'auto'): Promise<SaveStructureResult | null> {
-  const { structure: s, edits } = useStructureEditor.getState();
-  if (!s) return null;
+export function saveStructure(name: string, mode: SaveMode = 'auto'): Promise<SaveStructureResult | null> {
+  return saveCurrent(name, mode, projectVersion());
+}
+
+async function saveCurrent(name: string, mode: SaveMode, target: ReturnType<typeof projectVersion>): Promise<SaveStructureResult | null> {
+  const start = useStructureEditor.getState();
+  const requestId = openRequest;
+  const { structure: s, edits } = start;
+  if (!s || !start.open || start.loading) return null;
   const d = s.data;
   const cropped = cropToBlocks(d);
   if (!cropped) return null;
@@ -622,25 +646,28 @@ export async function saveStructure(name: string, mode: SaveMode = 'auto'): Prom
   const r = replace ?? (await structureLibrary.saveAs(request));
   if (r.ok) {
     forgetStructure(r.structure.id);
+    if (!sameEditor(start, requestId) || useStructureEditor.getState().structure !== s) return r;
     d.name = r.structure.name;
     // 保存期间继续搭建时，磁盘里只有按下保存时的版本；之后的改动仍然要留草稿。
-    useStructureEditor.setState((st) => (st.structure === s ? { structure: { ...s, sourceId: r.structure.id }, savedEdits: edits } : {}));
+    useStructureEditor.setState({ structure: { ...s, sourceId: r.structure.id }, savedEdits: edits });
     // 覆盖保存换了 ID（ID 是内容哈希）：工程里还指着旧 ID 的结构参数换成新的
-    if (replace && source && r.structure.id !== source) await retargetProject(source, r.structure.id);
+    if (replace && source && r.structure.id !== source) await retargetProject(source, r.structure.id, target);
   }
   return r;
 }
 
 /** 工程里值是 from 的结构参数改成 to（覆盖保存后用；进撤销历史） */
-async function retargetProject(from: string, to: string): Promise<void> {
-  const { useProjectStore } = await import('../../stores/projectStore');
+async function retargetProject(from: string, to: string, target: ReturnType<typeof projectVersion>): Promise<void> {
+  const i18n = (await import('i18next')).default;
+  if (!sameProject(target)) return;
   const p = useProjectStore.getState();
   const defs = p.template?.params ?? [];
   const patch: Record<string, string> = {};
   for (const d of defs) if (d.type === 'structure' && p.params[d.key] === from) patch[d.key] = to;
   if (Object.keys(patch).length > 0) {
-    const i18n = (await import('i18next')).default;
     p.setParams(patch, i18n.language);
+    // 只接纳自己提交的这一步，不能把同步订阅者随后改的参数也算作本次保存。
+    target.revision++;
   }
 }
 
@@ -653,17 +680,34 @@ export function canReplace(): boolean {
   return src !== null && src.startsWith('user:') && structureLibrary.supports().replace;
 }
 
-/** 导出成 .schem / .litematic：没存的先存，再交给后端（宿主没有这个接口时报 unsupported） */
-export async function exportStructure(name: string, format: ExportFormat): Promise<ExportStructureResult> {
+/** “用在动画里”和导出都只能交付点按钮时的版本。排队但还没改格子的操作也不能漏掉。 */
+async function savedVersion(name: string, target = projectVersion()) {
   const st = useStructureEditor.getState();
-  if (!st.structure) return { ok: false, error: 'failed' };
+  if (!st.structure || !st.open || st.loading) return null;
+  const request = openRequest;
+  const pending = queue;
+  const unchanged = () => sameEditor(st, request) && queue === pending && useStructureEditor.getState().edits === st.edits;
+  await pending;
+  if (!unchanged()) return null;
   let id = st.structure.sourceId;
   if (!id || !id.startsWith('user:') || st.savedEdits !== st.edits) {
-    const r = await saveStructure(name);
-    if (!r || !r.ok) return { ok: false, error: 'failed' };
+    const r = await saveCurrent(name, 'auto', target);
+    if (!r || !r.ok) return null;
     id = r.structure.id;
   }
-  return structureLibrary.exportFile(id, format);
+  const current = () => {
+    const now = useStructureEditor.getState();
+    return unchanged() && now.savedEdits === st.edits && now.structure?.sourceId === id;
+  };
+  return { id, current };
+}
+
+/** 导出成 .schem / .litematic：没存的先存，再交给后端（宿主没有这个接口时报 unsupported） */
+export async function exportStructure(name: string, format: ExportFormat): Promise<ExportStructureResult> {
+  const version = await savedVersion(name);
+  if (!version) return { ok: false, error: 'failed' };
+  if (!version.current()) return { canceled: true };
+  return structureLibrary.exportFile(version.id, format);
 }
 
 /** 结构登场模板的 ID（按搭建顺序回放、镜头预设、路径点都在这个模板里） */
@@ -678,26 +722,23 @@ export function revealParamsFor(id: string): Record<string, string | boolean> {
  * （已经是这个模板时只改这三个参数，别的参数不动）。工程的改动进撤销历史。返回是否成功
  */
 export async function sendToAnimation(name: string, locale: string): Promise<boolean> {
-  const st = useStructureEditor.getState();
-  if (!st.structure) return false;
-  let id = st.structure.sourceId;
-  if (!id || !id.startsWith('user:') || st.savedEdits !== st.edits) {
-    const r = await saveStructure(name);
-    if (!r || !r.ok) return false;
-    id = r.structure.id;
-  }
-  const { useProjectStore } = await import('../../stores/projectStore');
-  const current = useProjectStore.getState().template;
-  if (current?.ref.id === REVEAL_TEMPLATE_ID) {
-    useProjectStore.getState().setParams(revealParamsFor(id), locale);
+  const target = projectVersion();
+  const version = await savedVersion(name, target);
+  if (!version) return false;
+  const current = () => version.current() && sameProject(target);
+  if (!current()) return false;
+  if (useProjectStore.getState().template?.ref.id === REVEAL_TEMPLATE_ID) {
+    useProjectStore.getState().setParams(revealParamsFor(version.id), locale);
   } else {
     const { useTemplateStore } = await import('../../stores/templateStore');
     const entries = useTemplateStore.getState().entries.length > 0 ? useTemplateStore.getState().entries : await useTemplateStore.getState().refresh();
     const entry = entries.filter((e) => e.id === REVEAL_TEMPLATE_ID && !e.baseMissing).at(-1);
     if (!entry) return false;
     const { selectTemplate } = await import('../templates/actions');
-    if (!(await selectTemplate(entry.id, entry.version, locale, revealParamsFor(id)))) return false;
+    if (!current() || !(await selectTemplate(entry.id, entry.version, locale, revealParamsFor(version.id), 'edit', current))) return false;
   }
+  // 工程状态的订阅者也可能同步打开新结构。切换模板是预期行为，此处只复查编辑器。
+  if (!version.current()) return false;
   closeStructureEditor();
   const { notify } = await import('../../stores/noticeStore');
   const i18n = (await import('i18next')).default;

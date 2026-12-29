@@ -1823,6 +1823,7 @@
       "tooLarge": "The structure is too big to save.",
       "use": "Use in animation",
       "useFailed": "Couldn’t switch to the structure animation.",
+      "changed": "Structure changed. Try again.",
       "more": "More save options",
       "replace": "Overwrite the original structure",
       "saveAs": "Save as a new structure",

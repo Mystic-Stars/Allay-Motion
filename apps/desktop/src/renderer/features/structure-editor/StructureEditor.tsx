@@ -937,7 +937,9 @@ function SaveControls() {
     setError(null);
     const message = await fn().catch(() => t('structureEditor.save.failed'));
     setBusy(false);
-    setError(message);
+    // 旧操作的提示不能盖到刚打开的结构上。
+    const current = useStructureEditor.getState();
+    if (current.open && !current.loading && current.revision === revision && current.structure?.data === structure.data) setError(message);
   };
   const save = (mode: SaveMode) =>
     run(async () => {
@@ -947,14 +949,17 @@ function SaveControls() {
   const exportAs = (format: ExportFormat) =>
     run(async () => {
       const r = await exportStructure(label, format);
-      if ('canceled' in r) return null;
+      if ('canceled' in r) return useStructureEditor.getState().edits === edits ? null : t('structureEditor.save.changed');
       if (r.ok) {
         notify('info', t('structureEditor.export.done'));
         return null;
       }
       return t(r.error === 'unsupported' ? 'structureEditor.export.unsupported' : 'structureEditor.export.failed');
     });
-  const sendIt = () => run(async () => ((await sendToAnimation(label, i18n.language)) ? null : t('structureEditor.save.useFailed')));
+  const sendIt = () => run(async () => {
+    if (await sendToAnimation(label, i18n.language)) return null;
+    return t(useStructureEditor.getState().edits !== edits ? 'structureEditor.save.changed' : 'structureEditor.save.useFailed');
+  });
   // 没有方块时保存、导出、用在动画里都不能点：按钮上说明为什么
   const emptyTitle = empty ? t('structureEditor.save.emptyHint') : undefined;
   return (
