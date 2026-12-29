@@ -13,8 +13,13 @@ export interface Disposable {
   dispose(): void;
 }
 
+/** 一次工具请求的结果。ok 表示请求已受理，不代表它启动的后台任务已经结束。 */
+export type LocalToolOutcome = 'ok' | 'denied' | 'failed' | 'waiting' | 'canceled';
+
 /** 独立于编辑器的主进程模块，只在本次明确同意后启动。没有通用命令执行入口。 */
 export interface LocalServiceHost {
+  /** 仅传已知工具名或 unknown，不传客户端标识、参数、返回内容或错误正文。 */
+  beginTool?(tool: string): ((outcome: LocalToolOutcome) => void) | undefined;
   /** 写模板用的工具现在能不能提供：只在开发模式打开时为真。随时会变，列工具和调用时各查一次 */
   templateDev(): boolean;
   /** 公开的模板接口名；templateDev() 为假时拒绝 */
