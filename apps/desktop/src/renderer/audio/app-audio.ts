@@ -1,35 +1,30 @@
 // 应用里的音频（docs/05-export.md 5.5、06-ui-design.md 6.4、6.5）：
 // - 音效库：按音效名经 IPC 从资源栈取文件（.ogg 优先，其次 .wav），资源栈一变就清空；
-// - 预览播放：跟着 transportStore 走。开始播放时调度所有 at ≥ t 的 cue；暂停、拖动、跳转、循环回到开头时
+// - 预览播放：跟着 transportStore 走。长音频从素材偏移处接着放；暂停、拖动、跳转、循环回到开头时
 //   立刻停掉正在响的声音再重新调度，不叠音、不拖到下一轮；静音时不调度；
 // - 试听（SoundField 的按钮）；
 // - 缺失的音效：静音并给一条提示（不报错），同一组缺失在同一个资源栈下只提示一次。
 // 时间轴的时钟仍是界面的 rAF（TransportBar），声音按 AudioContext 的时钟排；两者偏离超过容差就重新调度。
-import { soundNameToPaths } from '@allay/assets';
 import type { AudioCue } from '@allay/template-sdk';
 import i18next from 'i18next';
+import { create } from 'zustand';
 import { notify } from '../stores/noticeStore';
 import { usePreviewStore } from '../stores/previewStore';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
 import { useTransportStore } from '../stores/transportStore';
 import { useUiStore } from '../stores/uiStore';
 import { scheduleCues } from './schedule';
-import { MIX_SAMPLE_RATE, SoundBank } from './sound-bank';
-import { soundFileStates } from './sound-library';
+import { MIX_SAMPLE_RATE } from './sound-bank';
+import { soundFileStates, useSoundLibraryStore } from './sound-library';
+import { soundBank } from './sound-files';
 
-/** 按音效名从资源栈取文件：先 .ogg 再 .wav（3.8） */
-async function loadSoundFile(file: string): Promise<Uint8Array | null> {
-  for (const path of soundNameToPaths(file)) {
-    const bytes = await window.allay.resources.read(path);
-    if (bytes) return bytes;
-  }
-  return null;
-}
+export { soundBank };
+
+/** 短音效的按钮可连续试听多个变体，长录音的按钮要能中途停止。 */
+export const useLongAudition = create<{ id: string | null }>(() => ({ id: null }));
 
 const notifiedMissing = new Set<string>();
 
-/** 应用共用的音效库（预览、试听、导出） */
-export const soundBank = new SoundBank(loadSoundFile);
 let bankStamp = currentStamp();
 useResourceStore.subscribe((s) => {
   const stamp = s.state?.stamp ?? '';
@@ -41,6 +36,8 @@ useResourceStore.subscribe((s) => {
 });
 
 function soundName(id: string): string {
+  const name = useSoundLibraryStore.getState().events.find((item) => item.id === id)?.names;
+  if (name) return (i18next.language.startsWith('zh') ? name['zh-CN'] : name.en) ?? name.en ?? id;
   // 只有常用的音效有译名，其余显示 id
   const key = `editor.sound.names.${id.replace(/[:.]/g, '_')}`;
   return i18next.exists(key) ? i18next.t(key) : id;
@@ -53,17 +50,20 @@ function soundName(id: string): string {
  * （试听或导出前确认，decisions.md M6b；这里只提示，不联网）。
  * quiet：只记不提示。点选模板后自动播的那一遍用它，否则没有原版音效时每点一个模板都弹一条；用户自己按播放时照常提示。
  */
-export function reportMissingSounds(missing: readonly string[], forCues = true, notFetched: readonly string[] = [], quiet = false): void {
+export function reportMissingSounds(missing: readonly string[], forCues = true, notFetched: readonly string[] = [], quiet = false, undecodable: readonly string[] = []): void {
   if (forCues) usePreviewStore.getState().setAudioMissing(missing);
   if (missing.length === 0 || quiet) return;
-  const key = `${bankStamp}|${[...missing].sort().join(',')}|${[...notFetched].sort().join(',')}`;
+  const key = `${bankStamp}|${[...missing].sort().join(',')}|${[...notFetched].sort().join(',')}|${[...undecodable].sort().join(',')}`;
   if (notifiedMissing.has(key)) return;
   notifiedMissing.add(key);
   const names = (ids: readonly string[]) => ids.slice(0, 4).map(soundName).join(i18next.t('templates.listSeparator'));
-  const remote = missing.filter((id) => notFetched.includes(id));
-  const gone = missing.filter((id) => !notFetched.includes(id));
-  if (gone.length > 0) notify('info', i18next.t('audio.missing', { count: gone.length, list: names(gone) }));
-  if (remote.length > 0) notify('info', i18next.t('audio.notFetched', { count: remote.length, list: names(remote) }));
+  const remote = missing.filter((id) => notFetched.includes(id) && !undecodable.includes(id));
+  const gone = missing.filter((id) => !notFetched.includes(id) && !undecodable.includes(id));
+  const messages: string[] = [];
+  if (undecodable.length) messages.push(i18next.t('audioEdit.undecodable', { count: undecodable.length, list: names(undecodable) }));
+  if (gone.length) messages.push(i18next.t('audio.missing', { count: gone.length, list: names(gone) }));
+  if (remote.length) messages.push(i18next.t('audio.notFetched', { count: remote.length, list: names(remote) }));
+  notify(undecodable.length ? 'error' : 'info', messages.join(' '));
 }
 
 /** missing 里哪些事件只是“还没取回”：它选定的变体文件在下载缓存的索引里（状态 remote）。只查状态，不取回 */
@@ -100,6 +100,10 @@ class PreviewAudio {
   /** 每次开始或停止加一：异步准备完时据此判断是否已经过时 */
   private token = 0;
   private audition: AudioBufferSourceNode | null = null;
+  private auditionToken = 0;
+  private scrubSession: Session | null = null;
+  private scrubToken = 0;
+  private lastScrub = -Infinity;
   private auditionTurn = new Map<string, number>();
   /** 测试钩子看的：最近一次试听 */
   lastAudition: { sound: string; file: string | null } | null = null;
@@ -113,12 +117,17 @@ class PreviewAudio {
       if (s.playing !== prev.playing) {
         if (s.playing) this.restart(s.time);
         else this.stop();
+      } else if (s.playing && (s.time < prev.time || s.loop !== prev.loop || s.range?.to !== prev.range?.to || s.range?.from !== prev.range?.from)) {
+        // 短工作区的长度可能小于漂移容差，回到开头仍要重新排。
+        this.restart(s.time);
       } else if (s.playing && s.time !== prev.time) {
         this.follow(s.time);
       }
     });
     usePreviewStore.subscribe((s, prev) => {
       if (s.audioCues === prev.audioCues) return;
+      if (useLongAudition.getState().id) this.stopPreview();
+      this.endScrub();
       // sound 参数变了：立刻反映到 cue（正在播放就按新的 cue 重新调度），并提前解码
       void soundBank.prepare(s.audioCues);
       const t = useTransportStore.getState();
@@ -127,7 +136,10 @@ class PreviewAudio {
     useUiStore.subscribe((s, prev) => {
       if (s.settings.editor.muted === prev.settings.editor.muted && s.settings.editor.spatialAudio === prev.settings.editor.spatialAudio) return;
       const t = useTransportStore.getState();
-      if (s.settings.editor.muted) this.stop();
+      if (s.settings.editor.muted) {
+        this.stopPreview();
+        this.stop();
+      }
       else if (t.playing) this.restart(t.time);
     });
   }
@@ -142,8 +154,12 @@ class PreviewAudio {
 
   private stop(): void {
     this.token++;
-    const s = this.session;
+    this.endScrub();
+    this.fadeStop(this.session);
     this.session = null;
+  }
+
+  private fadeStop(s: Session | null): void {
     if (!s || !ctx) return;
     const now = ctx.currentTime;
     s.gain.gain.cancelScheduledValues(now);
@@ -160,6 +176,7 @@ class PreviewAudio {
   }
 
   private restart(time: number): void {
+    this.stopPreview();
     this.stop();
     if (useUiStore.getState().settings.editor.muted) return;
     const cues = usePreviewStore.getState().audioCues;
@@ -172,24 +189,70 @@ class PreviewAudio {
     const prepared = await soundBank.prepare(cues);
     const notFetched = prepared.missing.length > 0 ? await notFetchedEvents(cues, prepared.missing) : [];
     if (token !== this.token) return;
-    reportMissingSounds(prepared.missing, true, notFetched, useTransportStore.getState().restAt !== null);
+    reportMissingSounds(prepared.missing, true, notFetched, useTransportStore.getState().restAt !== null, prepared.undecodable);
     if (prepared.voices.length === 0) return;
     const c = context();
     const transport = useTransportStore.getState();
     if (!transport.playing) return;
     // 准备期间时间轴可能往前走了一点：从现在的时刻排
-    const from = transport.time >= requested ? transport.time : requested;
+    const range = transport.loop ? transport.range : null;
+    const until = range ? Math.min(range.to, transport.duration) : transport.duration;
+    const now = Math.max(transport.time, requested);
+    const from = range && (now < range.from || now >= until) ? range.from : now;
     const gain = c.createGain();
     gain.connect(c.destination);
     const startAt = c.currentTime + 0.01;
-    const sources = scheduleCues(c, gain, prepared.voices, { from, startAt, until: transport.duration, spatial: useUiStore.getState().settings.editor.spatialAudio });
+    const sources = scheduleCues(c, gain, prepared.voices, { from, startAt, until, spatial: useUiStore.getState().settings.editor.spatialAudio });
     this.session = { gain, sources, from, startAt };
+  }
+
+  /** 只有用户打开“拖动试听”并在标尺拖动时调用。每次播放很短的一段，两端淡化，旧请求回来不抢声音。 */
+  async scrub(from: number): Promise<void> {
+    if (useUiStore.getState().settings.editor.muted || useTransportStore.getState().playing) return;
+    const now = performance.now();
+    if (now - this.lastScrub < 40) return;
+    this.stopPreview();
+    this.lastScrub = now;
+    const turn = ++this.scrubToken;
+    const until = Math.min(from + 0.09, useTransportStore.getState().duration);
+    const cues = usePreviewStore.getState().audioCues.filter((cue) => cue.at < until && (!cue.duration || cue.at + cue.duration > from));
+    const { voices } = await soundBank.prepare(cues);
+    if (turn !== this.scrubToken) return;
+    this.fadeStop(this.scrubSession);
+    this.scrubSession = null;
+    if (!voices.length || until <= from) return;
+    const c = context();
+    const startAt = c.currentTime + 0.004;
+    const gain = c.createGain();
+    const fade = Math.min(0.005, (until - from) / 3);
+    gain.gain.setValueAtTime(0, startAt);
+    gain.gain.linearRampToValueAtTime(1, startAt + fade);
+    gain.gain.setValueAtTime(1, startAt + (until - from) - fade);
+    gain.gain.linearRampToValueAtTime(0, startAt + (until - from));
+    gain.connect(c.destination);
+    const sources = scheduleCues(c, gain, voices, { from, startAt, until, includeTails: true, spatial: useUiStore.getState().settings.editor.spatialAudio });
+    this.scrubSession = { gain, sources, from, startAt };
+  }
+
+  endScrub(): void {
+    this.scrubToken++;
+    this.lastScrub = -Infinity;
+    this.fadeStop(this.scrubSession);
+    this.scrubSession = null;
+  }
+
+  stopPreview(): void {
+    this.auditionToken++;
+    this.audition?.stop();
+    this.audition = null;
+    if (useLongAudition.getState().id) useLongAudition.setState({ id: null });
   }
 
   /** SoundField 的试听：放一次这个事件（多个变体时每点一次换下一个）。不受时间轴静音的影响：这是用户明确要听 */
   async preview(eventId: string): Promise<void> {
-    this.audition?.stop();
-    this.audition = null;
+    this.stopPreview();
+    this.endScrub();
+    const turnToken = this.auditionToken;
     const variants = (await window.allay.resources.soundVariants(eventId).catch(() => null)) ?? [];
     const playable = variants.filter((v) => v.weight > 0);
     const turn = this.auditionTurn.get(eventId) ?? 0;
@@ -197,26 +260,34 @@ class PreviewAudio {
     const variant = playable.length > 0 ? playable[turn % playable.length]! : null;
     // 下载缓存里还没取回的：试听是用户操作，按需取回（decisions.md M6b）
     if (variant && (await soundFileStates([variant.file], false))[variant.file] === 'remote') await soundFileStates([variant.file], true);
-    const buffer = variant ? await soundBank.buffer(variant.file) : null;
+    const result = variant ? await soundBank.inspect(variant.file) : null;
+    if (turnToken !== this.auditionToken) return;
+    const buffer = result?.kind === 'ready' ? result.buffer : null;
     this.lastAudition = { sound: eventId, file: buffer && variant ? variant.file : null };
     if (!buffer || !variant) {
-      reportMissingSounds([eventId], false);
+      reportMissingSounds([eventId], false, [], false, result?.kind === 'undecodable' ? [eventId] : []);
       return;
     }
     const c = context();
     const source = c.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = Math.min(16, Math.max(1 / 16, variant.pitch));
+    const long = buffer.duration / source.playbackRate.value > 1;
+    if (long) useTransportStore.getState().setPlaying(false);
     const gain = c.createGain();
     gain.gain.value = Math.min(1, variant.volume);
     source.connect(gain).connect(c.destination);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
-      if (this.audition === source) this.audition = null;
+      if (this.audition === source) {
+        this.audition = null;
+        if (long) useLongAudition.setState({ id: null });
+      }
     };
     source.start();
     this.audition = source;
+    if (long) useLongAudition.setState({ id: eventId });
   }
 
   /** 测试钩子：当前调度的状态 */

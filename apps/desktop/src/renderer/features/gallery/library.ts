@@ -1,6 +1,6 @@
 // 模板库的纯逻辑（docs/06-ui-design.md 6.4“左面板：模板库”；docs/decisions.md“模板库撑到一百个模板”）：
 // 类别、分组、搜索、排序和卡片之间的键盘移动。界面（GalleryPanel.tsx）只把这里的结果画出来。
-import { compareVersionStrings, localize, type LocalizedString } from '@allay/template-sdk';
+import { compareVersionStrings, localize, sanitizeValue, satisfies, type LocalizedString } from '@allay/template-sdk';
 import type { TemplateEntry } from '../../../shared/templates';
 
 /**
@@ -17,6 +17,21 @@ export const LIBRARY_GROUPS: readonly LibraryGroup[] = [...TEMPLATE_GROUPS, 'oth
 export const CATEGORY_TABS = ['all', 'transition', 'overlay', 'title', 'mine'] as const;
 export type CategoryTab = (typeof CATEGORY_TABS)[number];
 export type GroupFilter = LibraryGroup | 'all';
+export const COLLECTIONS = ['all', 'favorites', 'recent'] as const;
+export const DURATIONS = ['all', 'short', 'medium', 'long'] as const;
+export const AVAILABILITY = ['all', 'ready', 'review'] as const;
+export interface GalleryFilters {
+  collection: (typeof COLLECTIONS)[number];
+  duration: (typeof DURATIONS)[number];
+  availability: (typeof AVAILABILITY)[number];
+}
+export const NO_FILTERS: GalleryFilters = { collection: 'all', duration: 'all', availability: 'all' };
+export interface CoverCheck {
+  contentHash: string;
+  status: 'ready' | 'review';
+  duration: number | null;
+}
+export type CoverChecks = Readonly<Record<string, CoverCheck>>;
 
 const GROUP_SET: ReadonlySet<string> = new Set(TEMPLATE_GROUPS);
 
@@ -108,10 +123,46 @@ export interface LibraryItem {
   name: string;
   /** searchText 的结果 */
   text: string;
+  /** 声明的默认时长。没有声明时可在画过封面后用引擎的读数。 */
+  duration: number | null;
 }
 
 export function itemKey(entry: { id: string; version: string }): string {
   return `${entry.id}@${entry.version}`;
+}
+
+/** 三段时长之和。派生模板用自己覆盖过的默认值；找不到兼容的基模板时不猜。 */
+function manifestDuration(entry: TemplateEntry, byId: ReadonlyMap<string, TemplateEntry>): number | null {
+  const base = entry.manifest.extends;
+  const m = base ? byId.get(base.id)?.manifest : entry.manifest;
+  if (!m?.timeline?.segments.length || !m.params || entry.baseMissing || (base && !satisfies(m.version, base.version))) return null;
+  const defaults = entry.manifest.overrides?.defaults;
+  let sum = 0;
+  for (const segment of m.timeline.segments) {
+    const p = m.params.find((d) => d.key === segment.param);
+    if (!p || p.type !== 'duration') return null;
+    const value = defaults?.[p.key];
+    sum += value === undefined ? p.default : Number(sanitizeValue(p, value));
+  }
+  return sum;
+}
+
+/** 素材栈或界面语言变化时封面服务会清空检查记录。同版本换了内容也须重查。 */
+export function checkedCover(item: LibraryItem, checks?: CoverChecks): CoverCheck | undefined {
+  const checked = checks?.[item.key];
+  return checked?.contentHash === item.entry.contentHash ? checked : undefined;
+}
+
+export function coverAvailability(item: LibraryItem, checks?: CoverChecks): CoverCheck['status'] | 'unknown' {
+  return item.entry.baseMissing ? 'review' : (checkedCover(item, checks)?.status ?? 'unknown');
+}
+
+export function matchesDuration(seconds: number | null, duration: GalleryFilters['duration']): boolean {
+  if (duration === 'all') return true;
+  if (seconds === null) return false;
+  // 分段相加的浮点尾数不影响 2 秒、5 秒边界。
+  const ms = Math.round(seconds * 1000);
+  return duration === 'short' ? ms <= 2000 : duration === 'medium' ? ms > 2000 && ms <= 5000 : ms > 5000;
 }
 
 /**
@@ -136,7 +187,7 @@ export function prepareItems(entries: readonly TemplateEntry[], locale: string, 
   return entries
     .map((entry) => {
       const group = groupOf(entry, byId);
-      return { entry, key: itemKey(entry), group, name: localize(entry.manifest.name, locale), text: searchText(entry, group, labels) };
+      return { entry, key: itemKey(entry), group, name: localize(entry.manifest.name, locale), text: searchText(entry, group, labels), duration: manifestDuration(entry, byId) };
     })
     .sort((a, b) => compareItems(a, b, collator));
 }
@@ -145,6 +196,10 @@ export interface LibraryFilter {
   tab: CategoryTab;
   group: GroupFilter;
   query: string;
+  extra?: GalleryFilters;
+  favorites?: readonly string[];
+  recent?: readonly string[];
+  checks?: CoverChecks;
 }
 
 export interface LibrarySection {
@@ -171,6 +226,9 @@ export function emptyGroupCounts(): Record<LibraryGroup, number> {
 
 export function libraryView(items: readonly LibraryItem[], filter: LibraryFilter): LibraryView {
   const terms = queryTerms(filter.query);
+  const { collection, duration, availability } = filter.extra ?? NO_FILTERS;
+  const favorites = collection === 'favorites' ? new Set(filter.favorites) : null;
+  const recent = collection === 'recent' ? new Map((filter.recent ?? []).map((id, index) => [id, index])) : null;
   const groupCounts = emptyGroupCounts();
   const byGroup = new Map<LibraryGroup, LibraryItem[]>();
   let anywhere = 0;
@@ -178,6 +236,10 @@ export function libraryView(items: readonly LibraryItem[], filter: LibraryFilter
   for (const item of items) {
     if (terms.length > 0 && !matchesTerms(item.text, terms)) continue;
     anywhere++;
+    if (favorites && !favorites.has(item.entry.id)) continue;
+    if (recent && !recent.has(item.entry.id)) continue;
+    if (duration !== 'all' && !matchesDuration(checkedCover(item, filter.checks)?.duration ?? item.duration, duration)) continue;
+    if (availability !== 'all' && coverAvailability(item, filter.checks) !== availability) continue;
     if (!inCategory(item.entry, filter.tab)) continue;
     inCat++;
     groupCounts[item.group]++;
@@ -187,6 +249,11 @@ export function libraryView(items: readonly LibraryItem[], filter: LibraryFilter
     list.push(item);
   }
   const sections = LIBRARY_GROUPS.filter((g) => byGroup.has(g)).map((g) => ({ group: g, items: byGroup.get(g)! }));
+  // 最近使用按时间排成一个连续网格，方向键和页面显示的顺序保持一致。
+  if (recent && sections.length > 0) {
+    const list = sections.flatMap((s) => s.items).sort((a, b) => recent.get(a.entry.id)! - recent.get(b.entry.id)!);
+    return { sections: [{ group: filter.group === 'all' ? 'other' : filter.group, items: list }], shown: list.length, groupCounts, inCategory: inCat, anywhere };
+  }
   return { sections, shown: sections.reduce((n, s) => n + s.items.length, 0), groupCounts, inCategory: inCat, anywhere };
 }
 

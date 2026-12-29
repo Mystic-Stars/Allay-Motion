@@ -1,4 +1,4 @@
-// M7 的导出验收测试（docs/05-export.md 5.10）：透明 WebM（③）和绿幕 MP4（④）的 T-EXP-1、T-EXP-3、T-EXP-5、T-EXP-6，
+// M7 的导出验收测试（docs/05-export.md 5.10）：透明 WebM（③）、绿幕 MP4（④）、成片 MP4（⑤）的 T-EXP-1、T-EXP-3、T-EXP-5、T-EXP-6，
 // T-EXP-8（自定义分辨率修正为偶数后 ④ 导出成功）、T-EXP-9（编码器探测跳过必然失败的候选），以及重名不覆盖；
 // 合并 M6b 后加上 T-EXP-4 ③④（带音轨的封装、重名、取消与失败的清理）。
 // 直接驱动主进程的导出任务和编码器探测，用 pnpm ffmpeg:fetch 取回的固定 LGPL 构建。
@@ -105,9 +105,9 @@ function probe(path: string): Record<string, string> {
 }
 
 describe('固定的 FFmpeg 构建（M7）', () => {
-  it('四个预设都可用（绿幕 MP4 按“列表里有候选”算，真正能不能用看探测）', async () => {
+  it('五个预设都可用（MP4 按“列表里有候选”算，真正能不能用看探测）', async () => {
     const info = await probeFfmpeg(FFMPEG);
-    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': true, 'greenscreen-mp4': true });
+    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': true, 'greenscreen-mp4': true, 'opaque-mp4': true });
   });
 
   // 系统编码器：Windows 的构建里要有 h264_mf，macOS 的构建里要有 h264_videotoolbox
@@ -121,7 +121,7 @@ describe('固定的 FFmpeg 构建（M7）', () => {
   });
 });
 
-describe('T-EXP-1 八色块编码再解码（③④）', () => {
+describe('T-EXP-1 八色块编码再解码（③④⑤）', () => {
   it('T-EXP-1 ③ WebM VP9：alpha 误差 ≤ 16、平坦区域颜色误差 ≤ 6（回读要用 libvpx-vp9 解码器）', async () => {
     const out = await encode({}, barsFrame());
     expect(out).toBe(join(dir, 'out.webm'));
@@ -130,23 +130,23 @@ describe('T-EXP-1 八色块编码再解码（③④）', () => {
     expect(err.color).toBeLessThanOrEqual(6);
   });
 
-  it('T-EXP-1 ④ 绿幕 MP4：平坦区域颜色误差 ≤ 4（探测选中的编码器，以及本机其他实测可用的编码器）', async ({ annotate }) => {
+  for (const preset of ['greenscreen-mp4', 'opaque-mp4'] as const) it(`T-EXP-1 ${preset} 平坦区域颜色误差 ≤ 4（探测选中的编码器，以及本机其他实测可用的编码器）`, async ({ annotate }) => {
     // 1080p30：码率按像素数 × 帧率缩放的编码器（h264_mf、libopenh264）在 256×144 这种小画面上只有 0.2 Mbps，测不出实际用的画质
     const width = 1920;
     const height = 1080;
     const frame = bars(width, height);
     const rows: string[] = [];
     for (const enc of [encoder, ...working.filter((e) => e !== encoder)]) {
-      const out = await encode({ preset: 'greenscreen-mp4', width, height, target: join(dir, `${enc}.mp4`), h264Encoder: enc }, frame);
+      const out = await encode({ preset, width, height, target: join(dir, `${enc}.mp4`), h264Encoder: enc }, frame);
       const err = barErrors(decodeFrame(out, 'rgba'), 4, true, width, height);
       rows.push(`${enc}: ${err.color}`);
       expect(err.color, enc).toBeLessThanOrEqual(4);
     }
-    await annotate(`④ max color error per encoder: ${rows.join(', ')}`);
+    await annotate(`${preset} max color error per encoder: ${rows.join(', ')}`);
   });
 });
 
-describe('T-EXP-3 ffprobe（③④）', () => {
+describe('T-EXP-3 ffprobe（③④⑤）', () => {
   const duration = 0.5;
   const fps = 60;
   const total = frameCount(duration, fps);
@@ -167,9 +167,9 @@ describe('T-EXP-3 ffprobe（③④）', () => {
     });
   });
 
-  it('T-EXP-3 ④ 色彩标记 bt709/bt709/bt709、范围 tv（h264_metadata 写的）；帧数、帧率精确；剪辑点', async () => {
+  it.each(['greenscreen-mp4', 'opaque-mp4'] as const)('T-EXP-3 %s 色彩标记 bt709/bt709/bt709、范围 tv（h264_metadata 写的）；帧数、帧率精确；剪辑点', async (preset) => {
     for (const enc of [encoder, ...working.filter((e) => e !== encoder)]) {
-      const out = await encode({ preset: 'greenscreen-mp4', fps, totalFrames: total, cutFrame: 15, target: join(dir, `${enc}.mp4`), h264Encoder: enc }, barsFrame());
+      const out = await encode({ preset, fps, totalFrames: total, cutFrame: 15, target: join(dir, `${enc}.mp4`), h264Encoder: enc }, barsFrame());
       expect(probe(out), enc).toMatchObject({
         codec_name: 'h264',
         pix_fmt: 'yuv420p',
@@ -186,8 +186,8 @@ describe('T-EXP-3 ffprobe（③④）', () => {
   });
 });
 
-describe('T-EXP-5 取消（③④）', () => {
-  for (const preset of ['webm-vp9', 'greenscreen-mp4'] as const) {
+describe('T-EXP-5 取消（③④⑤）', () => {
+  for (const preset of ['webm-vp9', 'greenscreen-mp4', 'opaque-mp4'] as const) {
     it(`T-EXP-5 ${preset} 导出到一半取消：.partial 和临时文件都不存在，没有残留的 FFmpeg 进程`, async () => {
       const width = 1920;
       const height = 1080;
@@ -211,6 +211,7 @@ describe('T-EXP-6 FFmpeg 失败（③④）', () => {
     writeFileSync(join(dir, 'a-file'), 'x');
     await expectFailure(job({ target: join(dir, 'a-file', 'out.webm') }).start(), 'output-not-writable');
     await expectFailure(job({ preset: 'greenscreen-mp4', target: join(dir, 'a-file', 'out.mp4') }).start(), 'output-not-writable');
+    await expectFailure(job({ preset: 'opaque-mp4', target: join(dir, 'a-file', 'finished.mp4') }).start(), 'output-not-writable');
     expect(readdirSync(dir)).toEqual(['a-file']);
   });
 
@@ -333,12 +334,13 @@ function streamSeconds(path: string, select: 'v:0' | 'a:0'): number {
   return end;
 }
 
-describe('T-EXP-4 音轨（③ WebM、④ 绿幕 MP4）', () => {
+describe('T-EXP-4 音轨（③ WebM、④ 绿幕 MP4、⑤ 成片 MP4）', () => {
   const FPS = 30;
   const FRAMES = 45;
   const cases = [
     { preset: 'webm-vp9', ext: 'webm', codec: 'opus' },
     { preset: 'greenscreen-mp4', ext: 'mp4', codec: 'aac' },
+    { preset: 'opaque-mp4', ext: 'mp4', codec: 'aac' },
   ] as const;
 
   for (const c of cases) {

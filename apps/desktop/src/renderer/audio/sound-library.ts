@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import type { SoundFileState, SoundLibrary } from '../../shared/resources';
 import { notify } from '../stores/noticeStore';
 import { useResourceStore } from '../stores/resourceStore';
+import { soundBank } from './sound-files';
 
 interface SoundLibraryState {
   stamp: string | null;
@@ -53,7 +54,10 @@ export async function soundFileStates(files: readonly string[], fetch: boolean):
   if (!r) return Object.fromEntries(unique.map((f) => [f, 'missing' as const]));
   if (fetch) {
     // 音效库不缓存“缺失”，取回之后下次解码就能读到；选择器的库重新取一次状态
-    if (unique.some((f) => r.states[f] === 'local')) void refreshSoundLibrary();
+    if (unique.some((f) => r.states[f] === 'local')) {
+      soundBank.invalidateMix();
+      void refreshSoundLibrary();
+    }
     if (!r.ok) notify('info', i18next.t('audio.fetchFailed'));
   }
   return r.states;
@@ -86,10 +90,26 @@ export async function importSounds(): Promise<string[]> {
     notify('error', i18next.t('audio.importFailed'));
     return [];
   }
-  notify('info', i18next.t(r.skipped > 0 ? 'audio.importedSome' : 'audio.imported', { count: r.ids.length, skipped: r.skipped }));
   // 资源栈的 stamp 变了，库会自动重新取；这里也等一次，让刚导入的立刻能选
   await refreshSoundLibrary();
-  return r.ids;
+  // 扩展名和文件大小只能证明复制成功，实际用预览、导出的解码器检查。坏文件保留在库中，可由用户移除，
+  // 不交给选择器自动改写原先正常的事件。限制解码并发和缓存的工作由 soundBank 统一负责。
+  const checked = await Promise.all(r.ids.map(async (id) => {
+    const [file] = await eventFiles(id);
+    return !!file && (await soundBank.inspect(file)).kind === 'ready';
+  }));
+  const playable = r.ids.filter((_, i) => checked[i]);
+  const invalid = r.ids.filter((_, i) => !checked[i]);
+  if (invalid.length) {
+    const library = useSoundLibraryStore.getState().events;
+    const list = invalid.slice(0, 4).map((id) => library.find((ev) => ev.id === id)?.names?.en ?? id).join(i18next.t('templates.listSeparator'));
+    useSoundLibraryStore.setState({ events: library.map((ev) => invalid.includes(ev.id) ? { ...ev, state: 'missing' } : ev) });
+    const extra = r.skipped ? i18next.t('audioEdit.skipped', { total: r.skipped }) : '';
+    notify('error', i18next.t('audioEdit.badImports', { count: playable.length, extra, invalid: invalid.length, list }));
+  } else {
+    notify('info', i18next.t(r.skipped > 0 ? 'audio.importedSome' : 'audio.imported', { count: playable.length, skipped: r.skipped }));
+  }
+  return playable;
 }
 
 export async function removeImportedSound(id: string): Promise<void> {

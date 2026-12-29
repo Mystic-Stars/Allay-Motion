@@ -13,14 +13,15 @@ import {
 } from '../../shared/settings';
 import type { AnimLayout } from '../../shared/anim-layout';
 import type { ExportPreset } from '../../shared/export';
-import type { CategoryTab, GroupFilter } from '../features/gallery/library';
+import { NO_FILTERS, type CategoryTab, type GalleryFilters, type GroupFilter } from '../features/gallery/library';
 
 // uiStore（1.7）：面板宽度、折叠状态、主题、语言，以及编辑器偏好（预览背景、参考线、分组折叠、最近使用）。
 // 真正的持久化在主进程的 settings.json（1.6 第 10 条：不用 localStorage）。
 // 另外放几个不持久化的界面状态：哪个对话框开着。
 
 export type Side = 'left' | 'right';
-export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | 'modelTool' | null;
+export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | 'modelTool'
+  | 'saveHistory' | 'projectMedia' | 'projectArchive' | 'editorDrafts' | 'dialogue' | 'quality' | 'channelStyle' | null;
 
 interface UiState {
   settings: UiSettings;
@@ -42,6 +43,7 @@ interface UiState {
   /** 模板库的类别标签和分组筛选（换到“预设”页再回来时保留；不持久化） */
   galleryTab: CategoryTab;
   galleryGroup: GroupFilter;
+  galleryFilters: GalleryFilters;
   /** 预设保存、导入后加一，让各处的预设列表重新取 */
   presetsVersion: number;
   /** 模板库的搜索框是否展开（Ctrl+F 或搜索图标） */
@@ -118,11 +120,16 @@ function saveLayout(patch: NonNullable<UiSettingsPatch['layout']>): void {
 function persistEditor(patch: NonNullable<UiSettingsPatch['editor']>): void {
   pendingEditor = { ...pendingEditor, ...patch };
   clearTimeout(editorTimer);
-  editorTimer = setTimeout(() => {
-    const editor = pendingEditor;
-    pendingEditor = {};
-    persist({ editor });
-  }, SAVE_DELAY);
+  editorTimer = setTimeout(flushEditorSettings, SAVE_DELAY);
+}
+
+/** 刚收藏就关窗口时也交给主进程。 */
+export function flushEditorSettings(): void {
+  clearTimeout(editorTimer);
+  if (Object.keys(pendingEditor).length === 0) return;
+  const editor = pendingEditor;
+  pendingEditor = {};
+  persist({ editor });
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -138,11 +145,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   galleryQuery: '',
   galleryTab: 'all',
   galleryGroup: 'all',
+  galleryFilters: NO_FILTERS,
   presetsVersion: 0,
   searchOpen: false,
   exportPreset: null,
   exporting: false,
-  replace: (settings) => set({ settings: { ...settings, editor: settings.editor ?? defaultEditorPrefs() } }),
+  replace: (settings) => set({ settings: { ...settings, editor: { ...(settings.editor ?? defaultEditorPrefs()), ...pendingEditor } } }),
   setTheme: (theme) => {
     set({ settings: { ...get().settings, theme } });
     persist({ theme });

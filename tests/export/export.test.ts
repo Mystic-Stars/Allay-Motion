@@ -66,7 +66,7 @@ describe('固定的 FFmpeg 构建', () => {
     expect(info.available).toBe(true);
     // Windows 的构建是 9.1 分支快照（n9.1-53-g…），macOS 的是 9.0.2 发布版本身（docs/decisions.md“macOS 构建”“FFmpeg 换到 9.1 分支”）
     expect(info.version).toMatch(/^ffmpeg version n?9\.[01]/);
-    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': true, 'greenscreen-mp4': true });
+    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': true, 'greenscreen-mp4': true, 'opaque-mp4': true });
   });
   it('parseEncoders 认得 -encoders 的输出', () => {
     const text = ' Encoders:\n V..... = Video\n ------\n VFS... prores_ks            Apple ProRes\n VF...D png                  PNG\n A....D aac                  AAC\n';
