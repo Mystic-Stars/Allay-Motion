@@ -4,7 +4,7 @@ import { AllayLoader } from '@allay/mascot';
 import { localize, type ParamValues } from '@allay/template-sdk';
 import { Skeleton } from '@allay/ui/components/misc';
 import { Pause, Play } from '@phosphor-icons/react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { mcGameVersion, mcTextureUrl } from '../../host/mc-pack';
 import { showcaseEntries, type SiteTemplateEntry } from '../../host/templates';
@@ -153,7 +153,8 @@ export function LiveViewer({
 
   // 外部（分镜编排 / 试玩台 / 模板卡片）驱动选中模板
   const controlledId = control?.templateId ?? null;
-  useEffect(() => {
+  // 进入分镜和用户点选可能在同一帧。先提交分镜选择，避免滞后的 effect 覆盖后到的手动选择。
+  useLayoutEffect(() => {
     if (!controlledId) return;
     const i = entries.findIndex((e) => e.id === controlledId);
     if (i >= 0) {
@@ -321,7 +322,7 @@ export function LiveViewer({
   const stageBgClass = backdrop === 'dark' ? 'preview-dark' : backdrop === 'checker' ? 'preview-checker' : '';
 
   return (
-    <div className={`monitor p-2.5 sm:p-3 ${className ?? ''}`} data-testid={testId} data-status={status} data-backdrop={backdrop}>
+    <div className={`monitor p-2.5 sm:p-3 ${className ?? ''}`} data-testid={testId} data-status={status} data-backdrop={backdrop} data-following={controlledId ?? undefined}>
       <div className="flex h-8 items-center gap-2.5 px-2 text-[13px]">
         <span className="relative flex size-2" aria-hidden="true">
           {state.playing && !reducedMotion && <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-60" />}

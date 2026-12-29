@@ -269,6 +269,47 @@ test('T-WEB-6 窄屏（390px）单行顶栏无横向溢出，自动切换紧凑�
   }
 });
 
+test('T-WEB-6a 窄屏刚开始跟随分镜时，手动选中的模板不会被前一拍覆盖', async () => {
+  const trial = await launch(390);
+  try {
+    const { page } = trial;
+    const hero = page.getByTestId('hero-viewer');
+    await expect(hero).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+    const chip = hero.locator('[data-testid="live-chip"][data-template="allay.builtin.item-stinger"]');
+    // 真实指针路径由 T-WEB-6 覆盖。这里把激活精确放在分镜首次接管的同一帧。
+    const seen = await chip.evaluate(async (el) => {
+      const button = el as HTMLButtonElement;
+      const viewer = button.closest<HTMLElement>('[data-testid="hero-viewer"]')!;
+      const selected: string[] = [];
+      await new Promise<void>((resolve, reject) => {
+        const stop = setTimeout(() => { observer.disconnect(); reject(new Error('story did not start')); }, 5000);
+        const observer = new MutationObserver(() => {
+          if (!viewer.dataset.following) return;
+          observer.disconnect();
+          clearTimeout(stop);
+          button.click();
+          resolve();
+        });
+        observer.observe(viewer, { attributes: true, attributeFilter: ['data-following'] });
+        button.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+      });
+      for (let i = 0; i < 8; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        selected.push(viewer.querySelector<HTMLElement>('[data-testid="live-chip"][aria-pressed="true"]')?.dataset.template ?? '');
+      }
+      return selected;
+    });
+    expect(new Set(seen)).toEqual(new Set(['allay.builtin.item-stinger']));
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(hero).not.toHaveAttribute('data-following');
+    // 用户再次选择分镜标签，演示应能正常恢复。
+    await page.getByTestId('story-tab').nth(1).click();
+    await expect(hero).toHaveAttribute('data-following', /.+/);
+  } finally {
+    await closeSession(trial);
+  }
+});
+
 test('T-WEB-7 减少动效与字体拦截、rAF 停跑时，无剪辑盖层且各级标题立即可见', async () => {
   const bad = await launch();
   try {
