@@ -92,7 +92,7 @@ function ExportButton() {
   const cover = useCoverActive();
   const openCover = () => useUiStore.getState().openDialog('coverExport');
   return (
-    <div className="app-no-drag ml-2 flex h-[30px] overflow-hidden rounded-lg">
+    <div className="app-no-drag ml-2 flex h-[30px] overflow-hidden rounded-lg" data-agent-target="export">
       <Button className="h-full gap-[7px] rounded-none pr-3.5 pl-3" data-testid="topbar-export" disabled={!ready} onClick={() => (cover ? openCover() : open())}>
         <Export size={ICON.sm} weight="bold" />
         {t('topbar.export')}
@@ -176,7 +176,7 @@ export function TopBar() {
       </div>
 
       {/* 正中：工程名与“已修改”（不接收指针，不挡拖动区） */}
-      <div className="pointer-events-none flex h-full min-w-0 items-center justify-center gap-2 px-2">
+      <div className="pointer-events-none flex h-full min-w-0 items-center justify-center gap-2 px-2" data-agent-target="project">
         {!start && (
           <>
             <KindIcon size={ICON.sm} className="shrink-0 text-fg-subtle" role="img" aria-label={t(`project.kinds.${kind}`)} data-testid="project-kind" data-kind={kind} />

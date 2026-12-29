@@ -1,0 +1,20 @@
+/* 光标尖端对齐实际落点。保持在对话框与菜单下方，不参与命中测试。 */
+.agent-cursor {
+  position: fixed;
+  top: -2px;
+  left: -2px;
+  z-index: 40;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 2px 2px;
+  color: var(--foreground);
+  filter: drop-shadow(0 1px 1.25px var(--scrim));
+  opacity: 1;
+  transition: opacity 140ms cubic-bezier(.23, 1, .32, 1);
+}
+
+.agent-cursor[data-leaving] { opacity: 0; }
+
+@starting-style {
+  .agent-cursor { opacity: 0; }
+}

@@ -1,4 +1,8 @@
 {
+  "agentTrace": {
+    "show": "Show agent cursor",
+    "hint": "A translucent cursor points to where the agent is working. Your mouse stays under your control."
+  },
   "connections": {
     "title": "AI & connections",
     "description": "Let an AI client on this computer read and edit your animations. Off by default. You approve every start.",

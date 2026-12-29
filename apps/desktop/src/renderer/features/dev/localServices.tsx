@@ -5,6 +5,8 @@ import { PlugsConnected } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ServicesSchema, type ServiceInfo } from '../../../shared/local-services';
+import { useUiStore } from '../../stores/uiStore';
+import { AgentActivity } from './AgentActivity';
 
 export function useLocalServices(): ServiceInfo[] {
   const [services, setServices] = useState<ServiceInfo[]>([]);
@@ -30,10 +32,11 @@ export function useLocalServices(): ServiceInfo[] {
 export function LocalServiceIndicator() {
   const { i18n } = useTranslation();
   const services = useLocalServices();
-  return services.filter((s) => s.status === 'editing').map(({ id, messages }) => {
+  const showActivity = useUiStore((s) => s.settings.showAgentActivity);
+  const indicators = services.filter((s) => s.status === 'editing').map(({ id, messages }) => {
     const text = messages[i18n.language === 'zh-CN' ? 'zh-CN' : 'en'];
     return (
-      <span key={id} className="flex shrink-0 items-center gap-1.5 text-primary-text" data-testid={`status-service-${id}`}>
+      <span key={id} data-agent-target="station" className="flex shrink-0 items-center gap-1.5 text-primary-text" data-testid={`status-service-${id}`}>
         <PlugsConnected size={ICON.sm - 1} weight={ICON_WEIGHT.active} />
         <span role="status">{text.editing}</span>
         <button type="button" className="underline underline-offset-2 hover:text-foreground" data-testid={`status-service-${id}-revoke`} onClick={() => void window.allay.host.serviceAction(id, 'revoke')}>
@@ -42,4 +45,10 @@ export function LocalServiceIndicator() {
       </span>
     );
   });
+  return (
+    <>
+      {indicators}
+      {showActivity && <AgentActivity />}
+    </>
+  );
 }

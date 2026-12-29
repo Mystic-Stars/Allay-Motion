@@ -1,4 +1,8 @@
 {
+  "agentTrace": {
+    "show": "显示 Agent 光标",
+    "hint": "用半透明光标标示 Agent 的操作位置，不会移动你的鼠标。"
+  },
   "connections": {
     "title": "AI 与外部连接",
     "description": "让这台电脑上的 AI 客户端读写你的动画。默认关闭，每次启动都要你允许。",
