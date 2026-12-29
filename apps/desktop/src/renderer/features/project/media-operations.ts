@@ -176,7 +176,7 @@ export function applyMediaChanges(before: Project, changes: ProjectMediaReplacem
   return 'ok';
 }
 
-export type MediaOperation = { status: 'stale' | 'invalid' | 'canceled' | 'multiple' } | { status: 'ok'; count: number; limited: boolean };
+export type MediaOperation = { status: 'stale' | 'invalid' | 'canceled' | 'multiple' } | { status: 'ok'; count: number; limited: boolean; replacements?: ProjectMediaReplacement[] };
 
 /** 明确采用库里的新版本。只更新工程用于核对的摘要，不改写模型库、音效库或任何图层。 */
 export async function acceptCurrentMedia(item: ProjectMediaItem): Promise<MediaOperation> {
@@ -197,8 +197,9 @@ export async function replaceMedia(item: ProjectMediaItem, match = false): Promi
   if (nextId === multiple) return { status: 'multiple' };
   if (nextId === item.id && item.currentHash && before === useProjectStore.getState()) return acceptCurrentMedia(item);
   if (!nextId) return { status: 'canceled' };
-  const status = applyMediaChanges(before, [{ kind: item.kind, id: item.id, nextId }]);
-  return status === 'ok' ? { status, count: 1, limited: false } : { status };
+  const replacements = [{ kind: item.kind, id: item.id, nextId }];
+  const status = applyMediaChanges(before, replacements);
+  return status === 'ok' ? { status, count: 1, limited: false, replacements } : { status };
 }
 
 export async function relinkFolder(items: MediaFolderTarget[]): Promise<MediaOperation> {
@@ -207,5 +208,5 @@ export async function relinkFolder(items: MediaFolderTarget[]): Promise<MediaOpe
   const result = await window.allay.project.relinkFolder(items.slice(0, 2048));
   if (result.canceled) return { status: 'canceled' };
   const status = result.replacements.length ? applyMediaChanges(before, result.replacements) : 'ok';
-  return status === 'ok' ? { status, count: result.replacements.length, limited: result.limited || items.length > 2048 } : { status };
+  return status === 'ok' ? { status, count: result.replacements.length, limited: result.limited || items.length > 2048, replacements: result.replacements } : { status };
 }

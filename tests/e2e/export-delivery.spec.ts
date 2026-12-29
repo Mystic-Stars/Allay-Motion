@@ -1,6 +1,8 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { encodePng } from '../../scripts/mascot-bake/png';
 import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
 
 async function invoke<T>(page: Page, id: string, input: unknown): Promise<T> {
@@ -93,6 +95,72 @@ test('T-EXP-PREFLIGHT 剪辑点未遮满须明确确认，取消后不写文件�
     await expect(page.getByTestId('export-cut-warning')).toContainText('6');
     await expect(page.getByTestId('export-cut-warning')).toContainText('0 / 255');
     await page.getByTestId('export-dialog').screenshot({ path: test.info().outputPath('seam.png'), animations: 'disabled' });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-EXP-MEDIA 从预检修复失联图片后返回导出，保留队列与草稿，定位图层时退出', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const folder = join(dir, 'source');
+  const out = join(dir, 'exports');
+  mkdirSync(folder);
+  mkdirSync(out);
+  const logo = join(folder, 'channel.png');
+  const file = join(dir, 'channel.allay');
+  writeFileSync(logo, encodePng({ width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(225) }));
+  const animation = { ...newAnimationDoc('Channel'), layers: [{ id: 'logo', name: 'Logo', type: 'image', image: '', props: {} }] };
+  writeFileSync(file, JSON.stringify({
+    formatVersion: 1, name: 'Channel', template: { id: 'user.channel.animation', version: '0.0.0' }, animation, animationFiles: { logo },
+    output: { width: 320, height: 180, fps: 24 }, export: { preset: 'png-sequence', quality: 'draft', shutterAngle: 0, key: '#00FF00' },
+  }));
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file, ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() }, { args: [file] });
+  const control = (name: string) => page.getByTestId(name);
+  try {
+    await expect(control('anim-layers')).toBeVisible();
+    await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
+    await control('topbar-export').click();
+    await control('export-media-item').click();
+    await control('media-locate').click();
+    await expect(control('project-media-dialog')).toHaveCount(0);
+    await expect(control('export-dialog')).toHaveCount(0);
+    await expect(page.locator('[data-testid="anim-layer"][data-layer="logo"]')).toHaveAttribute('aria-selected', 'true');
+    await control('topbar-export').click();
+    await control('export-range').click();
+    await control('export-range-custom').click();
+    for (const [name, frame] of [['first', 1], ['next', 2]] as const) {
+      await control('export-range-first').fill(String(frame));
+      await control('export-range-last').fill(String(frame));
+      await control('export-filename').fill(name);
+      await control('export-queue-add').click();
+    }
+    await control('export-resume-switch').click();
+    await control('export-filename').fill('draft');
+    await control('export-relink').click();
+    await expect(control('media-item-image')).toHaveAttribute('data-status', 'missing');
+    await page.keyboard.press('Escape');
+    await expect(control('project-media-dialog')).toHaveCount(0);
+    await expect(control('export-queue-item')).toHaveCount(2);
+    await control('export-media-item').click();
+    await app.evaluate(({ dialog }, path) => {
+      (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    }, folder);
+    await control('media-relink-folder').click();
+    await expect(control('media-item-image')).toHaveAttribute('data-status', 'ok');
+    await control('media-close').click();
+    await expect(control('project-media-dialog')).toHaveCount(0);
+    await expect(control('export-start')).toBeEnabled({ timeout: 30_000 });
+    await expect(control('export-media-issues')).toHaveCount(0);
+    await expect(control('export-queue-item')).toHaveCount(2);
+    await expect(control('export-range-first')).toHaveValue('2');
+    await expect(control('export-range-last')).toHaveValue('2');
+    await expect(control('export-filename')).toHaveValue('draft');
+    await expect(control('export-resume-switch')).toHaveAttribute('aria-checked', 'true');
+    await control('export-start').click();
+    await expect(control('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30_000 });
+    expect(readdirSync(out).sort()).toEqual(['first', 'next']);
   } finally {
     await app.close();
     removeUserDataDir(dir);

@@ -1,8 +1,8 @@
 // 统一供工程素材、导出和检查面板使用。只查本机现状，不触发下载，也不把文件路径交给调用者。
-import { localize, type ParamDef } from '@allay/template-sdk';
+import { localize, ParamValuesSchema, type ParamDef, type ParamValues } from '@allay/template-sdk';
 import i18next from 'i18next';
 import type { ProjectData } from '../../../shared/project';
-import { collectProjectMedia, type ProjectMediaItem, type ProjectMediaRef } from '../../../shared/project-media';
+import { collectProjectMedia, remapProjectMedia, type ProjectMediaItem, type ProjectMediaRef, type ProjectMediaReplacement } from '../../../shared/project-media';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { projectData } from './actions';
@@ -35,11 +35,50 @@ async function soundHash(id: string): Promise<string | null> {
   return null;
 }
 
-export async function inspectProjectMedia(data: ProjectData | null = activeMediaData(), defs?: readonly ParamDef[]): Promise<ProjectMediaItem[]> {
+/** 频道变体可能单独引用工程里没有的图片。参数快照只随当前队列留在内存里。 */
+export interface MediaVariant {
+  fileName?: string;
+  params?: ParamValues;
+}
+
+/** 和工程里的重链使用同一组字段规则。普通队列项始终跟随工程，不为它们复制一份参数。 */
+export function remapMediaVariants<T extends MediaVariant>(variants: T[], changes: readonly ProjectMediaReplacement[], data: ProjectData, defs: readonly ParamDef[]): T[] {
+  if (data.animation || !changes.length || !variants.some((v) => v.params)) return variants;
+  return variants.map((v) => {
+    if (!v.params) return v;
+    const next = remapProjectMedia({ ...data, params: v.params, shader: undefined }, changes, defs);
+    return { ...v, params: ParamValuesSchema.parse(next.params) };
+  });
+}
+
+export async function inspectProjectMedia(data: ProjectData | null = activeMediaData(), defs?: readonly ParamDef[], variants?: readonly MediaVariant[]): Promise<ProjectMediaItem[]> {
   if (!data) return [];
   const active = useProjectStore.getState().template;
   const params = defs ?? (active?.ref.id === data.template.id && active.ref.version === data.template.version ? active.params : undefined);
   const entries = collectProjectMedia(data, params);
+  const labels = new Map(params?.map((p) => [p.key, localize(p.label, i18next.language)]));
+  for (const entry of entries) {
+    for (const use of entry.uses) if (use.key && !use.layerId && !use.soundId) use.label = labels.get(use.key) || use.label;
+  }
+  if (!data.animation && variants?.some((v) => v.params)) {
+    const seen = new Map(entries.map((item) => [item.kind + ':' + item.id, item]));
+    for (const [i, variant] of variants.entries()) {
+      if (!variant.params) continue;
+      for (const item of collectProjectMedia({ ...data, params: variant.params, shader: undefined }, params)) {
+        const key = item.kind + ':' + item.id;
+        const uses = item.uses.map((use) => ({
+          ...use, variantIndex: i, label: [`#${i + 1}`, variant.fileName, (use.key && labels.get(use.key)) || use.label].filter(Boolean).join(' · '),
+        }));
+        const existing = seen.get(key);
+        if (existing) existing.uses.push(...uses);
+        else {
+          const entry = { ...item, uses };
+          entries.push(entry);
+          seen.set(key, entry);
+        }
+      }
+    }
+  }
   const api = window.allay;
   const has = (kind: ProjectMediaItem['kind']) => entries.some((r) => r.kind === kind);
   const [skins, models, videos, structures, fonts, sounds, shaders, templates] = await Promise.all([
@@ -58,13 +97,11 @@ export async function inspectProjectMedia(data: ProjectData | null = activeMedia
     for (const state of await api.project.inspectImages(ids.slice(start, start + 2048))) images.set(state.id, state);
   }
   const hints = new Map(data.mediaHints?.map((hint) => [hint.kind + ':' + hint.id, hint]));
-  const labels = new Map(params?.map((p) => [p.key, localize(p.label, i18next.language)]));
   const result: ProjectMediaItem[] = [];
   for (const entry of entries) {
     const { id, kind } = entry;
     const hint = hints.get(kind + ':' + id);
     const item: ProjectMediaItem = { ...entry, name: hint?.name ?? shortId(id), status: 'missing', ...(hint && { hash: hint.hash }) };
-    for (const use of item.uses) if (use.key && !use.layerId && !use.soundId) use.label = labels.get(use.key) || use.label;
     switch (kind) {
       case 'image': {
         const image = images.get(id);

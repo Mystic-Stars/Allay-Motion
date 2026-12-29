@@ -50,6 +50,7 @@
       "media_one": "{{count}} missing or changed asset may affect the picture.",
       "media_other": "{{count}} missing or changed assets may affect the picture.",
       "manage": "Review and relink assets",
+      "returnToExport": "Back to export settings",
       "structures_one": "{{count}} structure may be omitted from the render.",
       "structures_other": "{{count}} structures may be omitted from the render.",
       "silent_one": "{{count}} unavailable sound event will be muted.",

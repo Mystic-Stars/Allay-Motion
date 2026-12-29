@@ -48,6 +48,7 @@
       "incomplete": "有项目未能检查，建议重新检查。",
       "media_other": "{{count}} 项素材缺失或已变化，画面可能缺失或与原来不同。",
       "manage": "查看并重新关联素材",
+      "returnToExport": "返回导出设置",
       "structures_other": "{{count}} 项结构存在绘制风险，相关图层可能缺失。",
       "silent_other": "{{count}} 个声音无法播放，导出时将静音。",
       "undecodable": "其中 {{n}} 个文件无法解码。",

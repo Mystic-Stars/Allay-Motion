@@ -6,12 +6,13 @@ import { useTranslation } from 'react-i18next';
 import type { ExportSpace, SpaceRisk } from '../../../shared/export-space';
 import { soundFileStates } from '../../audio/sound-library';
 import { structureIssueText } from '../../engine-host/structure-check';
-import { openProjectMedia } from '../project/media';
+import type { ProjectMediaRef } from '../project/media';
 import { formatEstimate } from './labels';
 import type { CheckSummary } from './preflight';
 
-export function DeliveryReport({ report, space, risk, onRefresh, onFetching }: {
+export function DeliveryReport({ report, space, risk, onRefresh, onFetching, onReviewMedia }: {
   report: CheckSummary; space: ExportSpace | null; risk: SpaceRisk; onRefresh(): void; onFetching(active: boolean): void;
+  onReviewMedia(item: Pick<ProjectMediaRef, 'kind' | 'id'>): void;
 }) {
   const { t } = useTranslation();
   const [fetching, setFetching] = useState(false);
@@ -54,7 +55,7 @@ export function DeliveryReport({ report, space, risk, onRefresh, onFetching }: {
           <ul className="max-h-32 space-y-1 overflow-y-auto">
             {media.map((m) => (
               <li key={m.kind + m.id}>
-                <button className="w-full rounded-md px-1 text-left break-words hover:bg-control-hi" onClick={() => openProjectMedia(m)} data-testid="export-media-item">
+                <button className="w-full rounded-md px-1 text-left break-words hover:bg-control-hi" onClick={() => onReviewMedia(m)} data-testid="export-media-item">
                   <span className="text-foreground">{t(`mediaFlow.kind.${m.kind}`)} · {m.name}</span>
                   <span className="ml-2 text-warning">{t(`mediaFlow.status.${m.status}`)}</span>
                   <span className="block text-fg-subtle">{m.uses.map((u) => u.label).join(' · ')}</span>
@@ -62,7 +63,7 @@ export function DeliveryReport({ report, space, risk, onRefresh, onFetching }: {
               </li>
             ))}
           </ul>
-          <Button variant="secondary" className="self-start" onClick={() => openProjectMedia(media[0])} data-testid="export-relink">{t('delivery.check.manage')}</Button>
+          <Button variant="secondary" className="self-start" onClick={() => onReviewMedia(media[0]!)} data-testid="export-relink">{t('delivery.check.manage')}</Button>
         </div>
       )}
       {structures.length > 0 && (

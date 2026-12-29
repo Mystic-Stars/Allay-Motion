@@ -6,22 +6,31 @@ import { cn } from '@allay/ui/lib/utils';
 import { ArrowsClockwise, CheckCircle, FolderOpen, LinkSimple, MagnifyingGlass, Warning } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ProjectMediaItem, ProjectMediaRef } from '../../../shared/project-media';
+import type { ProjectMediaItem, ProjectMediaRef, ProjectMediaReplacement } from '../../../shared/project-media';
 import { useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useUiStore } from '../../stores/uiStore';
-import { focusedMedia, inspectProjectMedia } from './media';
+import { focusedMedia, inspectProjectMedia, type MediaVariant } from './media';
 import { acceptCurrentMedia, canReplace, folderTarget, locateMedia, relinkFolder, replaceMedia, type MediaOperation } from './media-operations';
 
 const keyOf = (item: Pick<ProjectMediaRef, 'kind' | 'id'>) => item.kind + ':' + item.id;
 const needsWork = (item: ProjectMediaItem) => item.status === 'missing' || item.status === 'changed';
 const order = { missing: 0, changed: 1, unverified: 2, ok: 3 };
 
-/** 从文件菜单或导出预检进入。素材只列一次，右侧可以逐个定位所有引用。 */
-export function ProjectMediaDialog() {
+interface ExportLink {
+  focus: Pick<ProjectMediaRef, 'kind' | 'id'>;
+  variants: readonly MediaVariant[];
+  onRelink(changes: ProjectMediaReplacement[]): void;
+  onReturn(index?: number): void;
+}
+
+const exitToEditor = () => useUiStore.getState().openDialog(null);
+
+/** 预检入口嵌在导出框里。关闭时返回上层，只有明确定位图层、参数或光影时才回编辑器。 */
+export function ProjectMediaDialog({ fromExport }: { fromExport?: ExportLink }) {
   const { t, i18n } = useTranslation();
   const [selection, setSelection] = useState(() => {
-    const focus = focusedMedia();
+    const focus = fromExport?.focus ?? focusedMedia();
     return focus ? keyOf(focus) : null;
   });
   const [query, setQuery] = useState('');
@@ -33,11 +42,12 @@ export function ProjectMediaDialog() {
   const revision = useProjectStore((s) => s.revision);
   const invalidDraft = useProjectStore((s) => !!s.template?.animation?.issues.length);
   const stamp = useResourceStore((s) => s.state?.stamp);
-  const key = useMemo(() => ({ revision, stamp, refresh, language: i18n.language }), [revision, stamp, refresh, i18n.language]);
+  const variants = fromExport?.variants;
+  const key = useMemo(() => ({ revision, stamp, refresh, language: i18n.language, variants }), [revision, stamp, refresh, i18n.language, variants]);
   const [state, setState] = useState<{ key: typeof key; items: ProjectMediaItem[]; failed?: boolean } | null>(null);
   useEffect(() => {
     let alive = true;
-    void inspectProjectMedia().then((items) => {
+    void inspectProjectMedia(undefined, undefined, key.variants).then((items) => {
       if (alive) setState({ key, items: items.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)) });
     }).catch(() => {
       if (alive) setState({ key, items: [], failed: true });
@@ -52,7 +62,8 @@ export function ProjectMediaDialog() {
   const rows = items.filter((item) => (!problems || needsWork(item)) && (!term || [item.name, item.id, t(`mediaFlow.kind.${item.kind}`), ...item.uses.map((u) => u.label)].some((value) => value.toLowerCase().includes(term))));
   const selected = rows.find((item) => keyOf(item) === selection) ?? rows[0];
   const disabled = busy || loading || invalidDraft;
-  const close = () => useUiStore.getState().openDialog(null);
+  const close = () => fromExport ? fromExport.onReturn() : exitToEditor();
+  const closeLabel = t(fromExport ? 'delivery.check.returnToExport' : 'common.close');
   const run = async (job: () => Promise<MediaOperation>) => {
     if (disabled) return;
     setBusy(true);
@@ -61,6 +72,7 @@ export function ProjectMediaDialog() {
       const r = await job();
       if (r.status === 'canceled') return;
       if (r.status === 'ok') {
+        if (r.replacements?.length) fromExport?.onRelink(r.replacements);
         setMessage(t(r.count ? 'mediaFlow.done' : 'mediaFlow.noMatch', { count: r.count }) + (r.limited ? ' ' + t('mediaFlow.limited') : ''));
       } else setMessage(t(`mediaFlow.${r.status}`));
     } catch {
@@ -125,14 +137,18 @@ export function ProjectMediaDialog() {
                 {canReplace(selected) && <Button variant="secondary" disabled={disabled} onClick={() => void run(() => replaceMedia(selected))} data-testid="media-replace">
                   <LinkSimple size={ICON.sm} /> {t(needsWork(selected) ? 'mediaFlow.relink' : 'mediaFlow.replace')}
                 </Button>}
-                {selected.kind === 'shader' && <Button variant="secondary" disabled={busy} onClick={() => { close(); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="shaders-button"]')?.click()); }}>
+                {selected.kind === 'shader' && <Button variant="secondary" disabled={busy} onClick={() => { exitToEditor(); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="shaders-button"]')?.click()); }}>
                   {t('shaders.title')}
                 </Button>}
               </div>
               <p className="text-xs leading-relaxed text-fg-muted">{t('mediaFlow.affected', { count: selected.uses.length })}</p>
               <div className="space-y-0.5">
                 {selected.uses.map((use, index) => (
-                  <Button key={index} variant="ghost" size="sm" className="w-full justify-start" disabled={busy || selected.kind === 'shader'} title={use.label} onClick={() => locateMedia(use)} data-testid="media-locate">
+                  <Button key={index} variant="ghost" size="sm" className="w-full justify-start" disabled={busy || selected.kind === 'shader'} title={use.label}
+                    onClick={() => {
+                      if (fromExport && 'variantIndex' in use && typeof use.variantIndex === 'number') fromExport.onReturn(use.variantIndex);
+                      else locateMedia(use);
+                    }} data-testid="media-locate">
                     <MagnifyingGlass size={ICON.sm} className="shrink-0" /><span className="truncate">{use.label}</span>
                   </Button>
                 ))}
@@ -147,7 +163,7 @@ export function ProjectMediaDialog() {
           <Button variant="secondary" disabled={disabled || !targets.length} onClick={() => void run(() => relinkFolder(targets))} data-testid="media-relink-folder">
             {busy ? <Spinner /> : <FolderOpen size={ICON.sm} />} {t('mediaFlow.folder')}
           </Button>
-          <Button variant="ghost" disabled={busy} onClick={close}>{t('common.close')}</Button>
+          <Button variant={fromExport ? 'secondary' : 'ghost'} disabled={busy} onClick={close} data-testid="media-close">{closeLabel}</Button>
         </div>
       </DialogContent>
     </Dialog>

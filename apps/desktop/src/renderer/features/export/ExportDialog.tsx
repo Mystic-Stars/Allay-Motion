@@ -25,6 +25,8 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
+import { activeMediaData, remapMediaVariants, type ProjectMediaRef } from '../project/media';
+import { ProjectMediaDialog } from '../project/ProjectMediaDialog';
 import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExportInfo } from './exportInfo';
 import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './ExportPages';
 import { formatEstimate } from './labels';
@@ -58,6 +60,12 @@ export const EXPORT_RESOLUTIONS = [
 ] as const;
 
 export function ExportDialog({ onClose }: { onClose(): void }) {
+  // 重新关联素材会更新修订号，但仍是当前工程。换工程或切换模板时则丢弃整个临时会话。
+  const scope = useProjectStore((s) => `${s.epoch}/${s.template?.ref.id}/${s.template?.ref.version}`);
+  return <ExportSession key={scope} onClose={onClose} />;
+}
+
+function ExportSession({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
   // 对话框重新打开时，接上还在跑的任务
   const [taskId, setTaskId] = useState<string | null>(() => useExportTasks.getState().activeId);
@@ -140,6 +148,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
   const timelineDuration = useTransportStore((s) => s.duration);
   const duration = ready && timelineDuration > 0 ? timelineDuration : null;
   const [queue, setQueue] = useState(initialQueue);
+  const [media, setMedia] = useState<Pick<ProjectMediaRef, 'kind' | 'id'> | null>(null);
   const storage = useSavedQueue(queue);
   const [resume, setResume] = useState(lastOptions?.resume ?? false);
   const [passChoice, setPass] = useState<RenderPassRequest | undefined>(lastOptions?.pass);
@@ -179,7 +188,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
     render, range, resume, pass }), [saved, output, render, range, resume, pass]);
   const canAdd = ready && valid && state(preset) === 'ok' && ExportOptionsSchema.safeParse(draft).success && isPassAllowed(doc, pass, shader?.enabled);
   const queueValid = queue.every((q) => !!q.preset && state(q.preset) === 'ok' && isPassAllowed(doc, q.pass, shader?.enabled));
-  const enabled = !!(ready && template && info?.available && (queue.length ? queueValid : canAdd));
+  const enabled = !!(!media && ready && template && info?.available && (queue.length ? queueValid : canAdd));
   const delivery = useDelivery(draft, queue, enabled);
   const { checks, requests, report, space, risk, canStart, needsReview, error } = delivery;
   const folder = space?.folder;
@@ -213,6 +222,18 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
     setPass(options.pass);
   };
   const review = () => settingsPanel.current?.querySelector('[data-testid="delivery-preflight"]')?.scrollIntoView({ block: 'nearest' });
+  const returnFromMedia = (index?: number) => {
+    setMedia(null);
+    delivery.refreshChecks();
+    requestAnimationFrame(() => {
+      const panel = settingsPanel.current;
+      if (!panel) return;
+      const row = index === undefined ? undefined : panel.querySelectorAll<HTMLElement>('[data-testid="export-queue-item"]')[index];
+      const target = row?.querySelector<HTMLElement>('button:not(:disabled)') ?? panel.querySelector<HTMLElement>('[data-testid="delivery-recheck"]');
+      target?.focus({ preventScroll: true });
+      (row ?? target)?.scrollIntoView({ block: 'nearest' });
+    });
+  };
   const buttonLabel = needsReview ? t('delivery.check.review')
     : report.fallbacks.length ? t(report.sounds.length ? 'delivery.check.withoutBoth' : 'delivery.check.incompletePicture')
     : report.sounds.length ? t('delivery.check.without', { count: report.sounds.length })
@@ -363,7 +384,7 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
                 <CoverLine cover={check.cover} />
               </div>
             ))}
-            <DeliveryReport report={report} space={space} risk={risk} onRefresh={delivery.refreshChecks} onFetching={delivery.setFetching} />
+            <DeliveryReport report={report} space={space} risk={risk} onRefresh={delivery.refreshChecks} onFetching={delivery.setFetching} onReviewMedia={setMedia} />
           </div>
         </div>
       </div>
@@ -392,6 +413,15 @@ function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOpt
           {buttonLabel}
         </Button>
       </div>
+      {media && <ProjectMediaDialog fromExport={{
+        focus: media,
+        variants: queue,
+        onRelink: (changes) => {
+          const data = activeMediaData();
+          if (data && template) setQueue((items) => remapMediaVariants(items, changes, data, template.params));
+        },
+        onReturn: returnFromMedia,
+      }} />}
     </>
   );
 }
