@@ -49,6 +49,50 @@ test.afterEach(async () => {
   removeUserDataDir(dir);
 });
 
+test('T-ARC-11 从文件菜单打开保存历史，取消保持改动，恢复的副本另存且原稿不变', async () => {
+  const original = join(dir, 'original.allay');
+  const copy = join(dir, 'copy.allay');
+  const { app, page } = await launch();
+  await app.evaluate(({ dialog }, files) => {
+    dialog.showSaveDialog = (() => Promise.resolve({ canceled: false, filePath: files.shift()! })) as typeof dialog.showSaveDialog;
+  }, [original, copy]);
+  const save = async () => {
+    await page.evaluate(() => window.__allayTest!.dispatch('saveProject'));
+    await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+  };
+  await edit(page, 17);
+  await save();
+  await edit(page, 23);
+  await save();
+  const previous = readFileSync(original);
+  await edit(page, 25);
+  await page.getByTestId('project-menu').click();
+  await page.getByTestId('project-save-history').click();
+  const entry = page.getByTestId('project-history').locator('ol button');
+  await entry.click();
+  await page.getByTestId('confirm-cancel').click();
+  expect(await cols(page)).toBe(25);
+  await entry.click();
+  await page.getByTestId('confirm-discard').click();
+  await expect.poll(() => cols(page)).toBe(17);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await save();
+  expect(readFileSync(original)).toEqual(previous);
+  expect(JSON.parse(readFileSync(copy, 'utf8')).params.cols).toBe(17);
+});
+
+test('T-UI-9 没有游戏素材时，动画画布默认不被引导挡住，仍能手动展开并收起', async () => {
+  const { page } = await launch();
+  await page.evaluate(() => window.__allayTest!.dispatch('animNew', { name: 'Test', blank: true }));
+  const button = page.getByTestId('resources-onboarding');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('onboarding-add-pack')).toHaveCount(0);
+  await button.click();
+  await expect(page.getByTestId('onboarding-add-pack')).toBeVisible();
+  await page.getByTestId('resources-collapse').click();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('T-ARC-9 没有改动、只是换了模板：直接关', async () => {
   const { app, page } = await launch();
   const other = (await page.evaluate(() => window.__allayTest!.templates())).find((t) => t.id !== 'allay.builtin.block-wipe')!;
