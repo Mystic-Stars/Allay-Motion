@@ -1,6 +1,6 @@
 import type { OutputSettings, RenderPassRequest } from '@allay/template-sdk';
 import { sanitizeFileName } from '../../../shared/export';
-import type { ExportOptions } from '../../../shared/export-queue';
+import type { ExportOptions, QueueCursor, QueueDraft, QueueScope } from '../../../shared/export-queue';
 import type { ExportSettings } from '../../stores/projectStore';
 import type { RangeDraft } from './ExportRanges';
 
@@ -16,6 +16,13 @@ export interface QueueEdit extends RangeSettings {
   settings: ExportSettings;
   name: string | null;
   duration?: number;
+}
+
+/** 相同规格可能来自另一个同名工程。只允许本次明确保存或载入的版本记录余项进度。 */
+export function queueCursor(scope: QueueScope, draft: QueueDraft, items: ExportOptions[], selectedKey: string | null): QueueCursor | undefined {
+  return selectedKey === draft.key && JSON.stringify(draft.items.slice(draft.next)) === JSON.stringify(items)
+    ? { scope, key: draft.key, next: draft.next }
+    : undefined;
 }
 
 /** 队列保存的是入队时的绝对帧号。再次编辑时不用后来移过的播放头或分镜切点重算它。 */

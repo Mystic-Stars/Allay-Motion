@@ -258,6 +258,103 @@ test('T-EXP-MEDIA 从预检修复失联图片后返回导出，保留队列与�
   }
 });
 
+test('T-EXP-QUEUE-OWNER 渲染中打开关联工程仍可取消原队列，不能把旧余项带到新工程重试', async () => {
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  const control = (name: string) => page.getByTestId(name);
+  try {
+    await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
+    const file = join(dir, 'other.allay');
+    writeFileSync(file, JSON.stringify({
+      formatVersion: 1, name: 'other', template: await page.evaluate(() => window.__allayTest!.project().ref),
+      params: { cols: 7 }, output: { width: 320, height: 180, fps: 24 },
+      export: { preset: 'png-sequence', quality: 'draft', shutterAngle: 0, key: '#00FF00' },
+    }));
+    await control('topbar-export').click();
+    await control('export-preset-png-sequence').click();
+    await control('export-quality-draft').click();
+    for (const name of ['before', 'remaining']) {
+      await control('export-filename').fill(name);
+      await control('export-queue-add').click();
+    }
+    await page.evaluate(() => window.__allayTest!.pauseExportAfter(1));
+    await startFixtureExport(page);
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(1);
+    // 从主进程文件关联队列打开另一工程，与用户双击 .allay 走同一条换工程路径。
+    await app.evaluate((_electron, path) => {
+      const q = (globalThis as unknown as { __allayOpenFiles: { enqueue(files: { kind: string; path: string }[]): void } }).__allayOpenFiles;
+      q.enqueue([{ kind: 'project', path }]);
+    }, file);
+    await expect(control('project-name')).toHaveText('other');
+    await expect(control('export-batch-item')).toHaveCount(2);
+    await control('export-cancel').click();
+    await expect(control('export-result')).toHaveAttribute('data-kind', 'canceled', { timeout: 30_000 });
+    await expect(control('export-again')).toHaveCount(0);
+    await control('export-close').click();
+    await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
+    await control('topbar-export').click();
+    await expect(control('export-queue-item')).toHaveCount(0);
+    await expect(control('export-filename')).not.toHaveValue('before');
+    expect(readdirSync(out)).toEqual([]);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-EXP-QUEUE-STORE-BIND 同模板未命名工程手动加入相同规格，只有明确载入才推进原方案', async () => {
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  const control = (name: string) => page.getByTestId(name);
+  const draft = () => page.evaluate(() => window.allay.export.queue({
+    kind: 'read', scope: { ...window.__allayTest!.project().ref!, project: null },
+  }));
+  const enqueue = async () => {
+    await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
+    await control('topbar-export').click();
+    await control('export-preset-png-sequence').click();
+    await control('export-quality-draft').click();
+    await control('export-range').click();
+    await control('export-range-custom').click();
+    await control('export-range-first').fill('2');
+    await control('export-range-last').fill('2');
+    await control('export-filename').fill('shot');
+    await control('export-queue-add').click();
+  };
+  try {
+    await enqueue();
+    await control('export-queue-save').click();
+    await expect(control('export-queue-save')).toHaveCount(0);
+    const original = await draft();
+    expect(original).toMatchObject({ ok: true, draft: { next: 0 } });
+    await control('export-dismiss').click();
+    const revision = await page.evaluate(() => window.__allayTest!.project().revision);
+    await invoke(page, 'newProject', undefined);
+    await page.waitForFunction((n) => window.__allayTest!.project().revision > n, revision);
+    await page.evaluate(() => window.__allayTest!.setParams({ cols: 20 }));
+    await enqueue();
+    await expect(control('export-queue-restore')).toBeVisible();
+    await startFixtureExport(page);
+    await expect(control('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30_000 });
+    expect(await draft()).toEqual(original);
+    await control('export-close').click();
+    await control('topbar-export').click();
+    await control('export-queue-restore').click();
+    await expect(control('export-queue-item')).toHaveCount(1);
+    await startFixtureExport(page);
+    await expect(control('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30_000 });
+    expect(await draft()).toMatchObject({ ok: true, draft: { next: 1 } });
+    expect(readdirSync(out).sort()).toEqual(['shot', 'shot (2)']);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-EXP-QUEUE-STORE 手动保存两种范围，第二份取消后重启只恢复余下项，不覆盖成品', async () => {
   test.setTimeout(120000);
   const dir = makeUserDataDir();
@@ -291,6 +388,11 @@ test('T-EXP-QUEUE-STORE 手动保存两种范围，第二份取消后重启只�
       await page.getByTestId('export-cancel').click();
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'canceled', { timeout: 30000 });
       expect(readdirSync(out)).toEqual(['finished']);
+      await page.getByTestId('export-again').click();
+      await expect(page.getByTestId('export-queue-item')).toContainText('pending');
+      await expect(page.getByTestId('export-saved-queue')).toBeVisible();
+      await expect(page.getByTestId('export-queue-save')).toHaveCount(0);
+      await expect(page.getByTestId('export-queue-restore')).toHaveCount(0);
     } finally {
       await first.app.close();
     }

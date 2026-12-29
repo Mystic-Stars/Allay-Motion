@@ -102,12 +102,18 @@ interface ExportTaskState {
   tasks: Record<string, ExportTaskSnapshot>;
   /** 进行中的任务；没有时为 null */
   activeId: string | null;
+  /** 最近一次启动的任务属于哪个工程。仅窗口用于判断能否重试，不写入客户端快照。 */
+  owner: { id: string; scope: string; templateId: string } | null;
   /** 仅当前这一轮；未轮到的条目没有任务记录。出错或取消时停在当项，余下项可以回到设置页重排。 */
   batch: { entries: BatchEntry[]; index: number } | null;
   variants: ExportOptions[] | null;
 }
 
-export const useExportTasks = create<ExportTaskState>(() => ({ tasks: {}, activeId: null, batch: null, variants: null }));
+export const useExportTasks = create<ExportTaskState>(() => ({ tasks: {}, activeId: null, owner: null, batch: null, variants: null }));
+
+export function exportScope(project = useProjectStore.getState()): string {
+  return `${project.epoch}/${project.template?.ref.id}/${project.template?.ref.version}`;
+}
 
 const runs = new Map<string, { run: ExportRun; finished: Promise<void>; stopRemaining?: boolean }>();
 
@@ -186,6 +192,8 @@ export function startExportTask(input: ExportTaskStartInput): string {
 interface Plan extends BatchEntry {
   request: ExportRequest;
   sounds: SoundApproval;
+  scope: string;
+  spatialAudio: boolean;
 }
 
 function startBatch(items: ExportOptions[], cursor?: QueueCursor, asBatch = true): string {
@@ -219,11 +227,11 @@ function planExport(input: ExportOptions, sounds: SoundApproval): Plan {
   const fileName = input.fileName ?? (pass ? sanitizeFileName(defaultFileName(output) + passSuffix(pass)) : defaultFileName(output));
   const { range, resume } = input;
   const request = { shader: project.shader, template, params, output, preset, quality, shutterAngle, render, key, suggestedName: fileName, range, resume, pass };
-  return { id: crypto.randomUUID(), options: input, request, sounds };
+  return { id: crypto.randomUUID(), options: input, request, sounds, scope: exportScope(project), spatialAudio: useUiStore.getState().settings.editor.spatialAudio };
 }
 
 function launch(plans: Plan[], index: number, cursor?: QueueCursor, asBatch = true): void {
-  const { id, request } = plans[index]!;
+  const { id, request, scope, sounds, spatialAudio } = plans[index]!;
   const { preset, output, quality, shutterAngle, render, key, suggestedName: fileName, range, resume } = request;
   const snapshot: ExportTaskSnapshot = {
     id,
@@ -240,11 +248,12 @@ function launch(plans: Plan[], index: number, cursor?: QueueCursor, asBatch = tr
     error: null,
   };
   const batch = asBatch ? { entries: plans.map(({ id, options }) => ({ id, options })), index } : null;
-  useExportTasks.setState((s) => ({ tasks: { ...s.tasks, [id]: snapshot }, activeId: id, batch }));
+  const owner = { id, scope, templateId: request.template.ref.id };
+  useExportTasks.setState((s) => ({ tasks: { ...s.tasks, [id]: snapshot }, activeId: id, batch, owner }));
   const run = new ExportRun(request, (p: ExportProgress) => patch(id, {
     status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds,
     ...(p.reused !== undefined && { reused: p.reused }), ...(p.resumeWarning && { resumeWarning: p.resumeWarning }),
-  }), plans, plans[index]!.sounds);
+  }), plans, sounds, spatialAudio);
   const finished = run.run().then(
     (outcome) => finishedOutcome(id, outcome, plans, index, cursor),
     (error: unknown) => finishedOutcome(id, { kind: 'failed', error: { code: 'template-failed', detail: String(error) }, frame: null }, plans, index, cursor),

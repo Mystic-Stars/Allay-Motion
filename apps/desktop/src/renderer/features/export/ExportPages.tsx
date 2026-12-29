@@ -143,12 +143,18 @@ export function ExportProgressPage({ task }: { task: ExportTaskSnapshot }) {
   );
 }
 
-export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskSnapshot; onAgain(): void; onClose(): void }) {
+export function ExportResultPage({ task, templateId, onAgain, onClose }: {
+  task: ExportTaskSnapshot; templateId: string | null; onAgain: (() => void) | undefined; onClose(): void;
+}) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-  const templateId = useProjectStore((s) => s.template?.ref.id ?? null);
   const batch = useExportTasks((s) => s.batch);
   const retryLabel = batch ? t('delivery.queue.retry', { n: batch.entries.length - batch.index }) : t('delivery.queue.retrySingle');
+  const again = onAgain && (
+    <Button variant="secondary" size="lg" data-testid="export-again" onClick={onAgain}>
+      {task.status === 'done' ? t('export.again') : retryLabel}
+    </Button>
+  );
 
   const copyDiagnostics = async () => {
     const version = (await window.allay.app.info()).version;
@@ -231,9 +237,7 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
           <FolderOpen size={ICON.sm} />
           {t('export.reveal')}
         </Button>
-        <Button variant="secondary" size="lg" data-testid="export-again" onClick={onAgain}>
-          {t('export.again')}
-        </Button>
+        {again}
         <Button size="lg" data-testid="export-close" onClick={onClose}>
           {t('export.finish')}
         </Button>
@@ -262,9 +266,7 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
           <Copy size={ICON.sm} />
           {copied ? t('export.copied') : t('export.copyDiagnostics')}
         </Button>
-        <Button variant="secondary" size="lg" data-testid="export-again" onClick={onAgain}>
-          {retryLabel}
-        </Button>
+        {again}
         <Button size="lg" data-testid="export-close" onClick={onClose}>
           {t('export.close')}
         </Button>
@@ -278,9 +280,7 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
     );
     actions = (
       <>
-        <Button variant="secondary" size="lg" data-testid="export-again" onClick={onAgain}>
-          {retryLabel}
-        </Button>
+        {again}
         <Button size="lg" data-testid="export-close" onClick={onClose}>
           {t('export.close')}
         </Button>

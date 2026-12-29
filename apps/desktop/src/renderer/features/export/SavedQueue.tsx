@@ -1,14 +1,15 @@
 import { Button } from '@allay/ui/components/button';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { QueueItemsSchema, type ExportOptions, type QueueCursor, type QueueDraft, type QueueOperation, type QueueScope } from '../../../shared/export-queue';
+import { QueueItemsSchema, type ExportOptions, type QueueDraft, type QueueOperation, type QueueScope } from '../../../shared/export-queue';
 import { useProjectStore } from '../../stores/projectStore';
 import { askChoice } from '../project/confirm';
+import { queueCursor } from './queueEdit';
 
 type State = { scope: QueueScope; draft: QueueDraft | null; error?: string };
 
 /** 队列与当前模板、工程名绑定。只允许用户手动恢复；打开窗口不会自动执行。 */
-export function useSavedQueue(items: ExportOptions[]) {
+export function useSavedQueue(items: ExportOptions[], selectedKey: string | null, select: (key: string | null) => void) {
   const template = useProjectStore((s) => s.template);
   const project = useProjectStore((s) => s.name);
   const scope = useMemo(() => template ? { ...template.ref, project } : null, [template, project]);
@@ -29,10 +30,8 @@ export function useSavedQueue(items: ExportOptions[]) {
 
   const parsed = useMemo(() => QueueItemsSchema.safeParse(items), [items]);
   const draft = saved?.draft;
-  const cursor: QueueCursor | undefined = saved && draft && parsed.success && JSON.stringify(draft.items.slice(draft.next)) === JSON.stringify(parsed.data)
-    ? { scope: saved.scope, key: draft.key, next: draft.next }
-    : undefined;
-  const update = async (request: QueueOperation) => {
+  const cursor = saved && draft && parsed.success ? queueCursor(saved.scope, draft, parsed.data, selectedKey) : undefined;
+  const update = async (request: Extract<QueueOperation, { kind: 'save' | 'remove' }>) => {
     if (!saved || writing) return false;
     setWriting(true);
     try {
@@ -42,6 +41,7 @@ export function useSavedQueue(items: ExportOptions[]) {
         return false;
       }
       setState({ scope: saved.scope, draft: r.draft });
+      select(r.draft?.key ?? null);
       return true;
     } catch {
       setState({ ...saved, error: 'io' });
@@ -50,7 +50,7 @@ export function useSavedQueue(items: ExportOptions[]) {
       setWriting(false);
     }
   };
-  return { saved, cursor, writing, parsed, update, reload: () => setReload((n) => n + 1) };
+  return { saved, cursor, writing, parsed, update, select, reload: () => setReload((n) => n + 1) };
 }
 
 export function SavedQueue({ store, items, onChange }: {
@@ -75,8 +75,10 @@ export function SavedQueue({ store, items, onChange }: {
   };
   const load = async () => {
     if (!draft || (items.length > 0 && !await confirm('load'))) return;
-    if (draft.next < draft.items.length) onChange(draft.items.slice(draft.next));
-    else if (await update({ kind: 'save', scope, replaces: draft.key, items: draft.items })) onChange(draft.items);
+    if (draft.next < draft.items.length) {
+      store.select(draft.key);
+      onChange(draft.items.slice(draft.next));
+    } else if (await update({ kind: 'save', scope, replaces: draft.key, items: draft.items })) onChange(draft.items);
   };
   const remove = async () => {
     if (draft && await confirm('remove')) await update({ kind: 'remove', scope, key: draft.key });

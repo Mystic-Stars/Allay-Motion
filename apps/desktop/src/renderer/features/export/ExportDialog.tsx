@@ -32,7 +32,7 @@ import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './
 import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
 import { QUALITY_SUBFRAMES, renderMode, traceable, type QualityLevel } from './exportRunner';
-import { defaultFileName, ExportOptionsSchema, MAX_BATCH, useExportTasks, type ExportOptions } from './exportTasks';
+import { defaultFileName, exportScope, ExportOptionsSchema, MAX_BATCH, useExportTasks, type ExportOptions } from './exportTasks';
 import { ExportRanges, resolveRange } from './ExportRanges';
 import { editQueueItem, rangeSettings, updateQueueItem, type QueueEdit, type RangeSettings } from './queueEdit';
 import { selectFrames, shotFrames } from './selection';
@@ -62,18 +62,21 @@ export const EXPORT_RESOLUTIONS = [
 
 export function ExportDialog({ onClose }: { onClose(): void }) {
   // 重新关联素材会更新修订号，但仍是当前工程。换工程或切换模板时则丢弃整个临时会话。
-  const scope = useProjectStore((s) => `${s.epoch}/${s.template?.ref.id}/${s.template?.ref.version}`);
-  return <ExportSession key={scope} onClose={onClose} />;
+  const scope = useProjectStore(exportScope);
+  return <ExportSession key={scope} scope={scope} onClose={onClose} />;
 }
 
-function ExportSession({ onClose }: { onClose(): void }) {
+function ExportSession({ scope, onClose }: { scope: string; onClose(): void }) {
   const { t } = useTranslation();
   // 对话框重新打开时，接上还在跑的任务
   const [taskId, setTaskId] = useState<string | null>(() => useExportTasks.getState().activeId);
   const batch = useExportTasks((s) => taskId && s.batch?.entries.some((item) => item.id === taskId) ? s.batch : null);
   const active = batch?.entries[batch.index]?.id ?? taskId;
   const task = useExportTasks((s) => (active ? (s.tasks[active] ?? null) : null));
+  const owner = useExportTasks((s) => s.owner?.id === active ? s.owner : null);
   const [initialQueue, setInitialQueue] = useState<ExportOptions[]>(() => useExportTasks.getState().variants ?? []);
+  // 绑定随当前工程的导出会话生效。重试余项时保留，关闭窗口或切换工程后需重新载入。
+  const [queueKey, setQueueKey] = useState<string | null>(null);
   const [editing, setEditing] = useState<QueueEdit | null>(null);
   const [lastOptions, setLastOptions] = useState<ExportOptions | null>(null);
   // 改过的文件名在“再导出一个”之后保留；没改过时跟着默认规则（分辨率、帧率变了就跟着变）
@@ -87,8 +90,11 @@ function ExportSession({ onClose }: { onClose(): void }) {
   }, []);
 
   const back = () => {
+    // 关联文件会在任务运行中打开新工程。旧任务仍可取消和查看结果，不能把余项套到新工程。
+    if (owner?.scope !== exportScope()) return onClose();
     const retry = task?.status === 'failed' || task?.status === 'canceled';
     const rest = batch && (retry || task?.queueWriteFailed || task?.queueStopped) ? batch.entries.slice(batch.index + Number(task?.status === 'done')) : [];
+    if (!rest.length || task?.queueWriteFailed) setQueueKey(null);
     setInitialQueue(rest.map((entry) => entry.options));
     setLastOptions(task?.settings ?? null);
     setTaskId(null);
@@ -118,7 +124,7 @@ function ExportSession({ onClose }: { onClose(): void }) {
           <DialogTitle className="text-base">{page === 'result' && task?.status === 'done' ? t('export.doneTitle') : t('export.title')}</DialogTitle>
         </div>
         {page === 'settings' && <SettingsPage onClose={onClose} onStarted={setTaskId} name={name} setName={setName} initialQueue={initialQueue} lastOptions={lastOptions}
-          editing={editing} setEditing={setEditing} />}
+          editing={editing} setEditing={setEditing} queueKey={queueKey} setQueueKey={setQueueKey} />}
         {page !== 'settings' && task && (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* 进度页和结果页共用同一个悦灵进度条（不重新挂载，7.6 B） */}
@@ -126,7 +132,9 @@ function ExportSession({ onClose }: { onClose(): void }) {
               <ExportAllay task={task} />
             </div>
             {batch && <BatchProgress />}
-            {page === 'progress' ? <ExportProgressPage task={task} /> : <ExportResultPage task={task} onAgain={back} onClose={onClose} />}
+            {page === 'progress' ? <ExportProgressPage task={task} /> : (
+              <ExportResultPage task={task} templateId={owner?.templateId ?? null} onAgain={owner?.scope === scope ? back : undefined} onClose={onClose} />
+            )}
           </div>
         )}
       </DialogContent>
@@ -138,9 +146,10 @@ function ExportSession({ onClose }: { onClose(): void }) {
 
 const EMPTY_QUEUE: ExportOptions[] = [];
 
-function SettingsPage({ onClose, onStarted, name: originalName, setName: setOriginalName, initialQueue, lastOptions, editing, setEditing }: {
+function SettingsPage({ onClose, onStarted, name: originalName, setName: setOriginalName, initialQueue, lastOptions, editing, setEditing, queueKey, setQueueKey }: {
   onClose(): void; onStarted(id: string): void; name: string | null; setName(v: string | null): void;
   initialQueue: ExportOptions[]; lastOptions: ExportOptions | null;
+  queueKey: string | null; setQueueKey(key: string | null): void;
   editing: QueueEdit | null; setEditing: React.Dispatch<React.SetStateAction<QueueEdit | null>>;
 }) {
   const { t } = useTranslation();
@@ -156,8 +165,12 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
   const timelineDuration = useTransportStore((s) => s.duration);
   const duration = ready && timelineDuration > 0 ? editing?.duration ?? timelineDuration : null;
   const [queue, setQueue] = useState(initialQueue);
+  const editQueue = (items: React.SetStateAction<ExportOptions[]>) => {
+    setQueueKey(null);
+    setQueue(items);
+  };
   const [media, setMedia] = useState<Pick<ProjectMediaRef, 'kind' | 'id'> | null>(null);
-  const storage = useSavedQueue(queue);
+  const storage = useSavedQueue(queue, queueKey, setQueueKey);
   const [original, setOriginal] = useState(() => rangeSettings(lastOptions));
   const { resume, passChoice, selection } = editing ?? original;
   const area = useTransportStore((s) => s.range);
@@ -232,7 +245,7 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
     return cover && cover.kind !== 'shader-failed' && cover.frameMs !== null ? check.space.totalFrames * cover.frameMs : 0;
   }).reduce((a, b) => a + b, 0);
   const addItems = (items: ExportOptions[]) => {
-    setQueue((prev) => [...prev, ...items]);
+    editQueue((prev) => [...prev, ...items]);
     settingsPanel.current?.scrollTo({ top: 0 });
   };
   const edit = (index: number) => {
@@ -241,7 +254,7 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
   };
   const update = () => {
     if (!editing || !canAdd || delivery.locked || report.blocked) return;
-    setQueue((items) => updateQueueItem(items, editing.index, draft, fileName));
+    editQueue((items) => updateQueueItem(items, editing.index, draft, fileName));
     setEditing(null);
   };
   const addShots = (first: number, end: number) => {
@@ -250,7 +263,7 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
   };
   const applyToVariants = () => {
     // 只更新数据变体的输出设置，普通队列中特意配置的范围和多种规格不变。
-    setQueue((items) => items.map((item) => item.params ? { ...item, ...saved, output: draft.output, render, resume } : item));
+    editQueue((items) => items.map((item) => item.params ? { ...item, ...saved, output: draft.output, render, resume } : item));
     settingsPanel.current?.scrollTo({ top: 0 });
   };
   const restore = (options: ExportOptions) => {
@@ -286,7 +299,7 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
 
   return (
     <>
-      <div className="flex min-h-0 flex-1" inert={delivery.busy}>
+      <div className="flex min-h-0 flex-1" inert={delivery.busy || storage.writing}>
         {/* 左列：格式卡片 */}
         <fieldset className="flex w-[304px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-divider p-4" data-testid="export-presets">
           <legend className="sr-only">{t('export.format')}</legend>
@@ -345,7 +358,7 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
             </section>
           ) : (
             <>
-              <QueueEditor items={queue} onChange={setQueue} checks={checks} onEdit={edit} />
+              <QueueEditor items={queue} onChange={editQueue} checks={checks} onEdit={edit} />
               {queue.some((entry) => !!entry.params) && <Button variant="secondary" disabled={!canAdd} data-testid="export-queue-apply-variants"
                 onClick={applyToVariants}>{t('delivery.queue.applyVariants')}</Button>}
               <SavedQueue store={storage} items={queue} onChange={setQueue} />
@@ -461,14 +474,14 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
           </>
         ) : (
           <>
-            <Button variant="secondary" size="lg" disabled={delivery.locked || !canAdd || queue.length >= MAX_BATCH}
+            <Button variant="secondary" size="lg" disabled={delivery.locked || storage.writing || !canAdd || queue.length >= MAX_BATCH}
               data-testid="export-queue-add" onClick={() => addItems([{ ...draft, fileName: sanitizeFileName(fileName) }])}>
               {t('delivery.queue.add')}
             </Button>
             <Button variant="secondary" size="lg" onClick={onClose} data-testid="export-dismiss">
               {t('export.cancel')}
             </Button>
-            <Button size="lg" data-testid="export-start" disabled={!canStart || storage.writing} onClick={progress}>
+            <Button size="lg" data-testid="export-start" disabled={!canStart || storage.writing || (!!queueKey && !storage.saved)} onClick={progress}>
               {buttonLabel}
             </Button>
           </>

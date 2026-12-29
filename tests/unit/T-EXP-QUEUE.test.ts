@@ -5,7 +5,7 @@ import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/r
 import { useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import { usePreviewStore } from '../../apps/desktop/src/renderer/stores/previewStore';
 import { useUiStore } from '../../apps/desktop/src/renderer/stores/uiStore';
-import { EXPORT_TASK_COMMANDS, MAX_BATCH, getExportTask, openExportVariants, useExportTasks } from '../../apps/desktop/src/renderer/features/export/exportTasks';
+import { EXPORT_TASK_COMMANDS, MAX_BATCH, exportScope, getExportTask, openExportVariants, useExportTasks } from '../../apps/desktop/src/renderer/features/export/exportTasks';
 import { setExportGate } from '../../apps/desktop/src/renderer/features/export/exportRunner';
 import { withReviewedSounds } from '../../apps/desktop/src/renderer/features/export/soundApproval';
 import { initI18n } from '../../apps/desktop/src/renderer/i18n';
@@ -72,7 +72,7 @@ beforeEach(async () => {
   useProjectStore.getState().reset({
     name: 'fixture', handle: null, output, template: { ref: { id: fixture.id, version: fixture.version }, manifest: fixture, params: fixture.params!, code: 'fixture', assets: null, hidden: [] },
   });
-  useExportTasks.setState({ batch: null, variants: null, tasks: {}, activeId: null });
+  useExportTasks.setState({ batch: null, variants: null, tasks: {}, activeId: null, owner: null });
   for (const command of EXPORT_TASK_COMMANDS) disposers.push(registerCommand(command));
 });
 afterEach(() => {
@@ -113,6 +113,31 @@ describe('T-EXP-QUEUE 区间、断点和串行导出', () => {
     expect(engine.offline.mock.calls[0]![3].batch).toBe(engine.offline.mock.calls[1]![3].batch);
     expect(useProjectStore.getState()).toBe(original);
     expect(useUiStore.getState().exporting).toBe(false);
+  });
+
+  it('T-EXP-QUEUE-OWNER 运行中打开同名工程，后续项仍按原工程的参数和空间音效设置混音', async () => {
+    const project = useProjectStore.getState();
+    const { settings } = useUiStore.getState();
+    const spatial = settings.editor.spatialAudio;
+    engine.draw.mockImplementationOnce(async () => {
+      useProjectStore.getState().reset({
+        name: project.name, template: project.template!, handle: null, output, params: { title: 'Replacement' },
+      });
+      useUiStore.setState({ settings: { ...settings, editor: { ...settings.editor, spatialAudio: !spatial } } });
+      return new Uint8Array([0, 0, 0, 255]);
+    });
+    try {
+      await task([0, 1].map((frame) => ({ range: { first: frame, last: frame } })), 'exportTask.batch');
+      await settled();
+      expect(useProjectStore.getState().epoch).not.toBe(project.epoch);
+      const { owner, batch } = useExportTasks.getState();
+      expect(owner).toEqual({ id: batch!.entries[1]!.id, scope: exportScope(project), templateId: fixture.id });
+      expect(owner?.scope).not.toBe(exportScope());
+      expect(engine.load.mock.calls.map(([v]) => v.params.title)).toEqual(['a', 'a']);
+      expect(engine.offline.mock.calls.map((call) => call[3].spatial)).toEqual([spatial, spatial]);
+    } finally {
+      useUiStore.setState({ settings });
+    }
   });
 
   it('T-EXP-QUEUE 同一批的五种格式分别保留画幅、帧率和源帧号，未缺声时不询问', async () => {

@@ -206,6 +206,7 @@ export class ExportRun {
     private readonly onProgress: (p: ExportProgress) => void,
     private readonly mixBatch?: object,
     private readonly approvedSounds = new SoundApproval(),
+    private readonly spatialAudio = useUiStore.getState().settings.editor.spatialAudio,
   ) {}
 
   /** 在帧边界等待，不丢弃已经发给 FFmpeg 的帧。取消也会唤醒暂停的任务。 */
@@ -258,7 +259,7 @@ export class ExportRun {
       // 空间音效：和预览同一个开关、同一份算法（schedule.ts 的 spatialFactors）
       const mix = req.pass ? { wav: null, missing: [], undecodable: [], peakNormalized: false }
         : await mixOffline(loaded.audioCues, mixFrames(total, req.output.fps), soundBank, {
-          spatial: useUiStore.getState().settings.editor.spatialAudio,
+          spatial: this.spatialAudio,
           from: range.from,
           ...(req.range && {
             batch: this.mixBatch,

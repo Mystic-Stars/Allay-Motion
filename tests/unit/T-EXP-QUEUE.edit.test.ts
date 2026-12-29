@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ExportOptionsSchema, QueueItemsSchema, type ExportOptions } from '../../apps/desktop/src/shared/export-queue';
-import { editQueueItem, updateQueueItem } from '../../apps/desktop/src/renderer/features/export/queueEdit';
+import { editQueueItem, queueCursor, updateQueueItem } from '../../apps/desktop/src/renderer/features/export/queueEdit';
 
 const output = { width: 320, height: 180, fps: 24 } as const;
 const base = { output, fileName: 'Title', preset: 'png-sequence', quality: 'high', key: '#FF0000', shutterAngle: 0 } as const;
@@ -11,6 +11,17 @@ const shots: ExportOptions[] = [
 ];
 
 describe('T-EXP-QUEUE 编辑已加入的输出项', () => {
+  it.each([null, 'Episode'])('T-EXP-QUEUE-STORE 同模板同名工程 %s 手动创建相同队列不推进另一份工程的进度', (project) => {
+    const scope = { id: 'allay.builtin.block-wipe', version: '1.0.0', project };
+    const draft = { key: crypto.randomUUID(), formatVersion: 1 as const, savedAt: new Date().toISOString(), items: QueueItemsSchema.parse(shots), next: 1 };
+    const manual = QueueItemsSchema.parse(shots.slice(1));
+    expect(queueCursor(scope, draft, manual, null)).toBeUndefined();
+    expect(queueCursor(scope, draft, manual, crypto.randomUUID())).toBeUndefined();
+    expect(queueCursor(scope, draft, manual, draft.key)).toEqual({ scope, key: draft.key, next: 1 });
+    expect(queueCursor(scope, draft, shots, draft.key)).toBeUndefined();
+    expect(queueCursor(scope, draft, [{ ...manual[0]!, fileName: 'Retake' }], draft.key)).toBeUndefined();
+  });
+
   it('绝对帧、通道、续渲和零快门角可回填，修改不会改变原条目', () => {
     const edit = editQueueItem(0, shots[0]!, 2);
     expect(edit).toMatchObject({
