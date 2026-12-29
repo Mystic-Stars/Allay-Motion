@@ -927,6 +927,30 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
     }
   },
 
+  /** T-GAL-11：滚过不再取帧的模板不能污染下一张封面。错误着色器在实际使用时仍有诊断。 */
+  async galleryCompile(output: OutputSettings, mode: 'utility' | 'export') {
+    const host = await EngineHost.create({ mode, compileOnFirstFrame: true, resolveResource: fakeResolveResource, strictDeterminism: true });
+    const request = { ...sourceOf('m6bFeatures'), output, resourceStamp: FAKE_STAMP };
+    const render = () => host.renderFrame(0, { subframes: 1, shutterAngle: 180 });
+    try {
+      const skipped = await host.load({ ...request, params: { scenario: 'badShader' } });
+      const valid = await host.load({ ...request, params: { scenario: 'faceTexture', block: 'minecraft:stone', face: 'up' } });
+      const first = await render();
+      const pixel = px(first, output.width, output.width / 2, output.height / 2);
+      const hash = await sha256(first);
+      const repeated = await sha256(await render());
+      const validWarnings = [...valid.warnings, ...await host.warnings()];
+      const changed = await host.setParams({ scenario: 'badShader' });
+      const beforeFrame = [...changed.warnings, ...await host.warnings()];
+      await render();
+      const afterFrame = await host.warnings();
+      await render();
+      return { skipped: skipped.warnings, pixel, hash, repeated, validWarnings, beforeFrame, afterFrame, later: await host.warnings() };
+    } finally {
+      host.dispose();
+    }
+  },
+
   /** M6b：装载 m6b-features 的某个场景，返回 warnings、audioCues 和若干像素（第 0 帧） */
   async m6b(extra: ParamValues, output: OutputSettings, points: [number, number][] = []) {
     const { host, loaded } = await exportEngine('m6bFeatures', output, extra);

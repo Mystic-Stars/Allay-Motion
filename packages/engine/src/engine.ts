@@ -118,6 +118,8 @@ export interface InitOptions {
   strictDeterminism?: boolean;
   /** 宿主提供 openShaderPort。跨线程的回调是代理，看不出有没有这个方法，所以单独说明 */
   shaderPort?: boolean;
+  /** 仅杂务引擎可将预编译放到首帧前，编译警告由 warnings() 取得。 */
+  compileOnFirstFrame?: boolean;
 }
 
 export interface TraceRequest {
@@ -254,6 +256,8 @@ interface Active {
   compositor?: Compositor;
   /** setup 之后才出现的警告（用到才装的内容缺素材），等 warnings() 取走 */
   warnings: string[];
+  /** 仅模板库封面使用。切换实例时随场景一起丢弃。 */
+  pendingCompile?: (message: string) => void;
   /** 有内容刚装好，还没在 FrameStats 里报告 */
   installed: boolean;
   /** 已经提前看过的时刻（LOOK_AHEAD_STEP 的倍数） */
@@ -362,6 +366,7 @@ function disposeScene(scene: THREE.Scene): void {
 export class Engine implements EngineApi {
   private tracer: Promise<PathTracer> | null = null;
   private mode: EngineMode = 'preview';
+  private compileOnFirstFrame = false;
   private host: HostCallbacks | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private pipeline: FramePipeline | null = null;
@@ -391,6 +396,7 @@ export class Engine implements EngineApi {
   async init(opts: InitOptions, host: HostCallbacks): Promise<void> {
     if (this.renderer) throw new Error('engine already initialised');
     this.mode = EngineModeSchema.parse(opts.mode);
+    this.compileOnFirstFrame = this.mode === 'utility' && opts.compileOnFirstFrame === true;
     this.host = host;
     this.resources = new EngineResources(
       (kind, id) => host.resolveResource(kind, id),
@@ -973,8 +979,14 @@ export class Engine implements EngineApi {
   }
 
   private requireActive(): Active {
-    if (!this.active) throw new Error('no template loaded');
-    return this.active;
+    const active = this.active;
+    if (!active) throw new Error('no template loaded');
+    if (active.pendingCompile) {
+      const warn = active.pendingCompile;
+      delete active.pendingCompile;
+      this.precompile(active, warn);
+    }
+    return active;
   }
 
   /** 给了 later 时只换下来，释放留给调用方 */
@@ -1199,18 +1211,24 @@ export class Engine implements EngineApi {
     this.paint.apply(this.paintScenes());
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     if (!paramsOnly) await this.pipeline!.loadWorld(loaded.shader, loaded.output.fps, this.mode === 'export');
+    if (this.compileOnFirstFrame) this.active.pendingCompile = warn;
+    else this.precompile(this.active, warn);
+    const audioCues = await this.pickVariants(cues, seed);
+    reported = true;
+    return { duration: instance.duration, cutTime, audioCues, warnings, shaderIssue: this.pipeline!.world.issue };
+  }
+
+  /** 预览和导出仍在装载时编译。模板库确认要取帧后也执行相同的编译和链接检查。 */
+  private precompile(active: Active, warn: (message: string) => void): void {
     this.shaderWarn = warn;
     try {
-      this.pipeline!.compileScene(scene, camera);
-      this.active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c));
+      this.pipeline!.compileScene(active.scene, active.camera());
+      active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c));
     } catch (error) {
       this.host?.log('warn', `shader precompile failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.shaderWarn = null;
     }
-    const audioCues = await this.pickVariants(cues, seed);
-    reported = true;
-    return { duration: instance.duration, cutTime, audioCues, warnings, shaderIssue: this.pipeline!.world.issue };
   }
 
   /** 全部合成同时画时，在输出分辨率下超过显存上限：装载时给一条警告（真正画到超出的帧是 composition-memory 诊断） */

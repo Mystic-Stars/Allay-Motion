@@ -24,7 +24,7 @@
 
 ```ts
 interface EngineApi {
-  init(opts: { canvas?: OffscreenCanvas; mode: 'preview' | 'export' | 'utility' }, host: HostCallbacks): Promise<void>;
+  init(opts: { canvas?: OffscreenCanvas; mode: 'preview' | 'export' | 'utility'; compileOnFirstFrame?: boolean }, host: HostCallbacks): Promise<void>;
   load(req: LoadRequest): Promise<LoadResult>;            // 装载模板并完成 setup
   setParams(params: ParamValues): Promise<LoadResult>;    // 销毁旧实例，用新参数重新 setup
   resize(width: number, height: number): void;            // 仅预览，单位是设备像素
@@ -63,6 +63,7 @@ interface AudioCue { sound: string; at: number; gain: number; rate: number; pan:
 约定：
 
 - `renderFrame` 返回**直通 alpha** 的 RGBA8，第一行是画面顶部，长度 `width * height * 4`。传了 `opaque.key` 时返回盖在该底色上的不透明画面（alpha 全 255）。
+- 模板库的杂务引擎可设置 `compileOnFirstFrame`。装好场景后先让宿主重新核对可见范围，只有仍需绘制的模板才在取首帧前编译并检查着色器。编译警告随 `warnings()` 交回，切换模板时清除尚未执行的编译任务。预览、导出及其余引擎沿用装载时的预编译和警告。T-GAL-11 与 M6b 分别核验这两种时机及像素一致性。
 - 预览请求只保留最新的：宿主同一时刻最多一个在途 `render`，新的 `t` 覆盖排队中的旧请求。
 - 宿主设看门狗：`load` 10 秒，预览单帧 5 秒，导出单帧 30 秒，等宿主取素材的时间不算（2.14）；高质量渲染按上次报进度的时刻算，180 秒没有进展才算卡死。超时就 `terminate()` 并重建 Worker，界面提示“模板无响应”。
 

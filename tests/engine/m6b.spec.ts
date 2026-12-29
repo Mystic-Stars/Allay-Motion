@@ -72,6 +72,24 @@ test('M6b 着色器编译失败：装载结果里有一条模板警告（以前�
   expect(ok.warnings).toEqual([]);
 });
 
+test('T-GAL-11 库中封面在首帧前编译，警告可取一次，切模板不串用，像素与导出一致', async () => {
+  const gallery = await call('galleryCompile', SMALL, 'utility');
+  const output = await call('galleryCompile', SMALL, 'export');
+  const diagnostic = expect.stringMatching(/^shader failed to compile/);
+  expect(gallery.skipped).toEqual([]);
+  expect(output.skipped).toContainEqual(diagnostic);
+  expect(gallery.validWarnings).toEqual([]);
+  expect(output.validWarnings).toEqual([]);
+  expect(gallery.pixel[3]).toBe(255);
+  expect(gallery.hash).toBe(gallery.repeated);
+  expect(gallery.hash).toBe(output.hash);
+  expect(gallery.beforeFrame).toEqual([]);
+  expect(gallery.afterFrame).toContainEqual(diagnostic);
+  expect(gallery.later).toEqual([]);
+  expect(output.beforeFrame).toContainEqual(diagnostic);
+  expect(output.afterFrame).toEqual([]);
+});
+
 test('M6b cue 变体：引擎按 random(sound:事件:序号) 选定并写进 cue；两次装载、改参数再改回，选到的完全相同', async () => {
   const a = await call('m6b', { scenario: 'cues', seed: 7 }, SMALL);
   const b = await call('m6b', { scenario: 'cues', seed: 7 }, SMALL);

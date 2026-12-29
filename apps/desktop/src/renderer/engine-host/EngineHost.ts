@@ -105,6 +105,8 @@ export class EngineCrashedError extends Error {
 
 export interface EngineHostOptions {
   mode: EngineMode;
+  /** 模板库在取首帧前可撤回已经完成 setup 的封面。仅用于杂务引擎。 */
+  compileOnFirstFrame?: boolean;
   /** 预览模式：页面上的 <canvas>，由这里 transferControlToOffscreen() 交给 Worker */
   canvas?: HTMLCanvasElement;
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
@@ -219,7 +221,10 @@ export class EngineHost {
     };
     const canvas = opts.mode === 'preview' ? opts.canvas?.transferControlToOffscreen() : undefined;
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
-    const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true, shaderPort: hasGlHost() };
+    const init = {
+      canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true, shaderPort: hasGlHost(),
+      compileOnFirstFrame: opts.mode === 'utility' && opts.compileOnFirstFrame === true,
+    };
     try {
       await host.call('init', Math.max(host.timeouts.load, INIT_WATCHDOG_MS), () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
     } catch (error) {
