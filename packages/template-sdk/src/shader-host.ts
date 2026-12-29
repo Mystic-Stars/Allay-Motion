@@ -1,7 +1,7 @@
 // 引擎 Worker 和独立渲染进程（apps/desktop/src/gl-host）之间的消息。两端各自校验收到的内容。
 // 场景以快照传过去：几何和贴图只在新建或改变时传一次，其余每帧传。
 import { z } from 'zod';
-import { shaderOptionsSchema, shaderPackDataSchema, shaderSceneSchema } from './shader-pack';
+import { shaderDimensionSchema, shaderOptionsSchema, shaderPackDataSchema, shaderSceneSchema } from './shader-pack';
 
 const id = z.int().min(0);
 const size = z.int().min(1).max(16384);
@@ -42,13 +42,13 @@ const imageSchema = z.strictObject({
   ]),
 });
 /** 主进程连同端口一起交给渲染进程的光影包。端口另一头的引擎 Worker 换不了它，也提供不了着色器源码 */
-export const hostPackSchema = z.strictObject({ data: shaderPackDataSchema, options: shaderOptionsSchema });
+export const hostPackSchema = z.strictObject({ data: shaderPackDataSchema, options: shaderOptionsSchema, dimension: shaderDimensionSchema.optional() });
 export type HostPack = z.infer<typeof hostPackSchema>;
 export const hostRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('load'), seq: id, images: z.array(z.tuple([z.string().max(1024), z.union([z.literal('lightmap'), imageSchema])])).max(256), width: size, height: size }),
   z.strictObject({
     type: z.literal('frame'), seq: id, width: size, height: size,
-    camera: z.strictObject({ projection: numbers(16), world: numbers(16) }), scene: shaderSceneSchema.pick({ light: true, worldTime: true }),
+    camera: z.strictObject({ projection: numbers(16), world: numbers(16) }), scene: shaderSceneSchema.pick({ light: true, worldTime: true, climate: true }),
     t: z.number(), fps: z.number().positive(), warmup: z.int().min(0).max(256).optional(), sampling: z.strictObject({ samples: z.int().min(1).max(256), sample: z.int().min(0).max(65536), more: z.boolean(), glow: z.boolean() }), fresh: z.boolean(), opaque: z.boolean(), points: z.array(numbers(4)).max(1024),
     geometries: z.array(geometrySchema).max(65536), textures: z.array(textureSchema).max(65536), draws: z.array(drawSchema).max(65536),
   }),

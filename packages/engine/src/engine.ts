@@ -16,6 +16,7 @@ import {
   type PaintSource,
   type TextureSwaps,
   FrameQualitySchema,
+  CameraCutsSchema,
   shaderSettingsSchema,
   shaderPackDataSchema,
   sameShaderProgram,
@@ -37,6 +38,7 @@ import {
   ThumbRequestSchema,
   EngineModeSchema,
   type AudioCue,
+  AudioClipTimingSchema,
   type EngineMode,
   type FrameQuality,
   type FrameStats,
@@ -49,6 +51,7 @@ import {
   type PlayerSkin,
   type ResourceKind,
   type ResourcePayload,
+  type RgbaImage,
   type SetupContext,
   type StageInfo,
   type TemplateInstance,
@@ -77,11 +80,14 @@ import { frameTime, subframeTimes } from './frames';
 import { DeterminismGuard, DeterminismViolation } from './harden';
 import { createNoise2D, type Noise2D } from './noise';
 import { createItemHandle } from './items';
+import { LayerModules, LayerTemplateScope } from './layer-templates';
 import { FramePipeline } from './pipeline';
+import { drawFlatEffect } from './render-pass';
 import { SceneControls } from './shaders/scene';
 import { createRng } from './random';
 import { AssetError, dressed, EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
+import { VideoTextures } from './video';
 import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
@@ -95,6 +101,8 @@ import { waitForWebGL2 } from './webgl-ready';
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
 export interface HostCallbacks {
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
+  /** 只有支持本机视频且返回视频元信息的宿主实现。每帧返回一份可转移的独立缓冲。 */
+  videoFrame?(id: string, index: number, edge: number): Promise<RgbaImage>;
   log(level: 'debug' | 'warn' | 'error', message: string): void;
   /** 接到独立的 OpenGL 渲染进程，给 WebGL2 画不了的光影包用。没有这个能力的宿主不提供；打不开时抛出原因 */
   openShaderPort?(program: ShaderProgram): Promise<MessagePort>;
@@ -210,6 +218,7 @@ interface LoadedScript {
 }
 
 interface Loaded {
+  layerModules?: LayerModules;
   script: LoadedScript | null;
   module: TemplateModule;
   /** 装载时用的 Blob URL（已撤销），用来在调用栈里认出模板自己的栈帧 */
@@ -225,6 +234,7 @@ interface Loaded {
 }
 
 interface Active {
+  layerTemplates?: LayerTemplateScope;
   /** 未绑定时沿用宿主画质。 */
   motionBlur: boolean | undefined;
   controls: SceneControls;
@@ -232,12 +242,14 @@ interface Active {
   scene: THREE.Scene;
   /** 这次 setup 自己建的贴图（文字），实例销毁时释放 */
   owned: THREE.Texture[];
+  videos: VideoTextures;
   /** 随 t 变的文字（乱码字）：每个子帧在 update(t) 之前调用 */
   tickers: ((t: number) => void)[];
   /** setup 之后模板还可能经 setCamera 换相机：渲染时取最新的 */
   camera(): THREE.Camera;
   duration: number;
   cutTime: number | null;
+  cameraCuts: readonly number[] | undefined;
   /** 离屏合成（ctx.compositions，2.12）：每个子帧在 update(t) 之后画；实例销毁时释放 */
   compositor?: Compositor;
   /** setup 之后才出现的警告（用到才装的内容缺素材），等 warnings() 取走 */
@@ -323,6 +335,7 @@ function validateInstance(value: unknown): Active['instance'] {
     throw bad(`instance.cutTime must be within [0, duration], got ${String(cut)}`);
   }
   if (inst.content !== undefined && typeof inst.content !== 'function') throw bad('instance.content must be a function');
+  if (inst.sameShot !== undefined && typeof inst.sameShot !== 'function') throw bad('instance.sameShot must be a function');
   if (inst.script !== undefined && typeof inst.script !== 'function') throw bad('instance.script must be a function');
   if (inst.pending !== undefined && typeof inst.pending !== 'function') throw bad('instance.pending must be a function');
   if (inst.dispose !== undefined && typeof inst.dispose !== 'function') throw bad('instance.dispose must be a function');
@@ -445,6 +458,7 @@ export class Engine implements EngineApi {
     // 参数经 template-sdk 的校验函数清洗（4.4）：缺的补默认值，多的丢弃，类型不对的回到默认值，越界的钳制
     const params = cleanParams(parsed.manifest, parsed.params, locale);
     this.loaded = { module, moduleUrl, script, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
+    if (parsed.manifest.templateLayers?.length) this.loaded.layerModules = new LayerModules(parsed, importTemplate);
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
     const result = await this.setup().catch((error: unknown) => { throw this.lost(undefined, error) ?? error; });
     this.shaderApplied(revision);
@@ -648,6 +662,7 @@ export class Engine implements EngineApi {
 
   async render(t: number, quality: FrameQuality = this.active?.motionBlur ? BLUR_PREVIEW : DEFAULT_QUALITY): Promise<FrameStats> {
     const q = FrameQualitySchema.parse(quality);
+    if (q.pass) throw new Error('render passes require renderFrame()');
     if (this.mode !== 'preview') throw new Error('render() is only for the preview engine');
     if (this.drawing) await this.idle();
     const start = performance.now();
@@ -666,7 +681,7 @@ export class Engine implements EngineApi {
     const pipeline = this.pipeline!;
     const options = this.passOptions(active, tc, q);
     this.turn = tc;
-    const cached = await this.exclusive(() => this.whenReady(active, () => (pipeline.world.remoted ? pipeline.renderToCanvasAsync(options, key) : pipeline.renderToCanvas(options, key))));
+    const cached = await this.exclusive(() => this.whenReady(active, () => (pipeline.world.remoted || options.prepare ? pipeline.renderToCanvasAsync(options, key) : pipeline.renderToCanvas(options, key))));
     if (this.renderer!.getContext().isContextLost()) throw renderFailure('device-lost', 'the graphics card stopped rendering', tc);
     if (!cached) this.reportShader();
     const { installed } = active;
@@ -677,13 +692,18 @@ export class Engine implements EngineApi {
 
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer> {
     const q = FrameQualitySchema.parse(quality);
+    if (q.pass && opaque !== undefined) throw new Error('render passes require straight alpha');
     const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
     if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
     if (this.mode === 'preview') throw new Error('renderFrame() is for export and utility engines');
     if (this.drawing) await this.idle();
     const active = this.requireActive();
     const t = frameTime(index, this.loaded!.output.fps, active.duration);
-    const pixels = await this.pixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    // 预取只猜下一个帧号，真正的取样时刻仍由该帧的 update 决定。
+    const next = this.mode === 'export' && active.videos.active && t < active.duration
+      ? subframeTimes(frameTime(index + 1, this.loaded!.output.fps, active.duration), active.motionBlur === false ? 1 : q.subframes,
+        q.shutterAngle, this.loaded!.output.fps, active.duration, [], active.cameraCuts)[0] : undefined;
+    const pixels = await this.pixels(this.passOptions(active, t, q, next), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
     this.reportShader();
     return pixels.buffer;
   }
@@ -695,6 +715,7 @@ export class Engine implements EngineApi {
   async renderTraced(index: number, request: TraceRequest, opaque: Opaque | undefined, progress: TraceProgress): Promise<TracedFrame> {
     const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
     const q = FrameQualitySchema.parse(request.quality ?? { subframes: 1, shutterAngle: 0 });
+    if (q.pass) throw new Error('render passes do not support path tracing');
     if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
     if (!Number.isInteger(request.samples) || request.samples < 1 || request.samples > TRACE_MAX_SAMPLES) throw new RangeError('invalid sample count');
     if (!(request.weights instanceof ArrayBuffer)) throw new TypeError('denoiser weights are missing');
@@ -703,9 +724,9 @@ export class Engine implements EngineApi {
     const { fps } = this.loaded!.output;
     const t = frameTime(index, fps, active.duration);
     // 没有快门时各个子帧是同一刻，画一次就够
-    const times = subframeTimes(t, active.motionBlur === false || q.shutterAngle === 0 ? 1 : q.subframes, q.shutterAngle, fps, active.duration);
+    const times = this.sampleTimes(active, t, q.shutterAngle === 0 ? 1 : q.subframes, q.shutterAngle);
     const n = times.length;
-    const draw = (at: number) => this.whenReady(active, () => this.pipeline!.renderToPixels(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]));
+    const draw = (at: number) => this.whenReady(active, () => this.pipeline!.renderToPixelsAsync(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]));
     let sum: LinearMean | null = null;
     const skies = new FrameSky();
     let session = new TraceSession(skies);
@@ -850,7 +871,7 @@ export class Engine implements EngineApi {
     // 以前留下的错误不算在这一帧头上
     drainErrors(gl);
     const t = options.times[0];
-    const pixels = await this.exclusive(() => this.whenReady(this.requireActive(), () => (pipeline.world.remoted ? pipeline.renderToPixelsAsync(options, mode, background) : pipeline.renderToPixels(options, mode, background))))
+    const pixels = await this.exclusive(() => this.whenReady(this.requireActive(), () => (pipeline.world.remoted || options.prepare ? pipeline.renderToPixelsAsync(options, mode, background) : pipeline.renderToPixels(options, mode, background))))
       .catch((error: unknown) => { throw this.lost(t, error) ?? error; });
     // 显存不够、上下文没了时 WebGL 不抛错，只是少画东西
     const lost = this.lost(t);
@@ -859,16 +880,45 @@ export class Engine implements EngineApi {
     return pixels;
   }
 
-  private passOptions(active: Active, t: number, q: FrameQuality) {
-    const fps = this.loaded!.output.fps;
+  private sampleTimes(active: Active, t: number, count: number, angle: number, out?: number[]): number[] {
+    const samples = subframeTimes(t, active.motionBlur === false ? 1 : count, angle, this.loaded!.output.fps, active.duration, out, active.cameraCuts);
+    if (samples.length > 1 && angle > 0 && active.instance.sameShot) {
+      try {
+        this.guard.run(() => {
+          for (let i = 0; i < samples.length; i++) {
+            const sample = samples[i]!;
+            if (sample !== t && !active.instance.sameShot!(t, sample)) samples[i] = t;
+          }
+        });
+      } catch (error) {
+        throw this.updateFailure(error, t);
+      }
+    }
+    return samples;
+  }
+
+  private passOptions(active: Active, t: number, q: FrameQuality, next?: number) {
+    const pass = q.pass;
+    if (pass && (q.render === 'high' || this.loaded!.shader?.settings.enabled)) throw new Error('render passes require realtime rendering without shader packs');
     return {
       scene: active.scene,
       camera: active.camera(),
       world: this.pipeline!.world,
       mode: q.render,
+      ...(pass && {
+        drawPass: (target: THREE.WebGLRenderTarget, tk: number, k: number) => {
+          if (pass.kind === 'fx' && pass.scene === null) {
+            drawFlatEffect(this.renderer!, [{ scene: active.scene, camera: active.camera() }, ...(active.compositor?.surfaces() ?? [])], pass);
+          } else {
+            if (!active.compositor) throw new Error('render pass: missing 3D scene');
+            active.compositor.renderPass(target, pass, tk, k, this.times.length);
+          }
+        },
+      }),
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
-      times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
-      update: (tk: number, k: number) => {
+      times: this.sampleTimes(active, t, q.subframes, q.shutterAngle, this.times),
+      update: (tk: number) => {
+        active.videos.begin();
         // 动画贴图的帧是 t 的函数，每个子帧更新（2.8）
         this.resources!.applyAnimations(tk);
         // 乱码字（§k）每个游戏刻换一次字形，也是 t 的函数
@@ -885,6 +935,13 @@ export class Engine implements EngineApi {
           // 只在出错时分配：正常路径的零分配预算不变
           throw this.updateFailure(error, tk);
         }
+      },
+      ...(active.videos.active && {
+        prepare: (tk: number, k: number) => active.videos.prepare(tk, this.mode === 'export' ? this.times[k + 1] ?? next : undefined).catch((error: unknown) => {
+          throw renderFailure('asset-failed', 'could not decode the video frame', tk, error);
+        }),
+      }),
+      compose: (tk: number, k: number) => {
         // 合成按这个子帧的状态画进各自的缓冲（引擎自己的代码，不在确定性拦截里）
         if (active.compositor) {
           try {
@@ -942,7 +999,9 @@ export class Engine implements EngineApi {
       this.host?.log('warn', `template dispose() threw: ${error instanceof Error ? error.message : String(error)}`);
     }
     disposeScene(active.scene);
+    active.layerTemplates?.dispose();
     active.compositor?.dispose();
+    active.videos.dispose();
     for (const t of active.owned) t.dispose();
   }
 
@@ -979,6 +1038,7 @@ export class Engine implements EngineApi {
     const resources = this.resources!;
     const owned: THREE.Texture[] = [];
     const tickers: ((t: number) => void)[] = [];
+    const videos = new VideoTextures(this.host!, Math.max(loaded.output.width, loaded.output.height), this.mode === 'preview');
     // text.create 是同步的，字体要在 setup 之前载好：默认字体、兜底字体和 font 参数里用到的字体族
     const fonts = await FontRegistry.load(resources, fontFamiliesIn(loaded.manifest.params, loaded.params));
 
@@ -994,6 +1054,46 @@ export class Engine implements EngineApi {
         draw: (target, inner, camera, t, points, beforeOverlay) => this.pipeline!.world.renderComposition(this.renderer!, target, inner, camera, t, points, beforeOverlay),
       });
 
+    const resourceApi = (resources: EngineResources): SetupContext['resources'] => ({
+      texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
+      block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+      item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
+      blockParticle: (state, opts) => blockParticle(resources, state, opts, warn),
+      animation: (texture) => textureAnimation(texture),
+      video: (value, opts) => {
+        if (setupDone) throw new Error('ctx.resources.video() may only be called during setup()');
+        return videos.open(value, opts?.referenceOnly === true, warn);
+      },
+      buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
+      structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+      model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
+      player: (async (skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => {
+        const { own, of } = dressed(resources, opts?.textures);
+        return createPlayerHandle(
+          own,
+          skin,
+          opts,
+          warn,
+          (item, hand) => createHeldItemObject(of(item), item, hand, warn),
+          (item, t) => createHeadItemObject(of(item), item, t, warn),
+        );
+      }) as SetupContext['resources']['player'],
+      entity: (async (id: string, opts?: EntityOptions) => {
+        const { own, of } = dressed(resources, opts?.textures);
+        return createEntityHandle(
+          own,
+          id,
+          opts,
+          warn,
+          async (state) => {
+            const baked = await own.blockModel(state);
+            return baked ? bakedBlockObject(own, baked, warn) : null;
+          },
+          (item, hand) => createHeldItemObject(of(item), item, hand, warn),
+          (item, t) => createHeadItemObject(of(item), item, t, warn),
+        );
+      }) as SetupContext['resources']['entity'],
+    });
     const controls = new SceneControls(() => this.loaded?.shader?.settings);
     const ctx: SetupContext = {
       ...controls.api,
@@ -1010,42 +1110,7 @@ export class Engine implements EngineApi {
         camera = next;
       },
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
-      resources: {
-        texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-        block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
-        item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
-        blockParticle: (state, opts) => blockParticle(resources, state, opts, warn),
-        animation: (texture) => textureAnimation(texture),
-        buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
-        structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
-        model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
-        player: (async (skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => {
-          const { own, of } = dressed(resources, opts?.textures);
-          return createPlayerHandle(
-            own,
-            skin,
-            opts,
-            warn,
-            (item, hand) => createHeldItemObject(of(item), item, hand, warn),
-            (item, t) => createHeadItemObject(of(item), item, t, warn),
-          );
-        }) as SetupContext['resources']['player'],
-        entity: (async (id: string, opts?: EntityOptions) => {
-          const { own, of } = dressed(resources, opts?.textures);
-          return createEntityHandle(
-            own,
-            id,
-            opts,
-            warn,
-            async (state) => {
-              const baked = await own.blockModel(state);
-              return baked ? bakedBlockObject(own, baked, warn) : null;
-            },
-            (item, hand) => createHeldItemObject(of(item), item, hand, warn),
-            (item, t) => createHeadItemObject(of(item), item, t, warn),
-          );
-        }) as SetupContext['resources']['entity'],
-      },
+      resources: resourceApi(resources),
       text: {
         create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale, seed, tickers }),
         rasterize: (opts) => fonts.rasterize(opts, warn),
@@ -1077,19 +1142,42 @@ export class Engine implements EngineApi {
           // 空间音效的声源位置（相对听者，单位格；2026-11 反馈）：原样带给宿主
           const p = opts.position;
           if (p !== undefined && (typeof p !== 'object' || p === null || ![p.x, p.y, p.z].every((v) => typeof v === 'number' && Number.isFinite(v)))) throw new TypeError('invalid audio cue position');
-          cues.push({ sound, at, gain: opts.gain ?? 1, rate: opts.rate ?? 1, pan: opts.pan ?? 0, variant: null, ...(p ? { spatial: { x: p.x, y: p.y, z: p.z } } : {}) });
+          const timing = AudioClipTimingSchema.parse({
+            ...(opts.offset !== undefined && { offset: opts.offset }),
+            ...(opts.duration !== undefined && { duration: opts.duration }),
+            ...(opts.fadeIn !== undefined && { fadeIn: opts.fadeIn }),
+            ...(opts.fadeOut !== undefined && { fadeOut: opts.fadeOut }),
+          });
+          cues.push({ sound, at, gain: opts.gain ?? 1, rate: opts.rate ?? 1, pan: opts.pan ?? 0, variant: null, ...timing, ...(p ? { spatial: { x: p.x, y: p.y, z: p.z } } : {}) });
         },
       },
       warn,
     };
 
+    const layerTemplates = loaded.layerModules ? new LayerTemplateScope() : null;
+    if (layerTemplates && loaded.layerModules) layerTemplates.attach(ctx, {
+      modules: loaded.layerModules, resources, resourceApi, owned, locale: loaded.locale,
+      canCreate: () => !setupDone, validate: validateInstance, preview: this.mode === 'preview',
+    });
     let instance: TemplateInstance;
+    let cameraCuts: readonly number[] | undefined;
     try {
       instance = validateInstance(await loaded.module.setup(ctx));
+      const cuts = instance.cameraCuts;
+      if (cuts !== undefined) {
+        // 解析出一份快照，模板后续修改数组也不会影响采样。先限制数组长度，避免为畸形输入分配过大。
+        const result = Array.isArray(cuts) && cuts.length <= 256_000 && CameraCutsSchema.safeParse(cuts);
+        if (!result || !result.success || (result.data.at(-1) ?? 0) >= instance.duration) {
+          throw contractError('setup', 'bad-instance', 'instance.cameraCuts must be strictly increasing within (0, duration)');
+        }
+        cameraCuts = result.data;
+      }
     } catch (error) {
       this.pipeline?.world.dispose();
       disposeScene(scene);
+      layerTemplates?.dispose();
       compositor.dispose();
+      videos.dispose();
       for (const t of owned) t.dispose();
       if (error instanceof TemplateError) throw error;
       if (error instanceof AssetError) throw renderFailure('asset-failed', `an asset could not be loaded: ${error.message}`, undefined, error);
@@ -1100,7 +1188,8 @@ export class Engine implements EngineApi {
     const cutTime = instance.cutTime ?? null;
     const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
     const motionBlur = control ? loaded.params[control.key] === true : undefined;
-    this.active = { controls, instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime, warnings: late, installed: false, seen: new Set() };
+    this.active = { controls, instance, cameraCuts, motionBlur, scene, owned, videos, tickers, camera: () => camera, duration: instance.duration, cutTime, warnings: late, installed: false, seen: new Set() };
+    if (layerTemplates) this.active.layerTemplates = layerTemplates;
     if (compositor.count > 0) {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);

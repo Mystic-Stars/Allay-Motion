@@ -97,6 +97,7 @@ export default {
 | `block` / `item` | 方块、物品 ID | `default` |
 | `blockList` | `{ id, weight }[]` | `default` `max?` |
 | `texture` | 资源 ID、`asset:路径` 或用户选的图片 | `default` `allowFile?` |
+| `video` | `null` 或用户选择的 `{ id, loop, offset, speed }` | `default` 通常为 `null` |
 | `sound` | 音效事件 ID 或 `null` | `default` |
 | `easing` | 预设名或 `[x1, y1, x2, y2]` | `default` |
 | `duration` | 秒 | `default` `min` `max` |
@@ -107,6 +108,7 @@ export default {
 - 每个参数都有 `key`（`^[a-z][a-zA-Z0-9]*$`，模板内唯一）和 `label`；可选 `hint`、`group`、`visibleWhen`。
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `texture` 参数的值可以原样交给 `ctx.resources.texture()`；`easing` 参数的值交给 `ctx.ease.from()`。
+- 视频在 `setup` 里用 `const video = await ctx.resources.video(ctx.params.video)` 取得。空值或素材缺失时返回 `null`，可以回退到图片。将 `video.texture` 交给精灵或材质，按 `video.aspect` 布局。在画面可见的每个 `update(t)` 里同步调用 `video.sample(t)`。引擎在绘制前按 `offset + t × speed` 取画面，负速倒放，零速定格，不带音轨。视频属于本机库，模板包不包含源文件。
 - `font` 参数的值可以原样交给 `ctx.text.create({ ..., font: ctx.params.titleFont })`：用户在属性面板里选的字体和样式优先于你在同一次调用里写的 `shadow` 等字段。
 - 一段文字里要多种颜色、样式（游戏的 §a、§l、§k 这类格式码）时，`text` 给分段数组：`ctx.text.create({ text: [{ text: '稀有', color: '#55FFFF', bold: true }, { text: ' 物品' }], size: 2, font: ctx.params.font })`。各段接着排版、换行，没写的字段取整段的；`obfuscated: true` 是乱码字，每个游戏刻换一次字形，引擎自己按 t 更新。
   `family` 可以是资源栈里的字体（`minecraft:default` 游戏默认字体、`minecraft:uniform` Unifont、`minecraft:alt` 标准银河字母、`minecraft:illageralt` 灾厄村民文字，或者资源包自己加的字体 ID）、

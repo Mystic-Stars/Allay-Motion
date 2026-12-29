@@ -55,6 +55,8 @@ export interface ResolvedTemplate {
    * 否则生效 manifest 过不了 schema（试用版的缺陷：派生模板的预览报 unknown group，docs/decisions.md）
    */
   groups: TemplateManifest['groups'];
+  /** 派生模板继承脚本模板的依赖清单，不能用自己的字段替换。 */
+  templateLayers?: TemplateManifest['templateLayers'];
   /** 代码来自哪个脚本模板 */
   codeFrom: { id: string; version: string };
 }
@@ -95,7 +97,7 @@ export function resolveDerived(derived: TemplateManifest, base: TemplateManifest
   });
   const keys = new Set(params.map((p) => p.key));
   const hidden = [...new Set(derived.overrides?.hidden ?? [])].filter((k) => keys.has(k));
-  return { manifest: derived, params, hidden, timeline: base.timeline, groups: base.groups, codeFrom: { id: base.id, version: base.version } };
+  return { manifest: derived, params, hidden, timeline: base.timeline, groups: base.groups, ...(base.templateLayers && { templateLayers: base.templateLayers }), codeFrom: { id: base.id, version: base.version } };
 }
 
 /** 从已安装的版本里挑满足范围的最高版本 */
@@ -109,12 +111,14 @@ export function pickVersion(versions: readonly string[], range: string, compare:
  * 参数定义、分组、时间段三者互相引用，一律取 resolved 里的同一份（派生模板的是基模板的），不混用派生模板自己的。
  */
 export function effectiveManifest(resolved: ResolvedTemplate): TemplateManifest {
-  const { extends: _e, overrides: _o, groups: _g, timeline: _t, ...rest } = resolved.manifest;
+  const { extends: _e, overrides: _o, groups: _g, timeline: _t, templateLayers, ...rest } = resolved.manifest;
+  const dependencies = _e ? resolved.templateLayers : templateLayers;
   return {
     ...rest,
     params: resolved.params,
     ...(resolved.groups ? { groups: resolved.groups } : {}),
     ...(resolved.timeline ? { timeline: resolved.timeline } : {}),
+    ...(dependencies?.length ? { templateLayers: dependencies } : {}),
   };
 }
 

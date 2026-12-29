@@ -10,6 +10,7 @@ export * from './derive';
 export * from './preset';
 export * from './protocol';
 export * from './camera-path';
+export * from './video-frame';
 export * from './held-items';
 export * from './title-style';
 export * from './structure-input';

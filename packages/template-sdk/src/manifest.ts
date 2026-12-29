@@ -22,6 +22,10 @@ export const RESERVED_ID_PREFIX = 'allay.';
 export const VersionSchema = z.string().max(64).refine(isValidVersion, 'version must be semver (x.y.z)');
 export const VersionRangeSchema = z.string().max(64).refine(isValidRange, 'not a valid version range');
 
+/** 动画引用已安装的模板，必须是确切的版本。同一个模板在一份合成中只装载一次。 */
+export const LayerTemplateRefSchema = z.strictObject({ id: TemplateIdSchema, version: VersionSchema });
+export const MAX_LAYER_TEMPLATES = 64;
+
 export const PARAM_KEY_RE = /^[a-z][a-zA-Z0-9]*$/;
 const ParamKeySchema = z.string().max(64).regex(PARAM_KEY_RE, 'key must match ^[a-z][a-zA-Z0-9]*$');
 
@@ -154,7 +158,7 @@ const AngleParam = z.looseObject({ ...base, type: z.literal('angle'), default: f
 const StructureParam = z.looseObject({ ...base, type: z.literal('structure'), default: z.string().max(256).refine(isStructureId, 'must be a structure id like minecraft:village/plains/houses/plains_small_house_1'), allowImport: z.boolean().optional() });
 const SeedParam = z.looseObject({ ...base, type: z.literal('seed'), default: z.int() });
 /** 相机路径点（docs/structures.md 13.4）：默认值是清洗过的点（通常为空：用模板自己的镜头），max 是点数上限（≤ 16） */
-const CameraPathPointSchema = z.strictObject({ t: z.number().min(0).max(1), pos: z.tuple([finite, finite, finite]), look: z.tuple([finite, finite, finite]) });
+export const CameraPathPointSchema = z.strictObject({ t: z.number().min(0).max(1), pos: z.tuple([finite, finite, finite]), look: z.tuple([finite, finite, finite]) });
 const CameraPathParam = z.looseObject({ ...base, type: z.literal('cameraPath'), default: z.array(CameraPathPointSchema).max(16), max: z.int().min(1).max(16).optional() });
 
 /**
@@ -270,6 +274,8 @@ const ManifestShape = z.looseObject({
   tags: z.array(z.string().max(40)).max(32).optional(),
   groups: z.array(GroupSchema).max(64).optional(),
   params: z.array(ParamDefSchema).max(128).optional(),
+  /** 只声明依赖，工程和导出的模板包不复制其他模板的脚本和附件。 */
+  templateLayers: z.array(LayerTemplateRefSchema).max(MAX_LAYER_TEMPLATES).optional(),
   timeline: z.strictObject({ segments: z.array(z.strictObject({ param: ParamKeySchema, label: LocalizedStringSchema.optional() })).min(1).max(16) }).optional(),
   extends: z.strictObject({ id: TemplateIdSchema, version: VersionRangeSchema }).optional(),
   overrides: z

@@ -1,9 +1,9 @@
-import type { ShaderLayer, ShaderPackData } from '@allay/template-sdk';
+import type { ShaderDimension, ShaderLayer, ShaderPackData } from '@allay/template-sdk';
 import { GlslError, preprocess, standardMacros, unsupportedError, unsupportedReasons } from './preprocess';
 import { desktopStage, type DesktopStage, linkVaryings } from './desktop';
 import { matchVaryings, retypeVaryings, translate, uniformDefaults } from './glsl';
 import { outputs, targetNames } from './targets';
-import { overworldFolder, parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
+import { dimensionFolder, parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
 
 /** 独立进程里的 OpenGL 4.6 多出来的能力。包据此选择带计算着色器、体素光照的分支。 */
 const NATIVE_MACROS: Record<string, string> = {
@@ -121,7 +121,7 @@ function translateStage(source: string, file: string, stage: 'vertex' | 'fragmen
 }
 
 // 每个通道只选一个目录，阶段诊断和实际编译共用这一选择。计算通道可以独立存在，_a…_z 跟随主通道开关。
-function overworldPrograms(files: Record<string, string>, folder: string, enabled: ParsedShaderProperties['enabled'], native: boolean) {
+function dimensionPrograms(files: Record<string, string>, folder: string, enabled: ParsedShaderProperties['enabled'], native: boolean) {
   const selected = new Map<string, { path: string; compute: string[] }>();
   for (const file of Object.keys(files).sort()) {
     if (!file.startsWith(folder)) continue;
@@ -194,11 +194,11 @@ const comparison = (spec: string | undefined) => {
 };
 
 /** native：给独立进程里的 OpenGL 4.6 准备，源码不转成 ES。 */
-export function prepare(data: ShaderPackData, options: Record<string, string>, native: Driver | boolean = false) {
+export function prepare(data: ShaderPackData, options: Record<string, string>, native: Driver | boolean = false, dimension: ShaderDimension = 'overworld') {
   const { files, mcVersion } = data;
   const extra: Record<string, string> = native ? { ...NATIVE_MACROS, ...driverMacros(native === true ? { vendor: '', renderer: '' } : native) } : { MC_GL_VENDOR_OTHER: '', MC_GL_RENDERER_OTHER: '' };
   const config = parseProperties(files, options, mcVersion, macros(mcVersion, extra));
-  const paths = overworldPrograms(files, overworldFolder(files, config.macros), config.enabled, !!native);
+  const paths = dimensionPrograms(files, dimensionFolder(files, config.macros, dimension), config.enabled, !!native);
   const programs = new Map<string, Program>();
   const constants: Record<string, string> = Object.create(null);
   /** 不影响装载、但画面可能因此不同的问题 */
@@ -245,11 +245,11 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
     }
     programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: writtenOutputs(fragment), defaults: { ...uniformDefaults(vert, report), ...uniformDefaults(frag, report) } });
   }
-  if (!programs.size) throw new Error('No Overworld vertex/fragment programs');
+  if (!programs.size) throw new Error(`No ${dimension} vertex/fragment programs`);
   const post = (prefix: string) => [...programs.values()].filter((p) => p.name.startsWith(prefix))
     .sort((a, b) => Number(a.name.slice(prefix.length)) - Number(b.name.slice(prefix.length)));
   const flow = { setup: post('setup'), begin: post('begin'), prepare: post('prepare'), shadowcomp: post('shadowcomp'), deferred: post('deferred'), composite: post('composite') };
-  return { config, programs, constants, warnings, native: !!native, history: !!native || readsHistory(programs, flow, constants, config.properties), ...flow };
+  return { config, programs, constants, warnings, dimension, native: !!native, history: !!native || readsHistory(programs, flow, constants, config.properties), ...flow };
 }
 export type Pack = ReturnType<typeof prepare>;
 

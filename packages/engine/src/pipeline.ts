@@ -151,7 +151,13 @@ function finish<T>(steps: Generator<Promise<void>, T>): T {
 async function finishAsync<T>(steps: Generator<Promise<void>, T>): Promise<T> {
   let step = steps.next();
   while (!step.done) {
-    await step.value;
+    // 等视频或光影时的异常也必须走生成器的 finally，释放合成引用、还原渲染器。
+    try {
+      await step.value;
+    } catch (error) {
+      step = steps.throw(error);
+      continue;
+    }
     step = steps.next();
   }
   return step.value;
@@ -168,6 +174,11 @@ export interface PipelineRenderOptions {
   mode?: RenderMode;
   /** 在每个子帧前调用（模板的 update） */
   update(t: number, subframe: number): void;
+  /** 视频只在 update 记下局部时刻，等齐像素后再画本子帧的离屏合成和主场景。 */
+  prepare?(t: number, subframe: number): Promise<void> | null;
+  compose?(t: number, subframe: number): void;
+  /** 原始合成通道直接画到已清空的超采样缓冲，仍与正片共用累积、反预乘、sRGB 量化和回读。 */
+  drawPass?(target: WebGLRenderTarget, t: number, subframe: number): void;
   /**
    * 每个子帧的 update 和主场景渲染结束后调用，不论正常结束还是抛错（包括最后一个子帧）。
    * 引擎用它清掉离屏合成的贴图引用（2.12）
@@ -313,9 +324,13 @@ export class FramePipeline {
         opts.world?.beginPass(k, n, opts.mode);
         try {
           opts.update(opts.times[k]!, k);
+          const pending = opts.prepare?.(opts.times[k]!, k);
+          if (pending) yield pending;
+          if (!opts.drawPass) opts.compose?.(opts.times[k]!, k);
           renderer.setRenderTarget(this.sceneRT);
           renderer.clear(true, true, false);
-          if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);
+          if (opts.drawPass) opts.drawPass(this.sceneRT, opts.times[k]!, k);
+          else if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);
         } finally {
           opts.afterScene?.();
         }

@@ -87,6 +87,13 @@
       "doc": "贴图、方块、物品。都在 setup 里 await 完，update 里不要再取",
       "members": [
         {
+          "name": "video",
+          "kind": "method",
+          "optional": false,
+          "signature": "video(value: ParamValue | undefined, opts?: { referenceOnly?: boolean }): Promise<VideoHandle | null>;",
+          "doc": "setup 时传入 video 参数；未选或本机缺失时返回 null。参考底片仅供交互预览。"
+        },
+        {
           "name": "texture",
           "kind": "method",
           "optional": false,
@@ -146,8 +153,8 @@
           "name": "structure",
           "kind": "method",
           "optional": false,
-          "signature": "structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;",
-          "doc": "可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时\n返回 null，不记警告。模板据此换一种画法"
+          "signature": "structure(id: string, opts: StructureOptions & { optional: true; onBudgetExceeded?: (kind: 'triangles' | 'drawCalls', limit: number) => void }): Promise<StructureHandle | null>;",
+          "doc": "可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时\n返回 null，不记警告。模板据此换一种画法。只有超出预算时才调用 onBudgetExceeded，便于提示图层和修正办法"
         },
         {
           "name": "structure",
@@ -252,6 +259,22 @@
       "optional": false,
       "signature": "compositions: CompositionApi;",
       "doc": "离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示，\n整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建"
+    },
+    {
+      "name": "templates",
+      "kind": "property",
+      "optional": true,
+      "signature": "templates: { … };",
+      "doc": "将 manifest.templateLayers 里声明的确切版本放进独立合成。只能在 setup 时创建一层，不能递归。\n预览遇到缺失的依赖返回 null 并报告，导出会拒绝该工程。实例随父模板释放。",
+      "members": [
+        {
+          "name": "create",
+          "kind": "method",
+          "optional": false,
+          "signature": "create(ref: { id: string; version: string }, params: ParamValues): Promise<LayerTemplateInstance | null>;",
+          "doc": "按已声明的模板 ID 和版本创建独立实例。参数取自该图层，素材限定在对应版本的资源中。"
+        }
+      ]
     },
     {
       "name": "random",
@@ -442,9 +465,65 @@
         }
       ]
     },
+    "VideoHandle": {
+      "doc": "用户选中的视频。只读画面，直通 alpha 的 sRGB 贴图由引擎持有和释放。",
+      "members": [
+        {
+          "name": "aspect",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly aspect: number;",
+          "doc": "宽高比，按原视频的编码尺寸计算。"
+        },
+        {
+          "name": "texture",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly texture: THREE.Texture;",
+          "doc": ""
+        },
+        {
+          "name": "sample",
+          "kind": "method",
+          "optional": false,
+          "signature": "sample(t: number): void;",
+          "doc": "在每个可见的 update(t) 调用。传入局部秒数，引擎按参数的偏移、速度和循环选帧，\n在本子帧绘制前填好贴图。不调用时不取帧。一个句柄每个子帧只使用最后指定的时刻。"
+        }
+      ]
+    },
     "ShaderScene": {
       "doc": "每个子帧按模板时间求值。相机局部坐标的 -Z 指向镜头前方。",
       "members": [
+        {
+          "name": "climate",
+          "kind": "property",
+          "optional": true,
+          "signature": "climate: { … };",
+          "doc": "光影读取的群系和天气。animation 跟随正在显示的雨雪图层，强度 0–1。",
+          "members": [
+            {
+              "name": "biome",
+              "kind": "property",
+              "optional": true,
+              "signature": "biome?: string;",
+              "doc": ""
+            },
+            {
+              "name": "weather",
+              "kind": "property",
+              "optional": false,
+              "signature": "weather: 'animation' | 'clear' | 'rain' | 'snow' | 'thunder';",
+              "doc": ""
+            },
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number",
+              "doc": ""
+            }
+          ]
+        },
         {
           "name": "worldTime",
           "kind": "property",
@@ -545,6 +624,34 @@
           "kind": "property",
           "optional": true,
           "signature": "pan?: number;",
+          "doc": ""
+        },
+        {
+          "name": "offset",
+          "kind": "property",
+          "optional": true,
+          "signature": "offset?: number;",
+          "doc": "从音频文件中略过多少秒再开始播放，不受播放速率影响"
+        },
+        {
+          "name": "duration",
+          "kind": "property",
+          "optional": true,
+          "signature": "duration?: number;",
+          "doc": "在时间轴上最多播多少秒。不写时播到文件末尾"
+        },
+        {
+          "name": "fadeIn",
+          "kind": "property",
+          "optional": true,
+          "signature": "fadeIn?: number;",
+          "doc": "在线性增益上淡入、淡出的时间轴秒数"
+        },
+        {
+          "name": "fadeOut",
+          "kind": "property",
+          "optional": true,
+          "signature": "fadeOut?: number;",
           "doc": ""
         },
         {
@@ -3430,6 +3537,60 @@
         }
       ]
     },
+    "LayerTemplateInstance": {
+      "doc": "",
+      "members": [
+        {
+          "name": "composition",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly composition: Composition;",
+          "doc": ""
+        },
+        {
+          "name": "cameraCuts",
+          "kind": "property",
+          "optional": true,
+          "signature": "readonly cameraCuts?: readonly number[];",
+          "doc": ""
+        },
+        {
+          "name": "duration",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly duration: number;",
+          "doc": ""
+        },
+        {
+          "name": "cutTime",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly cutTime: number | null;",
+          "doc": ""
+        },
+        {
+          "name": "cues",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly cues: readonly { sound: string; at: number; options: AudioCueOptions }[];",
+          "doc": ""
+        },
+        {
+          "name": "update",
+          "kind": "method",
+          "optional": false,
+          "signature": "update(t: number): void;",
+          "doc": ""
+        },
+        {
+          "name": "pending",
+          "kind": "method",
+          "optional": false,
+          "signature": "pending(): Promise<void> | null;",
+          "doc": ""
+        }
+      ]
+    },
     "TemplateInstance": {
       "doc": "",
       "members": [
@@ -3446,6 +3607,20 @@
           "optional": true,
           "signature": "cutTime?: number | null;",
           "doc": "转场类必填"
+        },
+        {
+          "name": "cameraCuts",
+          "kind": "property",
+          "optional": true,
+          "signature": "cameraCuts?: readonly number[];",
+          "doc": "硬切时刻（秒，严格递增，均在片头和片尾之间）。运动模糊只采当前镜头内的时间。"
+        },
+        {
+          "name": "sameShot",
+          "kind": "method",
+          "optional": true,
+          "signature": "sameShot?(center: number, sample: number): boolean;",
+          "doc": "子合成有非线性时间映射时，直接判断子帧和帧中心是否在同一镜头内。须是时间的纯函数。"
         },
         {
           "name": "update",

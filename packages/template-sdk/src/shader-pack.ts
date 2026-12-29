@@ -33,7 +33,16 @@ export type ShaderPackData = z.infer<typeof shaderPackDataSchema>;
 
 const axis = z.number().min(-1e6).max(1e6);
 const seconds = z.number().min(0).max(MAX_DURATION_SECONDS);
+/** 仅允许从用户选中的光影包内切换已有维度，绝不把用户字符串拼进源码或文件路径。 */
+export const shaderDimensionSchema = z.enum(['overworld', 'the_nether', 'the_end']);
+export type ShaderDimension = z.infer<typeof shaderDimensionSchema>;
+export const shaderClimateSchema = z.strictObject({
+  biome: z.string().min(1).max(128).regex(/^[a-z0-9_.-]+(?::[a-z0-9_./-]+)?$/).optional(),
+  weather: z.enum(['animation', 'clear', 'rain', 'snow', 'thunder']),
+  strength: z.number().min(0).max(1),
+});
 export const shaderSceneSchema = z.strictObject({
+  climate: shaderClimateSchema.optional(),
   worldTime: z.strictObject({ start: z.int().min(0).max(23999), speed: z.number().min(-24000).max(24000) }).optional(),
   interval: z.strictObject({ from: seconds, to: seconds }).refine((i) => i.from <= i.to).optional(),
   light: z.strictObject({ position: z.tuple([axis, axis, axis]), level: z.int().min(0).max(15), color: z.string().regex(/^#[a-f\d]{6}$/i).optional() }).optional(),
@@ -45,6 +54,7 @@ export const shaderSettingsSchema = shaderSceneSchema.extend({
   packId: z.union([shaderPackIdSchema, z.literal('')]),
   name: z.string().max(512),
   enabled: z.boolean(),
+  dimension: shaderDimensionSchema.optional(),
   /** 没有物体的地方画光影自己的天空，画面因此不透明。缺省关：导出要留透明通道 */
   sky: z.boolean().optional(),
   options: shaderOptionsSchema,
@@ -63,12 +73,12 @@ export function shaderIssueOf(error: unknown): ShaderIssue | undefined {
   return shaderIssueSchema.safeParse(error.shaderIssue).data;
 }
 
-/** 决定编译出什么程序的两项 */
-export const shaderProgramSchema = z.object({ packId: shaderPackIdSchema, options: shaderOptionsSchema });
+/** 决定编译出什么程序的三项 */
+export const shaderProgramSchema = z.object({ packId: shaderPackIdSchema, options: shaderOptionsSchema, dimension: shaderDimensionSchema.optional() });
 export type ShaderProgram = z.infer<typeof shaderProgramSchema>;
-/** 只有包身份和编译选项决定已经链接的光影程序能否复用。 */
+/** 换维度可能要换整套程序；气候、时刻等只更新 uniform。 */
 export function sameShaderProgram(a?: ShaderProgram, b?: ShaderProgram): boolean {
   if (!a || !b) return !a?.packId && !b?.packId;
-  return a.packId === b.packId && Object.keys(a.options).length === Object.keys(b.options).length &&
+  return a.packId === b.packId && (a.dimension ?? 'overworld') === (b.dimension ?? 'overworld') && Object.keys(a.options).length === Object.keys(b.options).length &&
     Object.entries(a.options).every(([name, value]) => b.options[name] === value);
 }

@@ -8,6 +8,8 @@
 // - 没有循环和递归调用，求值次数受节点数上限约束。
 // - 时间相关的 smooth() 直接返回目标值（画面必须是时间的纯函数，不能依赖上一帧），random() 拒绝。
 
+import { BIOME_CLIMATES } from '@allay/assets';
+
 export type ExpressionValue = number | boolean | number[];
 export type ExpressionEnv = Record<string, ExpressionValue>;
 
@@ -457,8 +459,12 @@ const FUNCTIONS: Record<string, Fn> = {
 
 const FUNCTION_NAMES = new Set([...Object.keys(FUNCTIONS), 'if', 'smooth', 'random']);
 
-// 群系固定为平原（frame.ts 的 biome、biome_category、biome_precipitation）。没列出的 BIOME_* / CAT_* 是 0，不会和它相等。
-const CONSTANTS: Record<string, number> = { pi: Math.PI, PI: Math.PI, BIOME_PLAINS: 1, CAT_PLAINS: 5, PPT_NONE: 0, PPT_RAIN: 1, PPT_SNOW: 2 };
+// 常量编号与 frame.ts 的气候数据共用一份表。未识别的常量仍按 0。
+const CONSTANTS: Record<string, number> = { pi: Math.PI, PI: Math.PI, PPT_NONE: 0, PPT_RAIN: 1, PPT_SNOW: 2 };
+for (const [name, c] of Object.entries(BIOME_CLIMATES)) {
+  CONSTANTS[`BIOME_${name.toUpperCase()}`] = c.id;
+  CONSTANTS[`CAT_${c.cat}`] = c.category;
+}
 
 /** smooth([id,] value, [fadeUp, [fadeDown]]) 里目标值的位置 */
 function smoothValueIndex(args: Node[]): number {
