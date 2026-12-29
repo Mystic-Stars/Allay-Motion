@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "category": "title",
-  "tags": ["ui", "menu", "title", "panorama"],
+  "tags": ["ui", "menu", "title", "panorama", "video", "视频", "界面"],
   "groups": [
     { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
     { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
@@ -19,6 +19,17 @@
   ],
   "params": [
     { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "Java 版 1.20 起的主菜单版式（旧的按钮贴图按素材自动退回）。基岩版没有做", "en": "The Java 1.20+ title screen layout (older button textures are picked from the assets automatically). Bedrock is not implemented" }, "group": "layout", "default": "java", "options": [{ "value": "java", "label": { "zh-CN": "Java 版", "en": "Java Edition" } }] },
+    {
+      "key": "video",
+      "type": "video",
+      "label": { "zh-CN": "背景视频", "en": "Menu video" },
+      "hint": {
+        "zh-CN": "录像按比例裁满菜单背景，保留标题和按钮。未选择或缺失时使用原来的全景图或纯色背景。",
+        "en": "The clip fills the background behind the title and buttons. If it is missing or cleared, the panorama or solid background returns."
+      },
+      "group": "content",
+      "default": null
+    },
     { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "放在游戏标志的位置；选了图片或打开“显示游戏标志”时不显示", "en": "Sits where the game logo would be; hidden when an image is chosen or the game logo is shown" }, "group": "content", "default": { "zh-CN": "我的生存日记", "en": "My Survival Series" }, "maxLength": 40 },
     { "key": "image", "type": "texture", "label": { "zh-CN": "标题图片", "en": "Title image" }, "hint": { "zh-CN": "用自己的标志图片代替标题文字，按比例放进 256 × 44 界面像素的标题区", "en": "Use your own logo image instead of the title text, fitted into the 256 × 44 GUI-pixel title area" }, "group": "content", "default": "", "allowFile": true },
     { "key": "imageScale", "type": "number", "label": { "zh-CN": "图片大小", "en": "Image size" }, "group": "content", "default": 1, "min": 0.25, "max": 2, "step": 0.05, "ui": "slider", "visibleWhen": { "key": "image", "not": "" } },

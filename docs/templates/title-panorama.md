@@ -13,11 +13,14 @@
 
 全景图：六张面贴图拼成立方体，透视 85°、俯 10°（和 loading-screen 的全景背景同一种投影，`_lib/src/ui-panorama.ts`），上面盖一层 `panorama_overlay`（拉伸铺满）。
 
+在“内容”选择[背景视频](../creator/video.md)后，录像按比例居中裁满舞台，沿用原来的背景淡入淡出时间。标题、标语、按钮和角落文字仍在上层。全景图转速只作用于全景图，清空视频或素材缺失后恢复原来的全景或纯色背景。
+
 ## 2. 参数
 
 | 参数 | 类型 | 默认 | 范围 / 选项 |
 |---|---|---|---|
 | `style` | enum | `java` | 只有一种 |
+| `video` | video | 空 | 背景视频，仅取画面 |
 | `title` | text | 我的生存日记 / My Survival Series | 最多 40 字 |
 | `image` | texture（可选文件） | 空 | 用图片代替标题 |
 | `imageScale` | number | 1 | 0.25–2，选了图片才显示 |

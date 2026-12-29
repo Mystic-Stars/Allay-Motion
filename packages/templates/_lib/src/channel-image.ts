@@ -1,6 +1,6 @@
 // 用户自己的图片（第 8 批加入，docs/templates/batch-8.md）：频道标志、账号图标、头像、旗面上的图。
-// 取图（可选，留空或取不到时是 null、不记警告）、量宽高比、按“整张放进框里”或“铺满框、裁掉多出的”算大小和贴图坐标。纯函数之外只有 loadImage。
-import type { ParamValue, SetupContext } from '@allay/template-sdk';
+// 取图、量宽高比、按“整张放进框里”或“铺满框、裁掉多出的”算大小和贴图坐标。视频沿用同一套裁切。
+import type { ParamValue, SetupContext, VideoHandle } from '@allay/template-sdk';
 
 type Texture = InstanceType<SetupContext['THREE']['Texture']>;
 
@@ -43,4 +43,29 @@ export function coverUv(aspect: number, boxAspect: number): [number, number, num
   }
   const k = a / b;
   return [0, (1 - k) / 2, 1, (1 + k) / 2];
+}
+
+/** 只裁平面的 UV，不改共享贴图。视频贴图由引擎持有，不随平面释放。 */
+export function videoPlane(ctx: SetupContext, video: VideoHandle, width: number, height: number) {
+  const { THREE } = ctx;
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const [left, top, right, bottom] = coverUv(video.aspect, width / height);
+  // PlaneGeometry 四个顶点依次是左上、右上、左下、右下。贴图的顶部在 v = 1。
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+    left, 1 - top, right, 1 - top, left, 1 - bottom, right, 1 - bottom,
+  ]), 2));
+  const material = new THREE.MeshBasicMaterial({ map: video.texture, transparent: true, depthWrite: false });
+  const object = new THREE.Mesh(geometry, material);
+  return {
+    object,
+    update(t: number, opacity: number) {
+      object.visible = opacity > 0;
+      material.opacity = opacity;
+      if (object.visible) video.sample(t);
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
 }

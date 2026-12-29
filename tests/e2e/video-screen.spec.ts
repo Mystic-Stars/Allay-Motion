@@ -29,6 +29,54 @@ async function invoke<T>(page: Page, id: string, input?: unknown): Promise<T> {
   return result.output as T;
 }
 
+test('T-K3-26 方块显示器、卷轴、地图和菜单在预览与独立回读中显示指定视频帧，清空回到原画面', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const source = join(dir, 'video-colors.mkv');
+  fixture(source);
+  const { app, page } = await launchApp(dir, { ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  try {
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog;
+    }, source);
+    await ready(page);
+    for (const name of ['facecam-frame', 'illustrated-scroll', 'map-route', 'title-panorama']) {
+      const chosen = await page.evaluate((id) => window.__allayTest!.selectTemplate('allay.builtin.' + id, '1.0.0', {
+        position: 'center', name: '', anchor: 'center', points: '18,108\n40,88', motionBlur: false,
+      }), name);
+      expect(chosen, name).toBe(true);
+      await ready(page);
+      const original = await page.evaluate(() => window.__allayTest!.previewHash(2.25));
+      await page.getByTestId('param-video-select').click();
+      await page.getByTestId(name === 'facecam-frame' ? 'video-import' : 'video-pick').click();
+      await expect(page.getByTestId('param-video-select')).toContainText('video-colors', { timeout: 20_000 });
+      await ready(page);
+      // 菜单在左侧取色，避开按钮。其他模板在图窗中央取色，路线特意放在地图的左下角。
+      const x = name === 'title-panorama' ? 0.1 : 0.5;
+      checkColor(await pixel(page, 2.25, x), colors[3]!);
+      await page.getByTestId('param-video-loop').click();
+      await ready(page);
+      checkColor(await pixel(page, 2.4, x), colors[1]!);
+      await page.getByTestId('param-video-reverse').click();
+      await ready(page);
+      checkColor(await pixel(page, 2.25, x), colors[2]!);
+      const result = await page.evaluate(() => window.__allayTest!.reviewFrames([2.25, 0, window.__allayTest!.transport().duration], 320));
+      expect(result.error, name).toBeNull();
+      expect(result.frames).toHaveLength(3);
+      const [body, first, last] = result.frames.map((f) => decodePng(Buffer.from(f.pngBase64, 'base64')));
+      const at = 4 * (Math.floor(body!.height / 2) * body!.width + Math.floor(x * body!.width));
+      checkColor(Array.from(body!.data.subarray(at, at + 4)), colors[2]!);
+      for (const frame of [first!, last!]) expect(frame.data.some((v, i) => i % 4 === 3 && v > 0), name).toBe(false);
+      await page.getByTestId('param-video-clear').click();
+      await ready(page);
+      expect(await page.evaluate(() => window.__allayTest!.previewHash(2.25)), name).toBe(original);
+    }
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-K3-15 C243 与 C264 的参数控件能选择同一视频，改变源时间使画面变化，清空后恢复静图', async () => {
   test.setTimeout(120_000);
   const dir = makeUserDataDir();

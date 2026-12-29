@@ -6,6 +6,7 @@ import { recipeClock } from '../../_lib/src/recipe-grid';
 import { CUES, pose, SEG } from './layout';
 import { coverUv, loadImage } from '../../_lib/src/channel-image';
 // 由两端轴的位置反推纸面可见区域。字和图案留在纸上，卷轴经过时自然遮住。
+const UPPER_ROLL_DEPTH = 33.6;
 const FRAGMENT = `
 ${GLSL_COMMON}
 varying vec2 vPos;
@@ -105,7 +106,7 @@ void main() {
   bool upper=p.y<0.0;
   float d=roll.z-abs(p.y);
   if (d<=0.0 || abs(p.x)>=132.6) discard;
-  float depth=upper ? 33.6 : 38.7;
+  float depth=upper ? ${UPPER_ROLL_DEPTH} : 38.7;
   // 合拢后两轴相抵，沿法线压缩卷边，保持横向木杆的长度。
   float compression=min(1.0,roll.z/depth);
   vec4 outCol=roller(p.x,d/compression,upper);
@@ -139,7 +140,9 @@ const template: TemplateModule = {
     });
     const letters = new THREE.DataTexture(data, width, height * lines.length, THREE.RGBAFormat);
     letters.needsUpdate = true;
-    const image = await loadImage(ctx, params.image);
+    // 纸面、卷边、题签用原来的着色器，动态画面也随卷轴逐步露出。
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    const image = video ?? await loadImage(ctx, params.image);
     const u = {
       letters: { value: letters }, fit: { value: Math.min(stage.width / 340, stage.height / 360) }, zoom: { value: num(params.scale, 1) },
       paper: { value: linearColor(ctx, params.paper, '#CEB18B') }, ink: { value: linearColor(ctx, params.ink, '#503C33') },
@@ -158,6 +161,8 @@ const template: TemplateModule = {
         const { f, visible } = clock.sample(t);
         const p = pose(f);
         layer.mesh.visible = visible && p.visible;
+        // 两轴尚未露出一线纸面时只画卷边，跳过被完全遮住的视频读取。
+        if (layer.mesh.visible && p.halfW > UPPER_ROLL_DEPTH) video?.sample(t);
         u.roll.value = [p.x, p.y, p.halfW];
         u.lean.value = p.lean;
         u.k.value = p.k;
