@@ -19,6 +19,7 @@ import { editDoc } from '../animation/source';
 import { useAnimationUi } from '../animation/uiState';
 import { CoverTypeFields } from './CoverLettering';
 import { CoverPoseGallery } from './CoverPoseGallery';
+import { CoverVersions } from './CoverVersions';
 
 function modify(id: string, change: (layer: Layer) => void) {
   const doc = useProjectStore.getState().template?.animation?.doc;
@@ -271,6 +272,7 @@ export function CoverEdit() {
   const players = doc.layers.filter((l) => l.type === 'player').sort((a, b) => Number(b.id === 'hero') - Number(a.id === 'hero'));
   return (
     <div className="min-h-0 flex-1 divide-y divide-divider overflow-y-auto px-3 pb-4 text-sm text-fg-muted" data-testid="cover-edit">
+      <CoverVersions doc={doc} />
       {!doc.layers.some((l) => l.id === 'background') && <ImageControls doc={doc} />}
       {backgrounds.map((l) => <Section key={l.id} layer={l}><ImageControls doc={doc} layer={l} /></Section>)}
       {grade && !grade.locked && !grade.hidden && <details className="py-2.5 text-xs">
