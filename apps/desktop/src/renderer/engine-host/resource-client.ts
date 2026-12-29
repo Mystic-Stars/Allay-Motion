@@ -22,7 +22,8 @@ import {
 import { loadCoverCjk, loadCoverFont, loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
 import { reading, ReadFailure } from './read-failure';
-import { bakeStatesForEditor, loadItemModelForEngine, readStructureForEngine } from './structure-client';
+import { clearVideoCatalog, loadVideoPayload } from './video-client';
+import { bakeStatesForEditor, loadItemModelForEngine, readStructureForEngine, resetStructureCache } from './structure-client';
 
 /** 结构（docs/structures.md 5.1）：StructureData 和烘焙好的方块，交给引擎再校验 */
 async function loadStructurePayload(id: string): Promise<ResourcePayload | null> {
@@ -215,8 +216,18 @@ export function resolveResource(kind: ResourceKind, id: string): Promise<Resourc
   return resolveWith(kind, id, null);
 }
 
+/** 重链与续渲都要重新取得同编号的文件，不沿用缺失占位或上次解码的内容。 */
+export function clearMediaCache(): void {
+  clearVideoCatalog();
+  cache.clear();
+  userFonts.clear();
+  resetStructureCache();
+}
+
 /** 带模板自带图片的 resolveResource：asset: 从 getAssets() 指的模板读（预览换模板时它跟着变） */
-export function createResolver(getAssets: () => AssetSource | null): (kind: ResourceKind, id: string) => Promise<ResourcePayload | null> {
+export function createResolver(getAssets: () => AssetSource | null, fresh = false): (kind: ResourceKind, id: string) => Promise<ResourcePayload | null> {
+  // 断点续渲先重读本地素材。同名模型、贴图和本地文件可能已被替换，不能沿用预览缓存。
+  if (fresh) clearMediaCache();
   return (kind, id) => resolveWith(kind, id, getAssets());
 }
 
@@ -236,6 +247,7 @@ export function loadStamp(assets: AssetSource | null): string {
 }
 
 async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
+  if (kind === 'video') return loadVideoPayload(id);
   let p: Promise<ResourcePayload | null>;
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) {
     embeddedUnifont ??= loadEmbeddedUnifont().catch(() => null);

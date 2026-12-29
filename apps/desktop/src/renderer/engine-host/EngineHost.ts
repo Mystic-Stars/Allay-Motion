@@ -3,6 +3,8 @@
 import type { HostCallbacks, TraceProgress } from '@allay/engine';
 import {
   ContentBoundsSchema,
+  LAYER_ASSET_PREFIX,
+  type LayerModule,
   FrameStatsSchema,
   sameShaderProgram,
   type ContentBounds,
@@ -46,7 +48,9 @@ import { z } from 'zod';
 import { hasGlHost, openShaderPort } from './gl-port';
 import { createEngineWorker } from './create-worker';
 import { payloadBuffers } from './payload-buffers';
+import { VideoAccess } from './video-client';
 import { analyzeTemplateCode } from '../../shared/template-code';
+import { prepareLayerModules, templateLayerAsset } from './layer-modules';
 import type { EngineWorkerApi } from './worker-api';
 
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
@@ -104,6 +108,11 @@ export interface EngineHostOptions {
   /** 预览模式：页面上的 <canvas>，由这里 transferControlToOffscreen() 交给 Worker */
   canvas?: HTMLCanvasElement;
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
+  /** 导出核验子模板的实际代码和包内贴图。只在宿主侧调用，Worker 不能指定要装载的包。 */
+  layerObserver?: {
+    loadedLayers(modules: readonly LayerModule[], read: (id: string) => Promise<ResourcePayload | null>): void;
+    layerImage(id: string, data: ResourcePayload | null): Promise<void>;
+  };
   log?(level: 'debug' | 'warn' | 'error', message: string): void;
   timeouts?: Partial<WatchdogTimeouts>;
   /** 开发构建里打开（2.4） */
@@ -132,9 +141,26 @@ export class EngineHost {
   private released = false;
   private rejectDeath!: (error: Error) => void;
   private readonly death: Promise<never>;
+  private readonly videos: VideoAccess;
+  private layerModules: readonly LayerModule[] = [];
+
+  private async resource(kind: ResourceKind, id: string): Promise<ResourcePayload | null> {
+    if (kind !== 'texture' || !id.startsWith(LAYER_ASSET_PREFIX)) return this.opts.resolveResource(kind, id);
+    const payload = await this.readLayerImage(id);
+    await this.opts.layerObserver?.layerImage(id, payload);
+    return payload;
+  }
+
+  private async readLayerImage(id: string): Promise<ResourcePayload | null> {
+    const asset = templateLayerAsset(id, this.layerModules);
+    if (!asset) return null;
+    const { createResolver } = await import('./resource-client');
+    return createResolver(() => asset.assets)('texture', asset.id);
+  }
 
   private constructor(private readonly opts: EngineHostOptions) {
     this.mode = opts.mode;
+    this.videos = new VideoAccess(opts.mode === 'preview');
     this.timeouts = { ...WATCHDOG_MS, ...opts.timeouts };
     this.death = new Promise<never>((_resolve, reject) => {
       this.rejectDeath = reject;
@@ -158,13 +184,24 @@ export class EngineHost {
     const host = new EngineHost(opts);
     const callbacks: HostCallbacks = {
       resolveResource: async (kind, id) => {
+        if (kind === 'video' && !host.videos.allows(id)) return null;
         host.fetching++;
-        const payload = await opts.resolveResource(kind, id).finally(() => {
+        const payload = await host.resource(kind, id).finally(() => {
           host.fetching--;
           host.fetched++;
         });
         // 载荷交给 Worker 后在这里就不能再用了：调用方每次都要给一份新的（缓存里的要先复制）
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
+      },
+      videoFrame: async (id, index, edge) => {
+        host.fetching++;
+        try {
+          const frame = await host.videos.frame(id, index, edge);
+          return Comlink.transfer(frame, [frame.data.buffer as ArrayBuffer]);
+        } finally {
+          host.fetching--;
+          host.fetched++;
+        }
       },
       openShaderPort: async (raw) => {
         // Worker 里有模板脚本，它说了不算：用户开着光影时才给，而且只接到用户选的那个包。
@@ -196,6 +233,10 @@ export class EngineHost {
     return this.deadError !== null;
   }
 
+  usesVideo(id: string): boolean {
+    return this.videos.allows(id);
+  }
+
   /** 这一刻发起的调用给多长时间 */
   private limit(kind: keyof WatchdogTimeouts): number {
     return Math.max(this.timeouts[kind], SHADER_WATCHDOG_MS[this.shaded]);
@@ -212,6 +253,10 @@ export class EngineHost {
    */
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
+    req = await prepareLayerModules(req, rules);
+    this.layerModules = req.layerModules ?? [];
+    this.opts.layerObserver?.loadedLayers(this.layerModules, (id) => this.readLayerImage(id));
+    this.videos.load(req);
     if (req.script) await analyzeTemplateCode(req.script);
     this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
     this.program = this.shaded === 'off' ? undefined : req.shader!.settings;
@@ -230,6 +275,7 @@ export class EngineHost {
   /** script：换成这段动画脚本（和模板代码过同一套检查）；null 是去掉，不写是沿用 */
   async setParams(params: ParamValues, script?: string | null): Promise<LoadResult> {
     if (script) await analyzeTemplateCode(script);
+    this.videos.update(params);
     return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params, script)));
   }
 

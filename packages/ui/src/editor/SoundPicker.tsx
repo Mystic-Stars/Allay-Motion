@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
-import { CaretDown, CloudArrowDown, FileArrowUp, MagnifyingGlass, PencilSimple, Play, PlusSquare, Prohibit, Trash, FileAudio } from '@phosphor-icons/react';
+import { CaretDown, CloudArrowDown, FileArrowUp, MagnifyingGlass, PencilSimple, Play, PlusSquare, Prohibit, Stop, Trash, FileAudio } from '@phosphor-icons/react';
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/misc';
@@ -256,6 +256,7 @@ export function SoundField({ value, onChange, label, testId }: { value: string |
   const name = useSoundName();
   const [open, setOpen] = useState(false);
   const state = value ? editor.sounds.library.find((i) => i.id === value)?.state : undefined;
+  const playing = editor.playingSound?.id === value ? editor.playingSound : null;
   return (
     <div className="flex min-w-0 items-center gap-1" data-testid={testId}>
       <Popover open={open} onOpenChange={setOpen}>
@@ -286,13 +287,14 @@ export function SoundField({ value, onChange, label, testId }: { value: string |
         variant="secondary"
         size="icon-sm"
         className="text-fg-muted"
-        aria-label={editor.t('sound.preview')}
-        title={editor.previewSound ? editor.t('sound.preview') : editor.t('sound.previewLater')}
+        aria-label={playing?.stopLabel ?? editor.t('sound.preview')}
+        aria-pressed={!!playing}
+        title={playing?.stopLabel ?? (editor.previewSound ? editor.t('sound.preview') : editor.t('sound.previewLater'))}
         disabled={!editor.previewSound || value === null}
-        onClick={() => value && editor.previewSound?.(value)}
+        onClick={() => playing ? playing.stop() : value && editor.previewSound?.(value)}
         data-testid={testId ? `${testId}-preview` : undefined}
       >
-        <Play size={ICON.sm} weight="fill" />
+        {playing ? <Stop size={ICON.sm} weight="fill" /> : <Play size={ICON.sm} weight="fill" />}
       </Button>
     </div>
   );

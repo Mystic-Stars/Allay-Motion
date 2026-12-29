@@ -27,6 +27,7 @@ import { animationManifest, animationTemplateCode } from '../../../apps/desktop/
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { frameCount } from '../../../packages/engine/src/frames';
 import { compositorHarness } from './compositor-harness';
+import { templateLayerFrames } from './template-layers';
 import { diagnosticOf, shaderIssueOf, TemplateManifestSchema, type AudioCue, type FrameQuality, type TemplateDiagnostic, type OutputSettings, type ParamValues, type TemplateManifest } from '../../../packages/template-sdk/src/index';
 
 const fixture = (params: unknown[] = []) =>
@@ -427,6 +428,7 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
   frameCount,
   // 离屏合成（compositor.spec.ts）
   ...compositorHarness,
+  templateLayerFrames,
   /** 内置模板的 id 与 manifest */
   builtins: () => Object.fromEntries(Object.entries(builtins).map(([id, b]) => [id, b.manifest])),
 
@@ -952,10 +954,11 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
    * M6b 离线混音（与导出同一个函数，真实的 OfflineAudioContext）。音效是脚本生成的正弦波 WAV（测试数据）：
    * 文件名 test:sine/<频率>/<毫秒>。每次用新的音效库（重新解码），返回 WAV 的哈希、长度、峰值和第一个非零样本的位置。
    */
-  async audioMix(cues: AudioCue[], length: number) {
+  async audioMix(cues: AudioCue[], length: number, from = 0) {
     const loads: string[] = [];
     const bank = new SoundBank(async (file) => {
       loads.push(file);
+      if (file === 'test:broken') return new Uint8Array([0, 1, 2, 3]);
       const m = /^test:sine\/(\d+)\/(\d+)$/.exec(file);
       if (!m) return null;
       const n = Math.round((Number(m[2]) / 1000) * 44_100);
@@ -964,7 +967,7 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
       // 44.1 kHz 的源：解码时重采样到 48 kHz，确认重采样也是确定的
       return encodeWav([data, data], 44_100);
     });
-    const r = await mixOffline(cues, length, bank);
+    const r = await mixOffline(cues, length, bank, { from });
     let firstNonZero = -1;
     let peak = 0;
     if (r.wav) {
@@ -984,8 +987,29 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
       lastFrame,
       peakNormalized: r.peakNormalized,
       missing: r.missing,
+      undecodable: r.undecodable,
       loads,
     };
+  },
+
+  /** 全片和逐镜头输出的 WAV 去掉包头后逐字节比较，覆盖非整数播放速度和跨镜头峰值控制。 */
+  async audioJoin() {
+    const data = Float32Array.from({ length: 48000 }, (_, i) => 0.8 * Math.sin((2 * Math.PI * 317 * i) / 48000));
+    const bank = new SoundBank(async () => encodeWav([data, data], 48_000));
+    const base: AudioCue = { sound: 'test:signal', at: 0.125, offset: 0.007, rate: 1.03, pan: 0, gain: 1, variant: { file: 'test:tone', volume: 1, pitch: 1 } };
+    const cues = [base, { ...base, duration: 0.17 }, { ...base, duration: 0.17 }];
+    const full = await mixOffline(cues, 48000, bank);
+    const batch = {};
+    const joined = new Uint8Array(48000 * 4);
+    const lengths: number[] = [];
+    let first = 0;
+    for (const n of [4800, 16000, 27200]) {
+      const part = await mixOffline(cues, n, bank, { fullLength: 48000, from: first / 48000, batch });
+      if (part.wav) joined.set(part.wav.subarray(44), first * 4);
+      lengths.push(part.wav?.length ?? 0);
+      first += n;
+    }
+    return { lengths, same: !!full.wav && joined.every((v, i) => v === full.wav![44 + i]), normalized: full.peakNormalized };
   },
 
   /** 装载模板，返回 warnings（escape-attempts 用它报告结果） */

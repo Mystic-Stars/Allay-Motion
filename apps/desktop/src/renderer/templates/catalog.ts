@@ -3,6 +3,7 @@
 import { effectiveManifest, localize, type LocalizedString, type ParamDef, type TemplateManifest } from '@allay/template-sdk';
 import type { AnimationDoc } from '../../shared/animation/schema';
 import type { TemplateBundle } from '../../shared/templates';
+import type { ProjectMediaHint } from '../../shared/project-media';
 
 /** asset: 引用从哪里读：已安装的模板，或正在试运行的暂存包 */
 export type AssetSource = { id: string; version: string } | { stagingId: string };
@@ -18,6 +19,9 @@ export interface TemplateSource {
   /** 模板的 ESM 源码文本 */
   code: string;
   assets: AssetSource | null;
+  /** 只在这个工程里有效。模板预览沿用默认结构，但在用户确认换结构之前一直保留原编号。 */
+  offlineStructures?: Record<string, string>;
+  mediaHints?: ProjectMediaHint[];
   /**
    * 自建动画（docs/animation-editor.md）：有它时这个模板是从动画文档生成的（code 是生成物），
    * 编辑器显示动画工作区。text 是文档的原文（唯一的真相），doc 是最后一份合法的文档（code 由它生成），

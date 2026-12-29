@@ -34,11 +34,11 @@ export async function connectNative(page: Page, data: HostPack['data']): Promise
   packData = data;
   if (!bound) {
     bound = true;
-    await page.exposeFunction('allayNativeSend', (id: number, options: Record<string, string>, text: string | null) => {
+    await page.exposeFunction('allayNativeSend', (id: number, options: Record<string, string>, text: string | null, dimension?: HostPack['dimension']) => {
       if (text === null) { sessions.get(id)?.dispose(); sessions.delete(id); return []; }
       const replies: string[] = [];
       let session = sessions.get(id);
-      if (!session) sessions.set(id, session = new HostSession(gl, { post: () => undefined }, { data: packData!, options }));
+      if (!session) sessions.set(id, session = new HostSession(gl, { post: () => undefined }, { data: packData!, options, dimension }));
       Object.assign(session, { port: { post: (message: { type: string }) => { if (message.type === 'pixels') native.frames++; replies.push(JSON.stringify(message, pack)); } } });
       session.receive(JSON.parse(text, unpack));
       return replies;
@@ -58,12 +58,12 @@ export async function connectNative(page: Page, data: HostPack['data']): Promise
       const { $, d } = v as { $: keyof typeof kinds; d: string };
       return new kinds[$](Uint8Array.from(atob(d), (c) => c.charCodeAt(0)).buffer);
     };
-    const send = (window as unknown as { allayNativeSend(id: number, options: Record<string, string>, text: string | null): Promise<string[]> }).allayNativeSend;
-    Object.assign(window, { allay: { gl: { connect: (id: number, _packId: string, options: Record<string, string>) => {
+    const send = (window as unknown as { allayNativeSend(id: number, options: Record<string, string>, text: string | null, dimension?: HostPack['dimension']): Promise<string[]> }).allayNativeSend;
+    Object.assign(window, { allay: { gl: { connect: (id: number, _packId: string, options: Record<string, string>, dimension?: HostPack['dimension']) => {
       const { port1, port2 } = new MessageChannel();
       // 一条一条来，和真的进程一样按顺序处理
       let last: Promise<unknown> = Promise.resolve();
-      port1.onmessage = ({ data }: MessageEvent<unknown>) => { last = last.then(async () => { for (const reply of await send(id, options, JSON.stringify(data, encode))) port1.postMessage(JSON.parse(reply, decode)); }); };
+      port1.onmessage = ({ data }: MessageEvent<unknown>) => { last = last.then(async () => { for (const reply of await send(id, options, JSON.stringify(data, encode), dimension)) port1.postMessage(JSON.parse(reply, decode)); }); };
       port1.addEventListener('close', () => { void last.then(() => send(id, options, null)); });
       window.postMessage({ type: 'allay:gl-port', id }, '*', [port2]);
       return Promise.resolve({ ok: true });
