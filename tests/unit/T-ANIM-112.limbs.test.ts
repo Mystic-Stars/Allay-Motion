@@ -10,6 +10,7 @@ import { groundUnder, type GroundStructure } from '../../apps/desktop/src/shared
 import { applyLayerOperations } from '../../apps/desktop/src/shared/animation/layer-operations';
 import { duplicateLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { holdLimb, limbAt, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbResult } from '../../apps/desktop/src/shared/animation/limbs';
+import { insertMotionClip } from '../../apps/desktop/src/shared/animation/motion-clips';
 import { exposeAsParam } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import type { Limb } from '../../apps/desktop/src/shared/animation/roles';
@@ -70,6 +71,23 @@ async function play(doc: AnimationDoc, code?: string) {
 }
 
 describe('T-ANIM-112 手脚够到目标', () => {
+  it('T-ANIM-CONTACTS 片段的支撑相不滑，原地走的腾空相仍按原片段抬脚，片段外不受影响', async () => {
+    for (const inPlace of [true, false]) {
+      const motion = insertMotionClip(make([player()]), 'p', 'walk', { name: 'Walk', at: 0.5, repeat: 3, inPlace, fadeIn: 0, fadeOut: 0.1 }, ease);
+      if ('error' in motion) throw new Error(motion.error);
+      const doc = ok(plantFeet(motion.doc, 'p', {}, ease));
+      const [before, after] = await Promise.all([play(motion.doc), play(doc)]);
+      for (const [leg, offset] of [['leftFoot', 0], ['rightFoot', 0.5]] as const) {
+        const support = after.at(1.7 + offset, leg);
+        expect(dist(support, after.at(1.9 + offset, leg))).toBeLessThan(0.15);
+        const swing = after.at(2.3 + offset, leg);
+        expect(dist(swing, before.at(2.3 + offset, leg))).toBeLessThan(0.05);
+        expect(dist(swing, support)).toBeGreaterThan(3);
+        for (const t of [0.2, 3.8]) expect(dist(after.at(t, leg), before.at(t, leg))).toBeLessThan(0.05);
+      }
+    }
+  });
+
   it('四肢都落在目标点上，角色转着、缩放着、挂在别的图层下面也一样；够不着时伸直指过去', async () => {
     const goals: Record<Limb, Vec> = { rightHand: [-50, 50, 40], leftHand: [20, 40, 45], rightFoot: [-10, -60, 30], leftFoot: [15, -70, -20] };
     const props = Object.fromEntries(Object.entries(goals).flatMap(([limb, g]) => g.map((v, i) => [`${limb}Goal${'XYZ'[i]}`, v])));
