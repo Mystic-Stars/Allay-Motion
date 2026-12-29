@@ -2,7 +2,7 @@
 // 绿幕 MP4 还没探测过 H.264 编码器时，第一次需要知道它能不能用就探测一次（5.3“首次需要时”），结果由主进程缓存在设置里。
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import type { ExportPreset, FfmpegInfo, H264Probe } from '../../../shared/export';
+import { isMp4Preset, type ExportPreset, type FfmpegInfo, type H264Probe } from '../../../shared/export';
 
 interface ExportInfoState {
   info: FfmpegInfo | null;
@@ -59,7 +59,7 @@ export function presetState(info: FfmpegInfo | null, probing: boolean, preset: E
   if (!info) return 'ok';
   const blocker = info.blockers[preset];
   if (blocker) return blocker;
-  if (preset === 'greenscreen-mp4' && info.h264 === null && probing) return 'checking';
+  if (isMp4Preset(preset) && info.h264 === null && probing) return 'checking';
   return 'ok';
 }
 
@@ -77,4 +77,5 @@ export const PRESET_KEY: Record<ExportPreset, string> = {
   'png-sequence': 'png',
   'webm-vp9': 'webm',
   'greenscreen-mp4': 'greenscreen',
+  'opaque-mp4': 'opaque',
 };

@@ -1,5 +1,5 @@
 import { DropdownMenuItem, DropdownMenuItemIcon } from '@allay/ui/components/dropdown-menu';
-import { FileVideo, FilmSlate, ImagesSquare, MonitorPlay, type Icon } from '@phosphor-icons/react';
+import { FileVideo, FilmSlate, ImagesSquare, MonitorPlay, VideoCamera, type Icon } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import type { ExportPreset } from '../../../shared/export';
 import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExportInfo } from './exportInfo';
@@ -10,6 +10,7 @@ const PRESET_ICON: Record<ExportPreset, Icon> = {
   'png-sequence': ImagesSquare,
   'webm-vp9': FileVideo,
   'greenscreen-mp4': MonitorPlay,
+  'opaque-mp4': VideoCamera,
 };
 
 /** 顶栏“导出”分体按钮的格式下拉：列出全部预设，不可用的置灰并说明原因（6.4） */
