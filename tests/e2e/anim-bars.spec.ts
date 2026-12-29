@@ -181,8 +181,19 @@ test('T-ANIM-94 时间轴上沿能拖、能用键盘调高度，双击恢复；�
   await page.getByTestId('handle-timeline').press('End');
   await expect.poll(height).toBe(560);
   await size(700);
-  await expect.poll(height).toBe(360);
+  // Windows 的最小外框在 150% 缩放下会让内容区高 701 或 702。先验证系统实际给的高度，
+  // 再固定 CSS 视口单独验收精确的 700 像素边界，不把系统取整误差算进时间轴。
+  await page.waitForFunction(() => innerHeight < 900);
+  const actual = await page.evaluate(() => innerHeight);
+  expect(actual).toBeGreaterThanOrEqual(700);
+  await expect.poll(height).toBe(actual - 340);
   await size(900);
+  await expect.poll(height).toBe(560);
+  await page.setViewportSize({ width: 1120, height: 700 });
+  expect(await page.evaluate(() => innerHeight)).toBe(700);
+  await expect.poll(height).toBe(360);
+  await page.setViewportSize({ width: 1120, height: 900 });
+  expect(await page.evaluate(() => innerHeight)).toBe(900);
   await expect.poll(height).toBe(560);
   await page.getByTestId('handle-timeline').dblclick();
   await expect.poll(height).toBe(280);
