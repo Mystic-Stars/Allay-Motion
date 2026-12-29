@@ -1,5 +1,39 @@
 {
   "styleFlow": {
+    "itemIntro": {
+      "menu": "Item introduction",
+      "hint": "Choose an item and a presentation, then add a description. The item name fills in automatically and stays editable.",
+      "item": "Item",
+      "format": "Presentation",
+      "formats": {
+        "tooltip": "Tooltip",
+        "specimen": "Reveal card",
+        "toast": "Corner toast"
+      },
+      "description": "Description",
+      "placeholder": "Explain what it does, where to find it or how to use it",
+      "hints": {
+        "tooltip": "The tooltip drifts with the item. Up to 12 lines and 600 characters in total.",
+        "specimen": "The item and its card slide apart. Two lines of up to 40 characters each.",
+        "toast": "A short message slides in from the top right. One line of up to 60 characters."
+      },
+      "projectHint": "Create a separate template project. Keep editing in Properties or go straight to export settings.",
+      "insertHint": "Adjust timing, placement and fields after inserting. Creating a new project leaves your current animation.",
+      "create": "New project and preview",
+      "insert": "Insert into animation",
+      "export": "New project and export…",
+      "noArt": "This item needs local assets. You can create the project first and add its resource pack later.",
+      "tryLocal": "Use a built-in item",
+      "shortened": "The item name was shortened and ends with an ellipsis.",
+      "check": "Check the item, presentation or description.",
+      "changed": "The active project changed. Reopen Item introduction.",
+      "unavailable": "No compatible template is available. Try another presentation.",
+      "invalidItem": "Choose an item from the catalog.",
+      "longText": "Shorten the description to {{max}} characters or use another presentation.",
+      "manyLines": "This presentation allows up to {{lines}} lines. Remove line breaks or use another presentation.",
+      "wideLine": "Each card line fits up to 40 characters. Add a line break or switch to Tooltip.",
+      "failed": "Could not create the clip. Check the template and assets, then try again."
+    },
     "assign": "Assign images or skins",
     "assignHint": "Assign one asset per variant in list order, up to {{max}}. Extra assets create new variants. Unassigned variants keep their settings.",
     "target": "Template field to replace",

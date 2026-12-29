@@ -193,6 +193,7 @@ const MENU_ITEMS: MenuItemDef[] = [
   // 文件
   { id: 'file.newPage', menu: 'file', group: 0, order: 0, command: 'newPage', testId: 'menu-new-page' },
   { id: 'file.new', menu: 'file', group: 0, order: 0.5, command: 'newProject', testId: 'project-new' },
+  { id: 'file.itemIntro', menu: 'file', group: 0, order: 0.75, command: 'itemIntro', testId: 'menu-item-intro' },
   { id: 'file.open', menu: 'file', group: 1, order: 1, command: 'openProject', titleKey: 'project.open', testId: 'project-open' },
   { id: 'file.recents', menu: 'file', group: 1, order: 2, icon: ClockCounterClockwise, component: RecentsMenu },
   { id: 'file.save', menu: 'file', group: 2, order: 0, command: 'saveProject', titleKey: 'project.save', testId: 'project-save' },

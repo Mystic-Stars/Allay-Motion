@@ -32,6 +32,15 @@ export async function trySilentExample(id: string, version: string, locale: stri
   return ok;
 }
 
+/** 从用户填写的参数生成独立模板工程。直接进入导出设置时不在对话框背后播放。 */
+export async function createTemplateClip(preset: PresetEntry, locale: string, playPreview: boolean): Promise<boolean> {
+  const mine = ++turn;
+  const { id, version } = preset.template;
+  const ok = await selectTemplate(id, version, locale, preset.params, 'generated');
+  if (ok && mine === turn && playPreview) introduce(mine);
+  return ok;
+}
+
 export async function pickTemplate(id: string, version: string, locale: string, preset?: PresetEntry): Promise<boolean> {
   const mine = ++turn;
   const start = useProjectStore.getState();

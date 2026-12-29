@@ -22,7 +22,7 @@ import { NO_FILTERS, type CategoryTab, type GalleryFilters, type GroupFilter } f
 
 export type Side = 'left' | 'right';
 export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | 'modelTool'
-  | 'saveHistory' | 'projectMedia' | 'projectArchive' | 'editorDrafts' | 'dialogue' | 'quality' | 'channelStyle' | null;
+  | 'saveHistory' | 'projectMedia' | 'projectArchive' | 'editorDrafts' | 'dialogue' | 'quality' | 'channelStyle' | 'itemIntro' | null;
 
 interface UiState {
   settings: UiSettings;

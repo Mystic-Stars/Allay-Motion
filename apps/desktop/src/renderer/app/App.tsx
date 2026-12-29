@@ -25,6 +25,7 @@ import { ArchiveDialog } from '../features/project/ArchiveDialog';
 import { QualityDialog } from '../features/animation/QualityDialog';
 import { DialogueDialog } from '../features/animation/speech/DialogueDialog';
 import { ChannelStyleDialog } from '../features/style/ChannelStyleDialog';
+import { ItemIntroDialog } from '../features/style/ItemIntroDialog';
 import { DiscoveryDialog, useShowDiscovery } from '../features/resources/DiscoveryDialog';
 import { useDropPacks } from '../features/resources/useDropPacks';
 import { SettingsDialog } from '../features/settings/SettingsDialog';
@@ -188,6 +189,7 @@ export function App() {
               {dialog === 'quality' && <QualityDialog onClose={closeDialog} />}
               {dialog === 'dialogue' && <DialogueDialog onClose={closeDialog} />}
               {dialog === 'channelStyle' && <ChannelStyleDialog onClose={closeDialog} />}
+              {dialog === 'itemIntro' && <ItemIntroDialog onClose={closeDialog} />}
             </ErrorBoundary>
           )}
           {showDiscovery && dialog !== 'export' && !onboarding && !tour && (

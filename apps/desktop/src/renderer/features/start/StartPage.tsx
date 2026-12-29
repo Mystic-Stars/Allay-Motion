@@ -1,6 +1,6 @@
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
-import { ArrowLeft, FilmSlate, FolderOpen, ImageSquare, Play, SquaresFour } from '@phosphor-icons/react';
+import { ArrowLeft, CubeFocus, FilmSlate, FolderOpen, ImageSquare, Play, SquaresFour } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RecentProject } from '../../../shared/project';
@@ -221,6 +221,10 @@ export function StartPage() {
           <Button variant="secondary" disabled={!ready} onClick={() => trigger('coverNewDialog')} data-testid="start-cover">
             <ImageSquare size={ICON.sm} />
             {t('start.cover')}
+          </Button>
+          <Button variant="secondary" disabled={!ready} onClick={() => trigger('itemIntro')} data-testid="start-item-intro">
+            <CubeFocus size={ICON.sm} />
+            {t('styleFlow.itemIntro.menu')}
           </Button>
           <Button variant="secondary" disabled={!ready} onClick={() => trigger('openProject')} data-testid="start-open">
             <FolderOpen size={ICON.sm} />

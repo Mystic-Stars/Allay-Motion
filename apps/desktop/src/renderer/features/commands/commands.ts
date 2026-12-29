@@ -16,6 +16,7 @@ import {
   Command,
   Compass,
   Cube,
+  CubeFocus,
   DiceFive,
   Export,
   FilePlus,
@@ -148,6 +149,7 @@ export const CORE_COMMANDS: AnyCommand[] = [
   { id: 'saveProject', titleKey: key('saveProject'), shortcut: 'Ctrl+S', category: 'file', icon: FloppyDisk, effect: 'write', run: () => void saveProject() },
   { id: 'saveProjectAs', titleKey: key('saveProjectAs'), shortcut: 'Ctrl+Shift+S', category: 'file', icon: FloppyDiskBack, effect: 'write', run: () => void saveProject(true) },
   { id: 'saveHistory', titleKey: 'saveFlow.title', category: 'file', icon: ClockCounterClockwise, effect: 'read', run: () => useUiStore.getState().openDialog('saveHistory') },
+  { id: 'itemIntro', titleKey: 'styleFlow.itemIntro.menu', category: 'templates', icon: CubeFocus, effect: 'read', run: () => useUiStore.getState().openDialog('itemIntro'), enabled: () => !!useProjectStore.getState().template && !useUiStore.getState().exporting },
   { id: 'channelStyle', titleKey: 'styleFlow.menu', category: 'templates', icon: Palette, effect: 'read', run: () => useUiStore.getState().openDialog('channelStyle'), enabled: () => {
     const template = useProjectStore.getState().template;
     return !!template && !template.animation;

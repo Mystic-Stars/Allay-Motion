@@ -16,7 +16,7 @@ let latestChoice = 0;
 type Values = Readonly<Record<string, unknown>>;
 
 /** 在模板工程里换模板可撤销。离开动画或封面时，新工程不能继承原文件的保存位置和撤销记录。 */
-export async function selectTemplate(id: string, version: string, locale: string, params: Values | ((template: TemplateSource) => Values) = {}, mode: 'edit' | 'new' = 'edit'): Promise<boolean> {
+export async function selectTemplate(id: string, version: string, locale: string, params: Values | ((template: TemplateSource) => Values) = {}, mode: 'edit' | 'new' | 'generated' = 'edit'): Promise<boolean> {
   const choice = ++latestChoice;
   const before = useProjectStore.getState();
   const current = () => {
@@ -29,10 +29,12 @@ export async function selectTemplate(id: string, version: string, locale: string
     const source = await readTemplate(id, version);
     if (!source || !current()) return false;
     const values = typeof params === 'function' ? params(source) : params;
-    if (mode === 'new' || before.template?.animation) {
+    if (mode !== 'edit' || before.template?.animation) {
       if (!(await confirmDiscard()) || !current()) return false;
       useTransportStore.getState().setPlaying(false);
-      before.reset({ template: source, params: values, name: null, handle: null, locale });
+      // 用户输入了说明的作品沿用预览时的画幅与导出设置，换工程、关闭和自动恢复都要保护这份新内容。
+      before.reset({ template: source, params: values, name: null, handle: null, locale,
+        ...(mode === 'generated' && { unsaved: true, output: before.output, exportSettings: before.exportSettings }) });
       clearHistory();
       useTransportStore.getState().setTime(0);
     } else {
