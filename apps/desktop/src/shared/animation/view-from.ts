@@ -126,7 +126,7 @@ export function applyView(doc: AnimationDoc, scene: string, pose: CameraPose): A
       delete look?.fog;
       delete look?.focus;
       delete look?.motes;
-      const { matte: _matte, look: _look, ...rest } = l;
+      const { matte: _matte, look: _look, shots: _shots, ...rest } = l;
       return { ...rest, ...(look ? { look } : {}), camera: { type: 'perspective', fov: FOV, motion: { curve: 'linear', shake: 0, keys: [{ ...pose, t: 0 }] } } };
     }
     if (under(l, scene)) return l;

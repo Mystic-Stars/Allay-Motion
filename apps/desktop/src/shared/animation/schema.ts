@@ -4,7 +4,11 @@
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
+import { motionMirrorName, motionPartOf } from './motion-math';
+import { MAX_LAYER_TEMPLATES } from '@allay/template-sdk';
+import { layerTemplates, templateBindingKind, TemplateLayerFields, TemplateParamKeySchema, TemplateParamValueSchema } from './template-layer';
 import { FLAGS, PICKS } from './creatures';
+import { EventSequenceSchema } from './event-plan';
 import { ACTIONS, allowsArmor, allowsControl, ARMOR, BENDS, CREATURES, FACE_PROPS, FALLS, hasGaze, hasVariant, isWoolColor, JOINTS, jointsOf, LIMB_NAMES, OVERLAY_SLOTS, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, ROTATIONS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, TitleStyleSchema, VideoValueSchema } from '@allay/template-sdk';
@@ -82,7 +86,7 @@ export function offscreenLayers(layers: readonly TimedLayer[]): Set<string> {
   };
   const out = new Set<string>();
   for (const l of layers) {
-    if (['player', 'entity', 'structure', 'model'].includes(l.type) && !inScene(l)) out.add(l.id);
+    if (l.type === 'template' || (['player', 'entity', 'structure', 'model'].includes(l.type) && !inScene(l))) out.add(l.id);
     if (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference') out.add(l.id);
     if ((l.type === 'group' && l.composite) || l.type === 'adjust') out.add(l.id);
     if (l.matte) out.add(l.id).add(l.matte.source);
@@ -95,7 +99,12 @@ export function offscreenLayers(layers: readonly TimedLayer[]): Set<string> {
  * 算不准的（绑定了参数、时间重映射、错开播放的份）按一直可见算，所以只会多算，不会漏算
  */
 export function compositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<string> = offscreenLayers(layers)): number {
-  if (ids.size <= MIN_LIVE_COMPOSITIONS) return ids.size;
+  if (ids.size <= MIN_LIVE_COMPOSITIONS && !layers.some((l) => l.type === 'template')) return ids.size;
+  return timedCompositionPeak(layers, ids);
+}
+
+/** 性能读数需要实际考虑时间范围，哪怕只有几层也不能把错开出现的合成全算在同一帧上。 */
+export function timedCompositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<string>): number {
   let live = 0;
   let peak = 0;
   for (const [, step] of compositionEdges(layers, ids)) peak = Math.max(peak, (live += step));
@@ -118,8 +127,8 @@ export function compositionRoom(layers: readonly TimedLayer[], at: number, limit
   return live < limit ? [from, Infinity] : null;
 }
 
-/** 每份合成出现和消失的时刻，按时间排好；同一刻先消失后出现 */
-function compositionEdges(layers: readonly TimedLayer[], ids: ReadonlySet<string>): [at: number, step: 1 | -1][] {
+/** 合成预算和素材预检共用可见时间范围。遮罩跟随使用它的图层，不能判断的重映射宁可多检。 */
+export function layerWindows(layers: readonly TimedLayer[]): (id: string) => Span[] {
   const byId = new Map(layers.map((l) => [l.id, l]));
   const own = (l: TimedLayer): Span => [typeof l.from === 'number' ? l.from : -Infinity, l.repeat || l.chars || typeof l.to !== 'number' ? Infinity : l.to];
   const window = (start: TimedLayer): Span | null => {
@@ -156,10 +165,19 @@ function compositionEdges(layers: readonly TimedLayer[], ids: ReadonlySet<string
     }
     return out;
   };
+  return (id) => collect(id, new Set(), []);
+}
+
+/** 每份合成出现和消失的时刻，按时间排好；同一刻先消失后出现 */
+function compositionEdges(layers: readonly TimedLayer[], ids: ReadonlySet<string>): [at: number, step: 1 | -1][] {
+  const spans = layerWindows(layers);
   const edges: [at: number, step: 1 | -1][] = [];
-  for (const id of ids) {
+  // 模板本身占一份；变换后再做遮罩还要一份与父合成同坐标的画面，作为遮罩源时一样。
+  const sources = new Set(layers.flatMap((l) => l.matte ? [l.matte.source] : []));
+  const extra = layers.filter((l) => l.type === 'template' && ids.has(l.id) && (l.matte || sources.has(l.id))).map((l) => l.id);
+  for (const id of extra.length ? [...ids, ...extra] : ids) {
     let open: [number, number] | null = null;
-    for (const [from, to] of collect(id, new Set(), []).sort((a, b) => a[0] - b[0])) {
+    for (const [from, to] of spans(id).sort((a, b) => a[0] - b[0])) {
       if (open && from <= open[1]) open[1] = Math.max(open[1], to);
       else {
         if (open) edges.push([open[0], 1], [open[1], -1]);
@@ -179,6 +197,9 @@ export type TagColor = (typeof TAG_COLORS)[number];
 export const MAX_ANIMATION_DURATION = MAX_DURATION_SECONDS;
 /** 一段动画最多几个音效 */
 export const MAX_SOUNDS = 256;
+/** 音轨从 1 开始计数。没设置过轨道的旧工程全部在第一轨。 */
+export const MAX_AUDIO_TRACKS = 16;
+export const MAX_ANIMATION_MARKERS = 64;
 
 const finite = z.number().refine(Number.isFinite, 'must be a finite number');
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB');
@@ -402,7 +423,7 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'cell', 'light', 'fx', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'template', 'structure', 'model', 'bone', 'cell', 'light', 'fx', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
 export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'text', 'player', 'entity', 'structure', 'model', 'bone', 'cell', 'light', 'fx', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
@@ -565,6 +586,52 @@ const ClipKeysSchema = z
   .max(MAX_KEYS)
   .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
 
+/** 整体位移按格存，z 是正面，x 是角色自己的左边。 */
+export const CLIP_ROOT_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ'] as const;
+const ClipTracksSchema = z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...POSE_PROPS, ...FACE_PROPS]), ClipKeysSchema);
+/** 左右脚着地时长、右脚的着地时刻，都是原速单轮时长的比例。 */
+const MotionContactsSchema = z.strictObject({ left: finite.positive().lt(1), right: finite.positive().lt(1), offset: finite.min(0).lt(1) });
+/** 片段实例始终保留原速、未镜像的一轮。source 只是内置动作的提示，不参与求值。 */
+export const MOTION_PARTS = ['root', ...JOINTS, 'grip', 'stride', 'face'] as const;
+export const MAX_MOTION_CLIPS = 64;
+export const MotionSettingsSchema = z.strictObject({
+  name: z.string().trim().min(1).max(60),
+  at: finite.min(0).max(MAX_ANIMATION_DURATION),
+  speed: finite.min(0.1).max(10).default(1),
+  repeat: z.int().min(1).max(100).default(1),
+  mirror: z.boolean().default(false),
+  inPlace: z.boolean().default(false),
+  fadeIn: finite.min(0).max(10).default(0.15),
+  hold: finite.min(0).max(MAX_ANIMATION_DURATION).default(0),
+  fadeOut: finite.min(0).max(10).default(0.2),
+  mode: z.enum(['replace', 'add']).default('replace'),
+  weight: finite.min(0).max(1).default(1),
+  mask: z.array(z.enum(MOTION_PARTS)).min(1).max(MOTION_PARTS.length).refine((parts) => new Set(parts).size === parts.length, 'duplicate motion part').optional(),
+  off: z.boolean().optional(),
+});
+export const MotionClipSchema = MotionSettingsSchema.extend({
+  id: z.string().regex(LAYER_ID_RE),
+  source: z.string().regex(LAYER_ID_RE).optional(),
+  rig: z.enum(['human', 'animal', 'generic']).default('generic'),
+  contacts: MotionContactsSchema.optional(),
+  length: finite.positive().max(MAX_ANIMATION_DURATION),
+  tracks: ClipTracksSchema,
+  keep: z.array(z.enum(CLIP_ROOT_PROPS)).max(CLIP_ROOT_PROPS.length).default([]),
+  /** 放置时的朝向和按目标体型换算的倍率。图层尺寸仍由参数决定。 */
+  yaw: finite.default(0),
+  scale: finite.default(1),
+}).refine((clip) => {
+  const tracks = Object.values(clip.tracks);
+  return tracks.length > 0 && tracks.every((keys) => keys.length > 0 && keys[keys.length - 1]!.t <= clip.length + 1e-6);
+}, 'motion keys must fit one cycle').refine((clip) => {
+  if (!clip.mask) return true;
+  const parts = new Set(Object.keys(clip.tracks).map((p) => motionPartOf(clip.mirror ? motionMirrorName(p) : p)));
+  return clip.mask.every((p) => parts.has(p));
+}, 'a motion mask must refer to parts of the clip');
+export type MotionClip = z.infer<typeof MotionClipSchema>;
+export type MotionPart = (typeof MOTION_PARTS)[number];
+export const MotionListSchema = z.array(MotionClipSchema).min(1).max(MAX_MOTION_CLIPS).refine((list) => new Set(list.map((o) => o.id)).size === list.length, 'duplicate motion id');
+
 /**
  * 动作叠加层（docs/animation-editor.md 6.22.2）：叠在角色原来动作上的一段关节关键帧，t 从 0 起，从 at 开始。强度是属性 overlay1–overlay4（slot 对应哪一条）。
  * parts 是只影响哪些部位，不写是片段里有的全部。先写的先叠
@@ -574,7 +641,10 @@ const OverlaySchema = z.strictObject({
   slot: z.int().min(1).max(OVERLAY_SLOTS),
   name: z.string().trim().min(1).max(60),
   at: finite.min(0).max(MAX_ANIMATION_DURATION),
+  // 旧工程已展开，length 是整段。新工程只存一轮，按采样时刻折回，重复次数不占关键帧预算。
   length: finite.positive().max(MAX_ANIMATION_DURATION),
+  repeat: z.int().min(1).max(100).optional(),
+  speed: finite.min(0.1).max(10).optional(),
   mode: z.enum(['replace', 'add']).default('replace'),
   parts: z.array(z.enum(JOINTS)).min(1).max(JOINTS.length).optional(),
   off: z.boolean().optional(),
@@ -601,6 +671,25 @@ export const SwaySchema = z.strictObject({
 });
 export type Sway = z.infer<typeof SwaySchema>;
 
+/** 接触求解记录。只给编辑器判断哪些结果该重算、哪些键已经被人改过。 */
+export const CONTACT_PROPS = ['y', 'rightFootGoalX', 'rightFootGoalY', 'rightFootGoalZ', 'leftFootGoalX', 'leftFootGoalY', 'leftFootGoalZ', 'rightFootIk', 'leftFootIk'] as const;
+const contactHash = z.string().regex(/^[a-z0-9]{1,14}$/);
+const contactTime = finite.min(0).max(MAX_ANIMATION_DURATION);
+const contactEvent = z.tuple([z.string().regex(LAYER_ID_RE), contactTime, contactHash]);
+const ContactBakeSchema = z.strictObject({
+  spans: z.array(z.strictObject({
+    from: contactTime, to: contactTime, kind: z.enum(['feet', 'markers', 'sounds']), input: contactHash,
+  }).refine((s) => s.to > s.from)).max(128),
+  // -1 表示常量，非负数是关键帧时刻。
+  tracks: z.partialRecord(z.enum(CONTACT_PROPS), z.array(z.tuple([z.union([z.literal(-1), contactTime]), contactHash])).max(MAX_KEYS)),
+  baseY: z.union([finite, z.strictObject({ keys: ClipKeysSchema })]).optional(),
+  sounds: z.array(contactEvent).max(MAX_SOUNDS).optional(),
+  /** 指定音效的引用仍只留在普通声音事件里。 */
+  override: z.boolean().optional(),
+  markers: z.array(contactEvent).max(MAX_ANIMATION_MARKERS).optional(),
+});
+export type ContactBake = z.infer<typeof ContactBakeSchema>;
+
 const roleFields = {
   ...LayerBase, blend, face,
   size: bindable(finite.min(1).max(4000)).default(200),
@@ -616,6 +705,7 @@ const roleFields = {
   textures,
   /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
   ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
+  contacts: ContactBakeSchema.optional(),
   /**
    * 头看向目标（docs/animation-editor.md 6.28）：强度和目标点是 gaze、gazeX… 属性。limit 头最多转多少度；body 身体分担多少（0–1）；
    * delay 目标动了以后头大约晚多少秒跟上
@@ -625,6 +715,7 @@ const roleFields = {
   fallTo: z.enum(FALLS).optional(),
   /** 哪些部件晚一点跟上（6.30） */
   sway: z.partialRecord(z.enum(JOINTS), SwaySchema).optional(),
+  motionClips: MotionListSchema.optional(),
   overlays: z.array(OverlaySchema).min(1).max(OVERLAY_SLOTS).refine((list) => new Set(list.map((o) => o.slot)).size === list.length, 'each overlay needs its own slot').optional(),
 };
 
@@ -641,6 +732,17 @@ const FaceSchema = z.strictObject({
   colors: z.strictObject({ iris: hex.optional(), white: hex.optional(), lid: hex.optional(), brow: hex.optional(), mouth: hex.optional() }).optional(),
   /** 自动眨眼：平均几秒一次；不写不眨。seed 不写时按图层 ID 来，几个角色不会一起眨 */
   blink: z.strictObject({ every: finite.min(0.5).max(60).default(3.5), seed: z.int().min(0).max(2 ** 31 - 1).optional() }).optional(),
+});
+
+/** 口型重算时只替换上一次原样写入的键。基准和 props 同用图层的局部时刻，不参与求值。 */
+const lipKeys = (min: number) => z.array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite.min(min).max(1) }))
+  .max(MAX_KEYS).refine((keys) => keys.every((k, i) => !i || k.t > keys[i - 1]!.t), 'lip keys must be strictly ordered');
+const LipSyncSchema = z.strictObject({ mouthOpen: lipKeys(0), mouthWide: lipKeys(-1) });
+const DialogueSchema = z.strictObject({
+  speaker: z.string().regex(LAYER_ID_RE).optional(),
+  voice: z.string().trim().min(1).max(60).optional(),
+  /** 可选的人工口型提示。m 包含闭唇的 b 和 p。 */
+  hint: z.enum(['a', 'i', 'o', 'u', 'm']).optional(),
 });
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -702,6 +804,27 @@ const PerspectiveSchema = z.strictObject({
   }).optional(),
 });
 
+/** 场景已有的 camera 始终是 main。机位的键跟着场景，切点固定在主时间轴，第一段从零开始。 */
+export const MAX_SHOT_CAMERAS = 16;
+export const MAIN_CAMERA = 'main';
+const shotName = z.string().trim().min(1).max(60);
+export const ShotBoardSchema = z.strictObject({
+  main: shotName,
+  cameras: z.array(z.strictObject({ id: z.string().regex(LAYER_ID_RE), name: shotName, camera: PerspectiveSchema })).min(1).max(MAX_SHOT_CAMERAS - 1),
+  cuts: z.array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), camera: z.string().regex(LAYER_ID_RE) })).min(1).max(MAX_KEYS),
+}).superRefine(({ cameras, cuts }, ctx) => {
+  const ids = new Set([MAIN_CAMERA]);
+  cameras.forEach(({ id }, i) => {
+    if (ids.has(id)) ctx.addIssue({ code: 'custom', path: ['cameras', i, 'id'], message: 'duplicate camera id' });
+    ids.add(id);
+  });
+  cuts.forEach(({ t, camera }, i) => {
+    if (i === 0 ? t !== 0 : t <= cuts[i - 1]!.t) ctx.addIssue({ code: 'custom', path: ['cuts', i, 't'], message: 'cuts must start at zero and be strictly ordered' });
+    if (!ids.has(camera)) ctx.addIssue({ code: 'custom', path: ['cuts', i, 'camera'], message: 'unknown camera' });
+  });
+});
+export type ShotBoard = z.infer<typeof ShotBoardSchema>;
+
 /**
  * 碎裂（docs/animation-editor.md 第 14 节）：图层在 at 碎成小块飞开。轨迹是时间的闭式，随机来自 ctx.random('shatter:<id>:<seed>')。
  * 长度是设计单位，时间是秒，角度是度
@@ -729,6 +852,11 @@ export type Shatter = z.infer<typeof ShatterSchema>;
 
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
+  /** 模板层按入点和出点等比播放，在自己的合成中更新，只引用模板库里已经安装的版本。 */
+  z.strictObject({
+    ...LayerBase, type: z.literal('template'), ...TemplateLayerFields, blend,
+    params: z.record(TemplateParamKeySchema, bindable(TemplateParamValueSchema)).refine((x) => Object.keys(x).length <= 128).default({}),
+  }),
   /** 方块：边长 size 设计单位的立方体。color 乘在贴图上（物品也一样），不写是原样。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
   z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
   /** 物品：高 size 设计单位。mode：dropped 是掉在地上的（慢慢转、上下浮，amount 多了叠成几份），thrown 是扔出去的（总是正对镜头） */
@@ -743,6 +871,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     elytraSpread: finite.min(0).max(1).default(0),
     /** 表情（docs/animation-editor.md 6.29）：五官在皮肤的哪里、什么颜色；动的是 eyeX、mouthOpen… 属性 */
     expression: FaceSchema.optional(),
+    lipSync: LipSyncSchema.optional(),
     /** 披风（6.30）：贴图是披风的格式或任何一张图，不写时是 color 的纯色；怎么飘自动算，amount 是幅度 */
     cape: z.strictObject({ texture: imageRef.default(''), color: hex.default('#A12722'), amount: finite.min(0).max(3).default(1) }).optional(),
   }),
@@ -770,6 +899,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     ...LayerBase,
     type: z.literal('text'),
     text: bindable(z.string().min(1).max(500)),
+    /** 字幕沿用文字、可见区间和样式，单独记说话人和口型提示。 */
+    dialogue: DialogueSchema.optional(),
     size: bindable(finite.min(0.5).max(100)).default(8),
     color: bindable(hex).default('#FFFFFF'),
     shadow: z.boolean().default(true),
@@ -824,6 +955,9 @@ export const LayerSchema = z.discriminatedUnion('type', [
     ...LayerBase,
     type: z.literal('image'),
     image: bindable(imageRef),
+    /** 所选视频优先于图片。参考底片仅供预览，不能借图片回退进入成片。 */
+    video: bindable(VideoValueSchema).optional(),
+    referenceOnly: z.boolean().optional(),
     mask,
     width: bindable(finite.min(1).max(8000)).default(256),
     height: bindable(finite.min(1).max(8000)).default(256),
@@ -951,12 +1085,15 @@ export const LayerSchema = z.discriminatedUnion('type', [
     ...LayerBase,
     type: z.literal('group'),
     composite: z.boolean().optional(),
+    /** 双人战斗、挖矿的可编辑参数；画面和声音只读已经生成的普通图层与音效。 */
+    eventSequence: EventSequenceSchema.optional(),
     /** 三维场景（第 3 版，只用于整组合成）：子层放在同一个空间里，按深度互相遮挡，由场景里的灯照亮、互相投影子 */
     scene3d: z.boolean().optional(),
     /** 三维场景的画面处理：天空、雾、景深、泛光、微粒、曝光 */
     look: SceneLookSchema.optional(),
     /** 场景自己的镜头（docs/animation-editor.md 12.10）：有它时场景不用全片的镜头。关键帧的 t 和组自己的关键帧用同一条时间轴 */
     camera: PerspectiveSchema.optional(),
+    shots: ShotBoardSchema.optional(),
     offset: finite.min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION).optional(),
     /** 整组合成自己的时长（秒，组内时刻）：组内时刻落在 [0, length) 之外时子层不画 */
     length: finite.min(1 / 240).max(MAX_ANIMATION_DURATION).optional(),
@@ -975,6 +1112,15 @@ export const LayerSchema = z.discriminatedUnion('type', [
 ]);
 export type Layer = z.infer<typeof LayerSchema>;
 
+/** 轨道属性通过音量传给引擎。静音和独听不会删事件或改变其变体序号。 */
+export const AudioTrackSchema = z.strictObject({
+  name: z.string().trim().min(1).max(60).optional(),
+  gain: finite.min(0).max(2).optional(),
+  muted: z.boolean().optional(),
+  solo: z.boolean().optional(),
+});
+export type AudioTrack = z.infer<typeof AudioTrackSchema>;
+
 /**
  * 音效：at 秒时播放。id 在第 2 版里加上（界面里选中、拖动要用；第 1 版的文档迁移时按序号补上）。
  * position 是空间音效的声源位置（单位是格，+x 右、+y 上、-z 正前方，同 ctx.audio.cue 的 position）
@@ -985,6 +1131,14 @@ export const AnimSoundSchema = z.strictObject({
   sound: bindable(resourceId),
   gain: finite.min(0).max(2).default(1),
   rate: finite.min(0.5).max(2).optional(),
+  track: z.int().min(1).max(MAX_AUDIO_TRACKS).optional(),
+  pan: finite.min(-1).max(1).optional(),
+  muted: z.boolean().optional(),
+  /** 源文件中的入点（源秒）。其余时间为时间轴秒，duration 省略时播到文件末尾。 */
+  offset: finite.min(0).optional(),
+  duration: finite.positive().max(MAX_ANIMATION_DURATION).optional(),
+  fadeIn: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
+  fadeOut: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
   position: z.strictObject({ x: finite.min(-64).max(64), y: finite.min(-64).max(64), z: finite.min(-64).max(64) }).optional(),
 });
 export type AnimSound = z.infer<typeof AnimSoundSchema>;
@@ -1021,10 +1175,19 @@ export type AnimParam = z.infer<typeof AnimParamSchema>;
 export function migrateAnimation(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
   const doc = raw as Record<string, unknown>;
-  if (doc.formatVersion === 2) return { ...doc, formatVersion: 3 };
-  if (doc.formatVersion !== 1) return raw;
-  const sounds = Array.isArray(doc.sounds) ? doc.sounds.map((snd: unknown, i) => (typeof snd === 'object' && snd !== null && !('id' in snd) ? { id: `sound-${i + 1}`, ...snd } : snd)) : doc.sounds;
-  return migrateAnimation({ ...doc, formatVersion: 2, ...(sounds !== undefined ? { sounds } : {}) });
+  if (doc.formatVersion !== 1 && doc.formatVersion !== 2 && doc.formatVersion !== 3) return raw;
+  const current = doc.formatVersion === 3 ? doc : { ...doc, formatVersion: 3 };
+  // 代码窗口和外部工具也可省略音效 id。没有它时声音能播却无法在轨道中选取或剪裁。
+  if (!Array.isArray(doc.sounds) || doc.sounds.length > MAX_SOUNDS) return current;
+  const entries: unknown[] = doc.sounds;
+  const taken = new Set(entries.map((s) => s && typeof s === 'object' && 'id' in s ? s.id : null));
+  let n = 1;
+  const sounds = entries.map((s) => {
+    if (!s || typeof s !== 'object' || Array.isArray(s) || 'id' in s) return s;
+    while (taken.has(`sound-${n}`)) n++;
+    return { id: `sound-${n++}`, ...s };
+  });
+  return n > 1 ? { ...current, sounds } : current;
 }
 
 export const CameraSchema = z.discriminatedUnion('type', [
@@ -1035,16 +1198,15 @@ export type CameraPose = z.infer<typeof CameraPoseSchema>;
 export type Perspective = Extract<z.infer<typeof CameraSchema>, { type: 'perspective' }>;
 export type CameraMotion = NonNullable<Perspective['motion']>;
 
-/** 动作片段能带的整个角色的运动：都是相对开头的变化，位移按格算，z 是往角色的正面，x 是往角色的左边 */
-export const CLIP_ROOT_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ'] as const;
 export const MAX_CLIPS = 64;
 export type ClipKey = z.infer<typeof ClipKeysSchema>[number];
 /** 动作片段（docs/animation-editor.md 6.22）：存下来的一段关键帧，t 从 0 起。画面不用它，放到图层上时烘成关键帧 */
 export const ClipSchema = z.strictObject({
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
+  contacts: MotionContactsSchema.optional(),
   length: finite.positive().max(MAX_ANIMATION_DURATION),
-  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...POSE_PROPS]), ClipKeysSchema),
+  tracks: ClipTracksSchema,
   /** 模型的骨骼：按名字对应 */
   bones: z.record(z.string().min(1).max(256), z.partialRecord(z.enum(BONE_PROPS), ClipKeysSchema)).optional(),
 });
@@ -1056,7 +1218,16 @@ export const AnimScriptSchema = z.strictObject({
   values: z.record(z.string().regex(SCRIPT_PARAM_KEY_RE), z.union([finite, z.boolean(), z.string().max(500)])).refine((v) => Object.keys(v).length <= MAX_SCRIPT_PARAMS, 'too many script values').optional(),
 });
 
-export const AnimationDocShape = z
+/** 有原始构图时，换画幅可以只调整各层的站位，保留编辑过的文案和造型。 */
+const CoverLayoutRef = z.strictObject({ id: z.string().regex(/^[a-z0-9-]{1,64}$/), vanilla: z.boolean() });
+const CoverFrameSchema = z.strictObject({
+  t: finite.min(0).max(MAX_ANIMATION_DURATION),
+  layout: CoverLayoutRef.optional(),
+  /** “保留背景”可能把两套不同的构图组合在一起。 */
+  foreground: CoverLayoutRef.optional(),
+});
+
+const SingleAnimationDocShape = z
   .strictObject({
     kind: z.literal(ANIMATION_KIND),
     formatVersion: z.literal(ANIMATION_FORMAT_VERSION),
@@ -1071,12 +1242,13 @@ export const AnimationDocShape = z
     /** 后面的图层画在前面 */
     layers: z.array(LayerSchema).max(MAX_LAYERS).default([]),
     sounds: z.array(AnimSoundSchema).max(MAX_SOUNDS).default([]),
+    audioTracks: z.array(AudioTrackSchema).max(MAX_AUDIO_TRACKS).optional(),
     /** 暴露给模板用户的参数（第 2 版） */
     params: z.array(AnimParamSchema).max(MAX_PARAMS).default([]),
     /** 时间轴的标记点（第三轮，只是编辑用：吸附、跳转；画面不用） */
     markers: z
       .array(z.strictObject({ id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'), t: finite.min(0).max(MAX_ANIMATION_DURATION), label: z.string().max(60).optional(), tagColor: z.enum(TAG_COLORS).optional() }))
-      .max(64)
+      .max(MAX_ANIMATION_MARKERS)
       .optional(),
     /** 工作区范围（第三轮，只是编辑用：预览在这一段里循环播放；画面、导出不受影响） */
     workArea: z
@@ -1086,7 +1258,7 @@ export const AnimationDocShape = z
     /** 存下来的动作片段（只是编辑用，画面不用） */
     clips: z.array(ClipSchema).max(MAX_CLIPS).refine((clips) => new Set(clips.map((c) => c.id)).size === clips.length, 'duplicate clip id').optional(),
     /** 封面（docs/cover-maker.md）：有它时这份文档是一张封面，导出封面取 t 这一刻（秒）。画面本身不用它 */
-    cover: z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION) }).optional(),
+    cover: CoverFrameSchema.optional(),
     /** 脚本（docs/animation-editor.md 第 15 节）。写到一半、有错误的也照存；values 是在检查器里调过的参数 */
     script: AnimScriptSchema.optional(),
   })
@@ -1104,6 +1276,7 @@ export const AnimationDocShape = z
       params.set(p.key, p);
       if ((p.type === 'number' || p.type === 'duration') && !(p.min <= p.default && p.default <= p.max)) ctx.addIssue({ code: 'custom', path: ['params', i, 'default'], message: 'default must be within [min, max]' });
     });
+    if (layerTemplates(doc).length > MAX_LAYER_TEMPLATES) ctx.addIssue({ code: 'custom', path: ['layers'], message: `at most ${MAX_LAYER_TEMPLATES} distinct layer templates` });
     // 每个绑定都指向存在、类型对得上的参数
     for (const site of bindingSites(doc)) {
       const p = params.get(site.value.$param);
@@ -1116,6 +1289,16 @@ export const AnimationDocShape = z
     if (doc.category === 'transition' && doc.cutTime === null) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'a transition needs a cutTime' });
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
+      if (l.type === 'template') {
+        if (l.repeat) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'duplicate a template layer to create another independent instance' });
+        if (l.to !== undefined && l.to <= (l.from ?? 0)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'to'], message: 'a template layer must end after its start' });
+        for (const [key, value] of Object.entries(l.params)) {
+          const kind = templateBindingKind(l.paramTypes[key]);
+          if (isParamRef(value) && !kind) ctx.addIssue({ code: 'custom', path: ['layers', i, 'paramTypes', key], message: 'a bound template parameter needs a compatible paramType' });
+          if (kind === 'texture' && !isParamRef(value) && !imageRef.safeParse(value).success) ctx.addIssue({ code: 'custom', path: ['layers', i, 'params', key], message: 'invalid template texture reference' });
+          if (typeof value === 'string' && FILE_REF_RE.test(value) && kind !== 'texture') ctx.addIssue({ code: 'custom', path: ['layers', i, 'params', key], message: 'file references require a texture parameter' });
+        }
+      }
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
       if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || isPartLayer(l.type) || l.type === 'light' || l.type === 'fx')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
       if ('shatter' in l && l.shatter && (l.repeat || (l.type === 'text' && l.chars))) ctx.addIssue({ code: 'custom', path: ['layers', i, 'shatter'], message: 'shatter cannot be combined with a replicator or per-character animation' });
@@ -1184,6 +1367,10 @@ export const AnimationDocShape = z
     // 与引擎共用舞台大小的缓冲。每个离屏组或参与遮罩的图层各占一份，共用源只算一次。
     const byId = new Map(doc.layers.map((l) => [l.id, l]));
     const aim = (doc.camera.type === 'perspective' ? doc.camera : doc.camera.saved)?.motion?.target;
+    doc.layers.forEach((l, i) => {
+      if (l.type === 'text' && l.dialogue?.speaker && byId.get(l.dialogue.speaker)?.type !== 'player')
+        ctx.addIssue({ code: 'custom', path: ['layers', i, 'dialogue', 'speaker'], message: 'dialogue speaker must be a player layer' });
+    });
     if (aim && (!byId.has(aim) || NOT_TARGETS.has(byId.get(aim)!.type))) {
       const path = doc.camera.type === 'ortho' ? ['camera', 'saved', 'motion', 'target'] : ['camera', 'motion', 'target'];
       ctx.addIssue({ code: 'custom', path, message: 'invalid camera target' });
@@ -1251,6 +1438,13 @@ export const AnimationDocShape = z
       const lens = l.type === 'group' ? l.camera : undefined;
       if (lens && !(l.type === 'group' && l.scene3d)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'camera'], message: 'a camera of its own needs a 3D scene' });
       if (lens?.motion?.target && NOT_TARGETS.has(byId.get(lens.motion.target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'camera', 'motion', 'target'], message: 'invalid camera target' });
+      if (l.type === 'group' && l.shots) {
+        if (!lens || !l.scene3d) ctx.addIssue({ code: 'custom', path: ['layers', i, 'shots'], message: 'shots need a 3D scene with its own camera' });
+        l.shots.cameras.forEach(({ camera }, j) => {
+          const target = camera.motion?.target;
+          if (target && NOT_TARGETS.has(byId.get(target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'shots', 'cameras', j, 'camera', 'motion', 'target'], message: 'invalid camera target' });
+        });
+      }
       if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {
@@ -1347,6 +1541,28 @@ export function limbAims(l: { type: string; ik?: unknown; gaze?: unknown }): { p
   return l.gaze ? [...limbs, { path: ['gaze'], aim: l.gaze as { target?: string } }] : limbs;
 }
 
+/** 版本只允许存一层。快照沿用整份动画的校验，不允许在其 cover 中再套版本。 */
+export const MAX_COVER_VERSIONS = 8;
+const CoverLabel = z.string().trim().min(1).max(40);
+export const CoverVersionSchema = z.strictObject({
+  id: z.string().regex(/^v[1-9]\d{0,7}$/),
+  name: CoverLabel,
+  width: z.int().min(16).max(8192),
+  height: z.int().min(16).max(8192),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]),
+  doc: SingleAnimationDocShape.refine((doc) => !!doc.cover, 'a version needs a cover frame'),
+});
+export type CoverVersion = z.infer<typeof CoverVersionSchema>;
+export const AnimationDocShape = SingleAnimationDocShape.safeExtend({
+  cover: CoverFrameSchema.extend({
+    label: CoverLabel.optional(),
+    versions: z.array(CoverVersionSchema).max(MAX_COVER_VERSIONS).optional(),
+  }).refine(({ versions = [], label }) =>
+    new Set(versions.map((v) => v.id)).size === versions.length &&
+    new Set([label, ...versions.map((v) => v.name)]).size === versions.length + 1,
+  'duplicate cover version').optional(),
+}).refine((doc) => !doc.cover?.versions?.length || JSON.stringify(doc).length <= MAX_ANIMATION_CHARS, 'cover versions exceed document size');
+
 /** 读入时先逐版迁移旧版本，再校验 */
 export const AnimationDocSchema = z.preprocess(migrateAnimation, AnimationDocShape);
 export type AnimationDoc = z.infer<typeof AnimationDocShape>;
@@ -1365,6 +1581,7 @@ export const BINDABLE_TYPES = {
   sound: ['sound'],
   texture: ['texture'],
   skin: ['skin'],
+  video: ['video'],
   structure: ['structure'],
 } as const satisfies Record<string, readonly AnimParamType[]>;
 export type BindingKind = keyof typeof BINDABLE_TYPES;
@@ -1384,6 +1601,10 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
   at(['duration'], doc.duration, 'duration');
   doc.layers.forEach((l, i) => {
     const base = ['layers', i];
+    if (l.type === 'template') for (const [key, value] of Object.entries(l.params ?? {})) {
+      const kind = templateBindingKind(l.paramTypes?.[key]);
+      if (kind) at([...base, 'params', key], value, kind);
+    }
     if (l.type === 'block') at([...base, 'block'], l.block, 'block');
     if (l.type === 'item') at([...base, 'item'], l.item, 'item');
     if (l.type === 'block' || l.type === 'item') at([...base, 'color'], l.color, 'color');
@@ -1401,6 +1622,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
     if (l.type === 'rect') at([...base, 'radius'], l.radius, 'number');
     if (l.type === 'image') {
       at([...base, 'image'], l.image, 'texture');
+      at([...base, 'video'], l.video, 'video');
       at([...base, 'width'], l.width, 'number');
       at([...base, 'height'], l.height, 'number');
     }

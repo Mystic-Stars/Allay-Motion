@@ -2,6 +2,7 @@
 // 场景就是打开了 scene3d 的整组合成；灯光是场景里的图层，用图层自己的位置、旋转和关键帧。
 import type { z } from 'zod';
 import { removeLayer, uniqueLayerId } from './layers';
+import { cameraIdAt, shotCamera } from './shots';
 import { isParamRef, isPartLayer, LayerSchema, LOOK_PROPS, MAX_LAYERS, SCENE_LAYER_TYPES, SceneLookSchema, type AnimationDoc, type AnimProp, type Layer, type LayerType, type SceneLook } from './schema';
 
 type Layers = Pick<AnimationDoc, 'layers'>;
@@ -10,14 +11,27 @@ export function isScene(layer: Layer | undefined): boolean {
   return layer?.type === 'group' && layer.scene3d === true;
 }
 
-/** 有没有能用路径追踪画的场景（docs/path-tracing.md）：透视镜头、没藏起来的三维场景、场景里有灯 */
+/** 路径追踪检查的是每个带灯光的合成实际使用的镜头。场景有自己的机位时，全片可以保持正交。 */
 export function hasLitScene(doc: Pick<AnimationDoc, 'layers' | 'camera'>): boolean {
-  if (doc.camera.type !== 'perspective') return false;
-  return doc.layers.some((l) => {
-    if (l.type !== 'light' || l.hidden) return false;
-    const scene = sceneOf(doc, l.id);
-    return scene !== null && !doc.layers.find((x) => x.id === scene)?.hidden;
-  });
+  const byId = new Map(doc.layers.map((l) => [l.id, l]));
+  let lit = false;
+  for (const l of doc.layers) {
+    if (l.type !== 'light') continue;
+    let scene = byId.get(l.parent ?? '');
+    let visible = !l.hidden;
+    while (scene && !(scene.type === 'group' && scene.composite)) {
+      if (scene.hidden) visible = false;
+      scene = byId.get(scene.parent ?? '');
+    }
+    if (scene?.type !== 'group' || !scene.scene3d) continue;
+    let p: Layer | undefined = scene;
+    while (p && !p.hidden) p = byId.get(p.parent ?? '');
+    if (p) continue;
+    // TraceSession 会捕获每个带灯光的场景，不能混进一个仍用正交镜头的场景。
+    if (!scene.camera && doc.camera.type !== 'perspective') return false;
+    if (visible) lit = true;
+  }
+  return lit;
 }
 
 /** 图层所在的三维场景的 id：沿父级往上第一个整组合成是场景时才算；不在场景里时为 null */
@@ -31,8 +45,8 @@ export function sceneOf(doc: Layers, id: string): string | null {
 }
 
 /** 现在起作用的镜头跟踪着的图层：全片的镜头和各个场景自己的镜头。拖动、对齐它们会连镜头一起带走 */
-export function cameraTargets(doc: Pick<AnimationDoc, 'layers' | 'camera'>): string[] {
-  const lenses = [doc.camera, ...doc.layers.map((l) => (l.type === 'group' ? l.camera : undefined))];
+export function cameraTargets(doc: Pick<AnimationDoc, 'layers' | 'camera'>, time = 0, duration = Infinity): string[] {
+  const lenses = [doc.camera, ...doc.layers.map((l) => (l.type === 'group' ? shotCamera(l, cameraIdAt(l, time, duration)) : undefined))];
   return lenses.flatMap((c) => (c?.type === 'perspective' && c.motion?.target ? [c.motion.target] : []));
 }
 

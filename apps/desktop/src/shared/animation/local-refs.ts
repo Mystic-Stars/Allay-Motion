@@ -2,6 +2,7 @@
 // 哪些位置是引用、哪些是普通文字从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名……）原样进出，
 // 只能写编号的字段才换。不按图层类型写死，新的图层类型加进 schema 就生效；schema 不认识的位置按引用处理。
 import { FILE_REF_RE, USER_FONT_RE, USER_TEXTURE_RE } from '@allay/template-sdk';
+import { TemplateParamStringSchema } from './template-layer';
 import { z } from 'zod';
 
 /** 本机图片、模板包图片、导入的字体和音效、皮肤库、视频库（内容的 SHA-256）和模型库的编号。用户的结构和字体写法相同，见 refKind */
@@ -66,7 +67,8 @@ function childSchemas(schemas: readonly z.core.$ZodType[], key: string | number,
 
 const accepts = (schemas: readonly z.core.$ZodType[], v: string) => schemas.some((s) => (s as z.core.$ZodTypes)._zod.def.type === 'string' && z.safeParse(s, v).success);
 /** 任何编号都不会是这一个字符，收得下它的就是普通文字 */
-const isText = (schemas: readonly z.core.$ZodType[]) => accepts(schemas, '?');
+// 模板参数既能写普通文字，又能写贴图、声音等本机引用。即使外部客户端省略或伪造类型，也必须遮住引用。
+const isText = (schemas: readonly z.core.$ZodType[]) => !schemas.includes(TemplateParamStringSchema) && accepts(schemas, '?');
 
 /** 导入的字体和用户的结构都是 user:<哈希>，看这个位置收什么：游戏里的结构只有 minecraft 命名空间，字体哪个都行 */
 const refKind = (kind: string, schemas: readonly z.core.$ZodType[]) => (kind === 'font' && accepts(schemas, 'minecraft:a/b') && !accepts(schemas, 'pack:a/b') ? 'structure' : kind);

@@ -33,7 +33,7 @@ import { MaximizeButton } from '../../app/Area';
 import { showTab, useAreas } from './areas';
 import { useRowWindow } from './rowWindow';
 
-export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, template: FilmSlate, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
 const WEATHER_ICONS = { rain: CloudRain, snow: CloudSnow, thunder: CloudLightning } as const;
 const FX_ICONS = { rain: CloudRain, snow: CloudSnow, lightning: Lightning } as const;

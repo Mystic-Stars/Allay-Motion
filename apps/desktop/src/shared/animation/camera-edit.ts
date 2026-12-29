@@ -2,13 +2,14 @@ import { cameraPoseAt } from './camera-math';
 import { KEY_EPSILON } from './edit';
 import { resolveDoc } from './resolve';
 import { targetOrigin } from './stage-geometry';
-import { MAX_KEYS, type AnimationDoc, type CameraMotion, type CameraPose, type Perspective } from './schema';
+import { MAIN_CAMERA, MAX_KEYS, type AnimationDoc, type CameraMotion, type CameraPose, type Perspective } from './schema';
+import { shotCamera } from './shots';
 
 /** 全片的透视镜头（scene 为 null）或某个三维场景自己的镜头 */
-export function lensAt(doc: Pick<AnimationDoc, 'camera' | 'layers'>, scene: string | null): Perspective | null {
+export function lensAt(doc: Pick<AnimationDoc, 'camera' | 'layers'>, scene: string | null, cameraId = MAIN_CAMERA): Perspective | null {
   if (!scene) return doc.camera.type === 'perspective' ? doc.camera : null;
   const group = doc.layers.find((l) => l.id === scene);
-  return (group?.type === 'group' && group.camera) || null;
+  return (group?.type === 'group' && shotCamera(group, cameraId)) || null;
 }
 
 export function cameraKeyAt(motion: CameraMotion, time: number) {

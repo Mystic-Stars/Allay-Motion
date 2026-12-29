@@ -29,6 +29,7 @@ import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
+import { DEFAULT_TEMPLATE_ID } from '../../templates/catalog';
 import { openScript } from './ScriptMark';
 import { MAX_SCRIPT_CHARS, SCRIPT_PARAM_KEY_RE } from '../../../shared/animation/script';
 import { removeLayer } from '../../../shared/animation/layers';
@@ -113,6 +114,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, points: defaultShape(), props: {} });
     case 'image':
       return LayerSchema.parse({ id, name, type, image: '', width: 256, height: 256, props: {} });
+    case 'template':
+      return LayerSchema.parse({ id, name, type, template: { id: DEFAULT_TEMPLATE_ID, version: '1.0.0' }, props: {} });
     case 'structure':
       return LayerSchema.parse({ id, name, type, props: { y: -200 } });
     case 'model':

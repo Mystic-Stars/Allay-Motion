@@ -105,6 +105,8 @@ const even = (length: number, step: number) => {
 export interface Built {
   length: number;
   tracks: ClipTracks;
+  /** 步态片段的着地时长和右脚相位，按单轮的比例记。和下面生成姿势的参数共用。 */
+  contacts?: { left: number; right: number; offset: number };
   /** 停在最后的姿势 */
   stay: boolean;
   /** 首尾相接，可以一直重复 */
@@ -212,7 +214,7 @@ export function gait(g: Gait, rows: Partial<Record<Prop, Curve>>, extra: Extra =
   };
   // 左脚在 0 处落地，踩到一半时胯在它的正上方
   const mid = (g.stance ?? 0.6) / 2;
-  return act(T, {
+  const clip = act(T, {
     fwd,
     drop: (t) => g.drop - g.bob * Math.cos(2 * TAU * (cycle(t) - mid)) + curveAt(g.dip, t),
     side: (t) => (g.sway ?? 0) * Math.cos(TAU * (cycle(t) - mid)),
@@ -221,6 +223,7 @@ export function gait(g: Gait, rows: Partial<Record<Prop, Curve>>, extra: Extra =
     left: foot(g.left, 0),
     right: foot(g.right, off),
   }, rows, { loop: true, keep: ['x', 'z'], step: T / 14, ...extra });
+  return { ...clip, contacts: { left: g.left?.stance ?? g.stance ?? 0.6, right: g.right?.stance ?? g.stance ?? 0.6, offset: off } };
 }
 
 // ---- 翻滚、倒下：整个身体谁最低谁着地 ----

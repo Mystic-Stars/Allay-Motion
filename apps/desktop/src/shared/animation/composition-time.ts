@@ -5,15 +5,21 @@ import { cloneJson } from './share';
 import type { EaseEval } from './edit';
 import { sampleTrack } from './edit';
 import { timeShifts } from './resolve';
+import { groupKeys, groupTimeTracks } from './shots';
 import type { AnimationDoc, Layer } from './schema';
 import { isKeyed } from './schema';
 
 function shiftLayer(layer: Layer, by: number): void {
   if (layer.from !== undefined) layer.from += by;
   if (layer.to !== undefined) layer.to += by;
+  if (layer.type === 'player' || layer.type === 'entity') {
+    for (const o of layer.motionClips ?? []) o.at += by;
+    for (const o of layer.overlays ?? []) o.at += by;
+  }
   for (const track of Object.values(layer.props)) if (isKeyed(track)) for (const k of track.keys) k.t += by;
+  if (layer.type === 'player' && layer.lipSync) for (const keys of Object.values(layer.lipSync)) for (const k of keys) k.t += by;
   // 重映射键的 t 在组所在的时间轴上，跟组自己的关键帧一起平移；v 是组内时刻，不动
-  if (layer.type === 'group') for (const track of [layer.remap, layer.camera?.motion]) for (const k of track?.keys ?? []) k.t += by;
+  if (layer.type === 'group') for (const k of groupKeys(layer)) k.t += by;
 }
 
 const views = new WeakMap<AnimationDoc, Map<string | null, AnimationDoc>>();
@@ -74,10 +80,26 @@ export function toLocalTime(edited: AnimationDoc, previous: AnimationDoc, inside
     const stored = seen && before.get(l.id);
     if (l.from !== undefined) l.from = restore(shift, l.from, seen?.from, stored ? stored.from : undefined);
     if (l.to !== undefined) l.to = restore(shift, l.to, seen?.to, stored ? stored.to : undefined);
-    const tracks = (x: Layer | undefined) => (x?.type === 'group' ? [x.remap?.keys ?? [], x.camera?.motion?.keys ?? []] : [[], []]);
-    for (const [n, keys] of tracks(l).entries()) {
-      const seenKeys = tracks(seen)[n]!;
-      const storedKeys = tracks(stored)[n]!;
+    if (l.type === 'player' || l.type === 'entity') {
+      const prior = seen?.type === 'player' || seen?.type === 'entity' ? seen : null;
+      const raw = stored?.type === 'player' || stored?.type === 'entity' ? stored : null;
+      for (const o of l.motionClips ?? []) o.at = restore(shift, o.at, prior?.motionClips?.find((x) => x.id === o.id)?.at, raw?.motionClips?.find((x) => x.id === o.id)?.at);
+      for (const o of l.overlays ?? []) o.at = restore(shift, o.at, prior?.overlays?.find((x) => x.slot === o.slot)?.at, raw?.overlays?.find((x) => x.slot === o.slot)?.at);
+    }
+    const seenTracks = seen?.type === 'group' ? groupTimeTracks(seen) : undefined;
+    if (l.type === 'player' && l.lipSync) {
+      for (const prop of ['mouthOpen', 'mouthWide'] as const) {
+        const prev = seen?.type === 'player' ? seen.lipSync?.[prop] : undefined;
+        const raw = stored?.type === 'player' ? stored.lipSync?.[prop] : undefined;
+        // 与 props 同按时刻匹配。挪动以后一个键可能正好落在另一个原有键的位置。
+        const priorTimes = new Map(prev?.map((k, i) => [k.t, raw?.[i]?.t]));
+        for (const k of l.lipSync[prop]) k.t = priorTimes.get(k.t) ?? k.t - shift;
+      }
+    }
+    const storedTracks = stored?.type === 'group' ? groupTimeTracks(stored) : undefined;
+    if (l.type === 'group') for (const [n, keys] of groupTimeTracks(l)) {
+      const seenKeys = seenTracks?.get(n) ?? [];
+      const storedKeys = storedTracks?.get(n) ?? [];
       for (const k of keys) {
         const i = seenKeys.findIndex((x) => x.t === k.t);
         k.t = restore(shift, k.t, seenKeys[i]?.t, storedKeys[i]?.t);

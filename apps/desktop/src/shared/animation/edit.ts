@@ -2,6 +2,7 @@
 // 都是纯函数：输入轨道或文档，返回新的；不合法的结果由调用方用 schema 再校验一次。
 // 求值（sampleTrack）用解析过参数的轨道（resolve.ts），修改用文档里的原样轨道（关键帧的值可能绑定到参数）。
 import { cloneJson } from './share';
+import { mixMotionValue, motionChannels, motionClipEnd, type MotionTarget } from './motion-math';
 import type { ResolvedDoc } from './resolve';
 import { ANIM_PROPS, MAX_KEYS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type LoopMode, type Track, type TrackLoop } from './schema';
 
@@ -90,8 +91,18 @@ export function sampleTrack(track: ResolvedTrack | undefined, fallback: number, 
   return a.v + (b.v - a.v) * ease(a.ease)(p);
 }
 
-export function propValue(layer: { props: Partial<Record<AnimProp, ResolvedTrack | undefined>> }, prop: AnimProp, t: number, ease: EaseEval): number {
-  return sampleTrack(layer.props[prop], PROP_DEFAULTS[prop], t, ease);
+// 编排只存在于图层上，底下的关键帧仍可单独编辑。已解析图层不可变，重复取帧时复用通道表。
+const motionCache = new WeakMap<MotionTarget, { ease: EaseEval; channels: ReturnType<typeof motionChannels> }>();
+export function propValue(layer: MotionTarget & { props: Partial<Record<AnimProp, ResolvedTrack | undefined>> }, prop: AnimProp, t: number, ease: EaseEval): number {
+  const base = sampleTrack(layer.props[prop], PROP_DEFAULTS[prop], t, ease);
+  if (!layer.motionClips) return base;
+  let hit = motionCache.get(layer);
+  if (hit?.ease !== ease) {
+    hit = { ease, channels: motionChannels(layer, (keys) => (time) => sampleTrack({ keys }, 0, time, ease)) };
+    motionCache.set(layer, hit);
+  }
+  const channel = hit.channels.get(prop);
+  return channel ? mixMotionValue(channel, base, t) : base;
 }
 
 export function keysOf<K extends { t: number }>(track: number | { $param: string } | { keys: readonly K[] } | undefined): readonly K[] {
@@ -335,10 +346,11 @@ export function snapTime(t: number, points: readonly number[], tolerance: number
 /** 时间轴和曲线视图的吸附距离（像素）与目标。只看拖动开始时的文档，排除正在移动的点。 */
 export const SNAP_PX = 6;
 export function timelineSnapPoints(doc: ResolvedDoc, playhead: number, exclude: readonly KeyRef[], interval?: { id: string; side: 'from' | 'to' }): number[] {
-  const points = [0, doc.duration, playhead, ...doc.sounds.map((s) => s.at), ...(doc.markers ?? []).map((m) => m.t)];
+  const points = [0, doc.duration, playhead, ...doc.sounds.flatMap((s) => s.duration ? [s.at, s.at + s.duration] : [s.at]), ...(doc.markers ?? []).map((m) => m.t)];
   if (doc.workArea) points.push(doc.workArea.from, doc.workArea.to);
   if (doc.cutTime !== null) points.push(doc.cutTime);
   for (const l of doc.layers) {
+    if ('motionClips' in l) for (const o of l.motionClips ?? []) if (!o.off) points.push(o.at, motionClipEnd(o));
     for (const side of ['from', 'to'] as const) {
       if (l[side] !== undefined && !(interval?.id === l.id && interval.side === side)) points.push(l[side]);
     }

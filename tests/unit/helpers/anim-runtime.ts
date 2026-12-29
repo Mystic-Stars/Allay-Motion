@@ -7,6 +7,7 @@ import { animationTemplateCode } from '../../../apps/desktop/src/shared/animatio
 import type { AnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { createObjectCopies } from '../../../packages/engine/src/object-copies';
 import { createRng } from '../../../packages/engine/src/random';
+import { SceneControls } from '../../../packages/engine/src/shaders/scene';
 
 export const THREE = (await import(pathToFileURL(createRequire(new URL('../../../packages/engine/package.json', import.meta.url)).resolve('three')).href)) as SetupContext['THREE'];
 type Matrix4 = InstanceType<SetupContext['THREE']['Matrix4']>;
@@ -38,6 +39,7 @@ export interface Run {
   /** ctx.resources.block / item / structure 收到的选项 */
   requests: { kind: 'block' | 'item' | 'structure'; id: string; shading: boolean | undefined }[];
   warnings: string[];
+  weatherAt: SceneControls['at'];
 }
 
 function worldOf(o: Object3D): Matrix4 {
@@ -46,7 +48,7 @@ function worldOf(o: Object3D): Matrix4 {
 }
 
 /** code 不给时用转成模板的代码（文档嵌在里面）；给了就用它（比如编辑时的预览模板，文档在参数里） */
-export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc), roles?: Partial<Pick<SetupContext['resources'], 'player' | 'entity' | 'model'>>, ease: object = { linear: (x: number) => x, from: () => (x: number) => x, bezier: () => (x: number) => x }): Promise<Run> {
+export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc), roles?: Partial<Pick<SetupContext['resources'], 'player' | 'entity' | 'model' | 'video'>>, ease: object = { linear: (x: number) => x, from: () => (x: number) => x, bezier: () => (x: number) => x }): Promise<Run> {
   const mod = (await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)) as { default: TemplateModule };
   const drawn: Drawn[] = [];
   const cues: Run['cues'] = [];
@@ -69,7 +71,9 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   const tracked = (kind: Drawn['kind'], what: string, object: Object3D, opacity: () => number) => {
     drawn.push({ kind, what, matrix: () => worldOf(object), visible: () => object.visible && object.parent !== null && object.parent.visible, opacity });
   };
+  const controls = new SceneControls(() => undefined);
   const ctx = {
+    setShaderScene: controls.api.setShaderScene,
     THREE,
     params,
     stage: { width: 1920, height: 1080, aspect: 16 / 9, fps: 60, pixelScale: 1 },
@@ -193,7 +197,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
-  return { instance, drawn, cues, textures, textOptions, scene, cameras, defaultCamera, compositions, requests, warnings };
+  return { instance, drawn, cues, textures, textOptions, scene, cameras, defaultCamera, compositions, requests, warnings, weatherAt: (t) => controls.at(t) };
 }
 
 async function installAll(instance: TemplateInstance): Promise<void> {

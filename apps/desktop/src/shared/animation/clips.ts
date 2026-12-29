@@ -7,7 +7,8 @@ import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval
 import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isFace, isGaze, isGrip, isHit, isHumanoid, isIk, isOverlay, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
+import { FACE_PROPS, isFace, isGaze, isHit, isHumanoid, isIk, isOverlay, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
+import { motionMirrorName as mirrorName, motionMirrorSign as mirrorSign } from './motion-math';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -164,14 +165,6 @@ export function unrollTrack(track: { keys: readonly ClipKey[]; loop?: KeyedTrack
 
 // ---- 片段本身的变换 ----
 
-const SWAP: Record<string, string> = { right: 'left', left: 'right', Right: 'Left', Left: 'Right', RIGHT: 'LEFT', LEFT: 'RIGHT' };
-/** 左右对调的名字：rightArmX ↔ leftArmX、mainHandX ↔ offHandX、骨骼名里的 left / right */
-const mirrorName = (name: string) => (/^(mainHand|offHand)/.test(name)
-  ? name.replace(/^(mainHand|offHand)/, (m) => (m === 'mainHand' ? 'offHand' : 'mainHand'))
-  : name.replace(/right|left/gi, (m) => SWAP[m] ?? m));
-/** 沿左右方向的位移、绕前后和上下方向的转角要变号 */
-const mirrorSign = (prop: string) => (isRoleProp(prop) && !isGrip(prop) ? (/(Y|Z)$/.test(prop) ? -1 : 1) : /^(x|rotY|rotZ|(mainHand|offHand)(X|RotY|RotZ))$/.test(prop) ? -1 : 1);
-
 export function mirrorTracks<T extends Partial<Record<string, readonly ClipKey[]>>>(tracks: T): T {
   return Object.fromEntries(Object.entries(tracks).map(([p, keys]) => [mirrorName(p), keys!.map((k) => ({ ...k, v: k.v * mirrorSign(p) }))])) as unknown as T;
 }
@@ -326,7 +319,8 @@ function aroundFeet(tracks: ClipTracks, solve: EaseEval): ClipTracks {
 }
 
 export function clipOf(doc: { clips?: readonly Clip[] | undefined }, id: string): Clip | null {
-  return doc.clips?.find((c) => c.id === id) ?? (isBuiltinClip(id) ? { id, name: id, length: BUILTIN_CLIPS[id].length, tracks: BUILTIN_CLIPS[id].tracks } : null);
+  const built: Built | undefined = isBuiltinClip(id) ? BUILTIN_CLIPS[id] : undefined;
+  return doc.clips?.find((c) => c.id === id) ?? (built ? { id, name: id, length: built.length, tracks: built.tracks, ...(built.contacts && { contacts: built.contacts }) } : null);
 }
 
 const builtinOf = (doc: { clips?: readonly Clip[] | undefined }, id: string): Built | null => (isBuiltinClip(id) && !doc.clips?.some((c) => c.id === id) ? BUILTIN_CLIPS[id] : null);
@@ -346,7 +340,7 @@ function detrend(keys: readonly ClipKey[]): ClipKey[] {
 }
 
 /** 不在文档里的片段：个人动作库里的 */
-export type ClipContent = Pick<Clip, 'length' | 'tracks' | 'bones'>;
+export type ClipContent = Pick<Clip, 'length' | 'tracks' | 'bones' | 'contacts'>;
 
 /** 把片段放到一个角色或模型图层上。from 是自带动作或文档里片段的编号，或者直接给内容。原来的键在这段时间里被换掉，片段没有写的属性不动 */
 export function placeClip(source: AnimationDoc, layerId: string, from: string | ClipContent, options: PlaceOptions, solve: EaseEval): PlaceResult {
@@ -404,6 +398,10 @@ export function placeClip(source: AnimationDoc, layerId: string, from: string | 
   };
   for (const [prop, keys] of Object.entries(tracks) as [keyof ClipTracks, ClipKey[]][]) {
     const root = isRoot(prop);
+    if (isFace(prop)) {
+      if (layer.type !== 'player') continue;
+      if (!layer.links?.[prop]) layer.expression ??= { brows: false };
+    }
     if (!root && (!isRole(shown) || (!human && prop !== 'stride' && !joints.some((j) => prop.slice(0, -1) === j)))) continue;
     const own = prop === 'x' || prop === 'y' || prop === 'z' ? keys.map((k) => ({ ...k, v: k.v * unit })) : keys;
     const error = put(layer, shown, prop, own, root);
@@ -442,7 +440,7 @@ export interface SaveOptions {
 /** 图层（和它的骨骼）的关键帧从哪一刻到哪一刻；没有关键帧时为 null */
 export function clipRange(doc: AnimationDoc, layerId: string): { from: number; to: number } | null {
   const times = doc.layers.filter((l) => l.id === layerId || (l.type === 'bone' && l.parent === layerId))
-    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p) && !isGaze(p) && !isFace(p) && !isHit(p) && !isOverlay(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
+    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p) && !isGaze(p) && !isHit(p) && !isOverlay(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
   return times.length > 0 ? { from: Math.min(...times), to: Math.max(...times) } : null;
 }
 
@@ -469,7 +467,7 @@ export function cutClip(source: AnimationDoc, layerId: string, { from, to, only 
     return flat && slice(flat, from, to, solve).map((k) => ({ ...k, v: round(k.v) }));
   };
   const tracks: ClipTracks = {};
-  if (isRole(layer)) for (const p of POSE_PROPS) {
+  if (isRole(layer)) for (const p of layer.type === 'player' ? [...POSE_PROPS, ...FACE_PROPS] : POSE_PROPS) {
     const keys = cut(layer, p, ROLE_DEFAULTS[p]);
     if (keys) tracks[p] = keys;
   }

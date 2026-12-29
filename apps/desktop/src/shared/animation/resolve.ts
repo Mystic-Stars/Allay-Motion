@@ -5,9 +5,10 @@
 // 规则：
 // - {"$param": 键} 换成参数的值（模板用户在属性面板里取的值；没有就是参数的默认值）。
 // - 整段时长绑定到 duration 参数时，所有时刻按“取值 ÷ 默认值”等比伸缩：关键帧的 t、图层的 from / to、音效的 at、剪辑点。
-import { SkinValueSchema } from '@allay/template-sdk';
+import { SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import type { AnimationDoc, AnimParam, CameraMotion, Layer, ParamRef } from './schema';
 import { isParamRef } from './schema';
+import { activeCoverDoc } from './cover-versions';
 
 /** 去掉类型里的参数引用：绑定的值换成它的取值之后的形状 */
 // 映射类型作用在数组、元组上时保留它们的形状（贝塞尔缓动的四元组仍是四元组）
@@ -25,6 +26,7 @@ export function paramDefaults(doc: Pick<AnimationDoc, 'params'>): Record<string,
 /** 一个参数的取值：values 里有、类型大致对得上就用它，否则用默认值（类型由 manifest 的校验保证，这里只兜底） */
 function valueOf(p: AnimParam, values: ParamValueMap): unknown {
   const v = values[p.key];
+  if (p.type === 'video') return VideoValueSchema.safeParse(v).success ? v : p.default;
   if (v === undefined || v === null) return p.default;
   switch (p.type) {
     case 'number':
@@ -50,7 +52,8 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
     if (typeof x === 'object' && x !== null) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, sub(v)]));
     return x;
   };
-  const { params: _p, ...rest } = doc;
+  // 保存的其他版本有自己的参数表，不能拿当前版的参数给它们求值。
+  const { params: _p, ...rest } = activeCoverDoc(doc);
   const out = sub(rest) as Omit<ResolvedDoc, 'params'>;
   // 时长绑定到参数：所有时刻等比伸缩
   let scale = 1;
@@ -61,7 +64,11 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
   if (scale !== 1) {
     const st = (t: number) => t * scale;
     out.cutTime = out.cutTime === null ? null : st(out.cutTime);
-    for (const s of out.sounds) s.at = st(s.at);
+    for (const s of out.sounds) {
+      s.at = st(s.at);
+      // 音频原文件的入点和速度不随合成长度变化。
+      for (const k of ['duration', 'fadeIn', 'fadeOut'] as const) if (s[k] !== undefined) s[k] = st(s[k]);
+    }
     const stretch = (motion: CameraMotion | undefined) => {
       if (!motion) return;
       for (const key of motion.keys) key.t = st(key.t);
@@ -76,11 +83,19 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
         [o.at, o.length] = [st(o.at), st(o.length)];
         for (const keys of Object.values(o.tracks)) for (const k of keys) k.t = st(k.t);
       }
+      if ('motionClips' in l && l.motionClips) for (const o of l.motionClips) {
+        for (const p of ['at', 'length', 'fadeIn', 'hold', 'fadeOut'] as const) o[p] = st(o[p]);
+        for (const keys of Object.values(o.tracks)) for (const k of keys) k.t = st(k.t);
+      }
       if ('shatter' in l && l.shatter) l.shatter.at = st(l.shatter.at);
       if (l.type === 'group') {
         if (l.offset !== undefined) l.offset = st(l.offset);
         if (l.length !== undefined) l.length = st(l.length);
         stretch(l.camera?.motion);
+        if (l.shots) {
+          for (const c of l.shots.cameras) stretch(c.camera.motion);
+          for (const cut of l.shots.cuts) cut.t = st(cut.t);
+        }
         if (l.remap) for (const k of l.remap.keys) [k.t, k.v] = [st(k.t), st(k.v)];
       }
       for (const track of Object.values(l.props)) if (track !== undefined && typeof track === 'object') for (const k of track.keys) k.t = st(k.t);
