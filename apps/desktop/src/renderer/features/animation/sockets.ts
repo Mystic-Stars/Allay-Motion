@@ -6,6 +6,8 @@ import type { MeasuredBounds, SocketMatrix } from '../../../shared/animation/sta
 import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewEngine } from '../preview/previewEngine';
+import { useStage } from './stageTools';
+import { originalRig } from './originalRig';
 
 export type Sockets = Readonly<Record<string, SocketMatrix>>;
 const NONE: Sockets = {};
@@ -29,7 +31,10 @@ export async function readSockets(doc: AnimationDoc | undefined, t: number, extr
   for (const host of new Set(asks.map((a) => a.host))) {
     const mine = asks.filter((a) => a.host === host);
     const anchors = [...new Set(mine.map((a) => a.part))].slice(0, 256);
-    const rig = await previewEngine.rig({ layer: host, t, anchors }).catch(() => null);
+    const proxy = useStage.getState().proxy;
+    const request = { layer: host, t, anchors };
+    const actual = doc && extra?.host === host && proxy && 'hide' in proxy && proxy.overrides?.get(host)?.quality === 'box';
+    const rig = await (actual ? originalRig(doc, request) : previewEngine.rig(request)).catch(() => null);
     for (const a of mine) {
       const m = rig?.anchors?.[anchors.indexOf(a.part)];
       if (!m) continue;

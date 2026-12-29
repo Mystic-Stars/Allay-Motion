@@ -20,6 +20,7 @@ import { previewEngine } from '../preview/previewEngine';
 import { askConfirm } from '../project/confirm';
 import { saveSkin, useSkinLibrary } from '../skins/skinLibrary';
 import { currentAnimation } from './source';
+import { revealForDetail } from './stageTools';
 import { useAnimationUi } from './uiState';
 
 const MAX_STEPS = 200;
@@ -194,6 +195,7 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   const revision = useProjectStore.getState().revision;
   const time = draft?.time ?? useTransportStore.getState().time;
   const at = draft?.at ?? (point && { t: time, point });
+  revealForDetail();
   const [all, file] = await Promise.all([sourceOf(layer, revision, created !== null || !!draft, at), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
   if (useProjectStore.getState().revision !== revision || useProjectStore.getState().template !== cur.source) return false;
   const source = all.filter((i) => (i.id === 'skin') === (skin !== null));

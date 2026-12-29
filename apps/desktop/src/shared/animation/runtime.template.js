@@ -4205,11 +4205,56 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const unitOf = (def) => (isRole(def) ? Math.max(1, Math.min(4000, def.size)) : def.size);
   /** 几个图层重合时谁在后面画：看图层顺序，不看谁先装好（packages/engine/src/draw-order.ts） */
   const ranked = (object, index) => object.traverse((o) => (o.userData.rank = index));
+  // 交互编辑的占位盒。只有编辑器临时参数里有这个字段，外部文档的严格校验拒绝它。
+  // 一个盒子 12 个三角形，各面用明度区分朝向。大小、时间、父级和复制器继续走正常的图层求值。
+  function proxyDraw(def, surface, copies, into, box) {
+    const [x, y, z, a, b, c] = box;
+    const geometry = new THREE.BoxGeometry(a - x, b - y, c - z);
+    geometry.translate((x + a) / 2, (y + b) / 2, (z + c) / 2);
+    const normals = geometry.attributes.normal;
+    const shades = new THREE.BufferAttribute(new Float32Array(normals.count * 3), 3);
+    const tint = new THREE.Color(isRole(def) ? 0xe6b174 : def.type === 'structure' ? 0x80b6ac : 0x82afe4);
+    for (let i = 0; i < normals.count; i++) {
+      const light = 0.62 + 0.29 * normals.getY(i) + 0.15 * normals.getZ(i) - 0.08 * normals.getX(i);
+      shades.setXYZ(i, tint.r * light, tint.g * light, tint.b * light);
+    }
+    geometry.setAttribute('color', shades);
+    disposables.push(geometry);
+    const content = [];
+    let any = false;
+    const draws = copies.map((_, i) => {
+      const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
+      disposables.push(material);
+      const holder = new THREE.Object3D();
+      holder.matrixAutoUpdate = false;
+      holder.add(new THREE.Mesh(geometry, material));
+      into.add(holder);
+      if (i === 0) content.push({ object: holder });
+      return { apply(visible, opacity, m) {
+        holder.visible = visible;
+        if (!visible) return;
+        any = true;
+        holder.matrix.copy(m);
+        holder.matrixWorldNeedsUpdate = true;
+        material.opacity = opacity;
+      } };
+    });
+    const commit = () => {
+      if (surface) surface.object.visible = any;
+      any = false;
+    };
+    return { draws, commit, content, unit: unitOf(def) };
+  }
   function installLazily(def, index, surface, stage, tracks, copies) {
     // 位置先占好：装好的先后不影响场景里的顺序
     const into = new THREE.Object3D();
     into.matrixAutoUpdate = false;
     (surface || stage).scene.add(into);
+    const box = def.editorProxyBox;
+    if (Array.isArray(box) && typeof ctx.params?.animationSource === 'string' && box.length === 6 &&
+        box.every((n) => Number.isFinite(n) && Math.abs(n) <= 100001) && box[3] > box[0] && box[4] > box[1] && box[5] > box[2]) {
+      return proxyDraw(def, surface, copies, into, box);
+    }
     let l = null;
     let loading = null;
     const load = () => (loading ||= (isRole(def) ? roleDraw(def, surface, stage, tracks, into)

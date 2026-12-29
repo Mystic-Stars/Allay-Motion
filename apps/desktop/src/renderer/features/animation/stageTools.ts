@@ -1,5 +1,6 @@
 // 预览区的工具、正在进行的变换、看三维场景的角度（docs/animation-editor.md 6.25）。都是界面状态：不进动画、不进撤销历史、不影响导出。
 import { create } from 'zustand';
+import i18next from 'i18next';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { isScene } from '../../../shared/animation/scene3d';
 import { previewCamera, shotCamera } from '../../../shared/animation/shots';
@@ -8,11 +9,13 @@ import type { TransformKind } from '../../../shared/animation/stage-transform';
 import { canGhost, withOnion, type OnionOptions } from '../../../shared/animation/onion';
 import { applyView, viewPose, viewScene, type ViewSide } from '../../../shared/animation/view-from';
 import { usePreviewStore } from '../../stores/previewStore';
+import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewEngine } from '../preview/previewEngine';
 import { easeEval } from './easeEval';
 import { proxyDoc, type LayerProxy } from './layerProxy';
+import { proxyPreviewDoc, validateProxy } from './proxyModels';
 import { useAnimationUi } from './uiState';
 
 export type StageTool = 'select' | TransformKind;
@@ -73,6 +76,13 @@ export function startTransform(kind: TransformKind, from: Omit<ActiveTransform, 
 
 const projectId = () => useProjectStore.getState().template?.ref.id ?? '';
 
+/** 贴图、骨骼和单格拾取需要真实网格。先切回原件，避免读到过渡中的代理。 */
+export function revealForDetail(): void {
+  if (!useStage.getState().proxy) return;
+  useStage.setState({ proxy: null });
+  notify('info', i18next.t('perfFlow.revealed'));
+}
+
 /** 现在看的那份文档：换了角度时是一份临时的，图层的次序和原来一样 */
 export function viewed(doc: AnimationDoc, view = useStage.getState().view, proxy = useStage.getState().proxy): AnimationDoc {
   const edited = proxyDoc(doc, proxy);
@@ -125,7 +135,8 @@ export function startStageView(): void {
   started = true;
   previewEngine.setView((params) => {
     const doc = useProjectStore.getState().template?.animation?.doc;
-    const seen = doc && withOnion(viewed(doc), onionLayer(), useStage.getState().onionRange, { limit: compositionLimit(useProjectStore.getState().output) });
+    const { proxy, onionRange } = useStage.getState();
+    const seen = doc && withOnion(proxyPreviewDoc(viewed(doc), proxy), onionLayer(), onionRange, { limit: compositionLimit(useProjectStore.getState().output) });
     return seen && seen !== doc ? { ...params, [DOC_PARAM]: JSON.stringify(seen) } : params;
   });
   useStage.subscribe((s, prev) => {
@@ -133,7 +144,11 @@ export function startStageView(): void {
   });
   // 换了选中的角色，残影跟着换
   let ghosts: string | null = null;
-  useAnimationUi.subscribe(() => {
+  useAnimationUi.subscribe((s, prev) => {
+    if (useStage.getState().proxy) {
+      const primary = s.layer && s.layer !== prev.layer ? useProjectStore.getState().template?.animation?.doc.layers.find((l) => l.id === s.layer) : null;
+      if ((s.picking && s.picking !== prev.picking) || (s.pose && s.pose !== prev.pose) || primary?.type === 'bone' || primary?.type === 'cell') revealForDetail();
+    }
     const next = onionLayer();
     if (next !== ghosts) previewEngine.viewChanged();
     ghosts = next;
@@ -142,7 +157,11 @@ export function startStageView(): void {
   useProjectStore.subscribe((s, prev) => {
     const { view, proxy } = useStage.getState();
     const doc = s.template?.animation?.doc;
-    if (proxy && (!doc || s.epoch !== prev.epoch || s.template?.ref.id !== prev.template?.ref.id || (doc !== prev.template?.animation?.doc && proxyDoc(doc, proxy) === doc))) useStage.setState({ proxy: null });
+    if (proxy) {
+      const changed = !doc || s.epoch !== prev.epoch || s.template?.ref.id !== prev.template?.ref.id;
+      const next = changed ? null : doc !== prev.template?.animation?.doc ? validateProxy(doc, proxy) : proxy;
+      if (next !== proxy) useStage.setState({ proxy: next });
+    }
     if (!view) return;
     const layer = s.template?.animation?.doc.layers.find((l) => l.id === view.scene);
     if (s.epoch !== prev.epoch || view.project !== (s.template?.ref.id ?? '') || !isScene(layer) || (view.side === null && (layer?.type !== 'group' || !layer.shots || !shotCamera(layer, view.camera)))) useStage.setState({ view: null });

@@ -635,7 +635,8 @@ export class PreviewEngine {
   /** 文字、结构、模型的内容变了才重新量；拖动位置这类改动不量 */
   private async measureContent(host: EngineHost, doc: AnimationDoc, stamp: string): Promise<void> {
     const layers = doc.layers.flatMap(({ props: _props, ...l }) => (l.type === 'text' || l.type === 'structure' || l.type === 'model' || l.type === 'template' ? [l] : []));
-    const key = JSON.stringify([stamp, doc.params, layers, useProjectStore.getState().output]);
+    // 代理模型只改变工作视图，工程版本不变。切回原件时也必须重新量，避免沿用占位盒。
+    const key = JSON.stringify([stamp, this.loadedView, doc.params, layers, useProjectStore.getState().output]);
     if (this.measured?.host === host && this.measured.key === key) return;
     const mine = (this.measured = { host, key });
     const contentBounds = layers.length > 0 ? await host.contentBounds().catch(() => null) : {};

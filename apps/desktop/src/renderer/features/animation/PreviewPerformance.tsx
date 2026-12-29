@@ -1,6 +1,5 @@
 import { Button } from '@allay/ui/components/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@allay/ui/components/popover';
-import { Switch } from '@allay/ui/components/switch';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { Gauge } from '@phosphor-icons/react';
@@ -10,7 +9,9 @@ import type { AnimationDoc } from '../../../shared/animation/schema';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { previewEngine } from '../preview/previewEngine';
-import { PROXY_GROUPS, proxyDoc, sceneLoad } from './layerProxy';
+import { PROXY_GROUPS, proxyDoc, sceneLoad, type ProxyGroup } from './layerProxy';
+import { usePaintSession } from './paintSession';
+import { previewRows, setPreviewQuality, type PreviewQuality } from './proxyModels';
 import { useStage } from './stageTools';
 import { useAnimationUi } from './uiState';
 
@@ -25,7 +26,7 @@ function FrameTiming({ target }: { target: number }) {
   const fps = usePreviewStore((s) => s.measuredFps);
   return (
     <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-fg-muted" data-testid="perf-timing">
-      <span className="num" title={t('perfFlow.budget', { ms: (1000 / target).toFixed(1) })}>
+      <span className={cn('num', frame && !frame.cached && frame.ms > 1000 / target && 'text-warning')} title={t('perfFlow.budget', { ms: (1000 / target).toFixed(1) })}>
         {frame && t(frame.cached ? 'perfFlow.cached' : 'perfFlow.render', { ms: frame.ms.toFixed(1) })}
       </span>
       <span className="num">{fps === null ? t('perfFlow.target', { target }) : t('perfFlow.fps', { fps: Math.round(fps), target })}</span>
@@ -66,6 +67,32 @@ function StructureBlocks({ structures }: { structures: ReadonlyMap<string, numbe
   );
 }
 
+/** 选择多个图层时，只有它们使用同一档位才亮起对应的按钮。 */
+function QualityRow({ name, rows, id, change }: { name: string; rows: ReturnType<typeof previewRows>; id: string; change: (quality: PreviewQuality) => void }) {
+  const { t } = useTranslation();
+  if (!rows.length) return null;
+  const box = rows.some((r) => r.canProxy);
+  const mixed = rows.some((r) => r.quality !== rows[0]!.quality);
+  return (
+    <div role="group" aria-label={name} className="flex min-h-8 items-center gap-2">
+      <span className="min-w-0 flex-1 text-xs">{name} <span className="num text-fg-muted">{rows.length}</span>{mixed && <span className="ml-1 text-fg-muted">{t('perfFlow.mixed')}</span>}</span>
+      <span className="flex shrink-0 rounded-lg bg-well p-0.5">
+        {(['original', 'box', 'hidden'] as const).map((quality) => {
+          if (quality === 'box' && !box) return null;
+          const selected = !mixed && rows[0]!.quality === quality;
+          return (
+            <button key={quality} type="button" aria-pressed={selected} onClick={() => { if (!selected) change(quality); }}
+              data-testid={`perf-${quality === 'hidden' ? 'hide' : quality}-${id}`}
+              className={cn('min-h-6 rounded-md px-2 text-xs text-fg-muted hover:text-foreground', selected && 'bg-control-hi text-foreground')}>
+              {t(`perfFlow.quality.${quality}`)}
+            </button>
+          );
+        })}
+      </span>
+    </div>
+  );
+}
+
 function PerformancePanel({ doc }: { doc: AnimationDoc }) {
   const { t, i18n } = useTranslation();
   const proxy = useStage((s) => s.proxy);
@@ -75,7 +102,16 @@ function PerformancePanel({ doc }: { doc: AnimationDoc }) {
   const current = useMemo(() => proxy ? sceneLoad(proxyDoc(doc, proxy), output) : original, [doc, output, original, proxy]);
   const canFocus = useMemo(() => ids.length > 0 && proxyDoc(doc, { focus: ids }) !== doc, [doc, ids]);
   const focus = proxy && 'focus' in proxy;
-  const hidden = proxy && 'hide' in proxy ? proxy.hide : [];
+  const rows = useMemo(() => previewRows(doc, proxy), [doc, proxy]);
+  const selected = new Set(ids);
+  const boxes = proxy && 'hide' in proxy ? [...(proxy.overrides?.values() ?? [])].filter((v) => v.quality === 'box') : [];
+  const painting = usePaintSession((s) => !!s.session);
+  const posing = useAnimationUi((s) => !!s.pose || !!s.picking || doc.layers.some((l) => l.id === s.layer && (l.type === 'bone' || l.type === 'cell')));
+  const detail = painting || posing;
+  const change = (target: ProxyGroup | readonly string[], quality: PreviewQuality) => {
+    const measured = previewEngine.paintReady ? usePreviewStore.getState().contentBounds : {};
+    useStage.setState({ proxy: setPreviewQuality(doc, proxy, target, quality, measured) });
+  };
   const number = (n: number) => n.toLocaleString(i18n.language);
   return (
     <div className="flex flex-col gap-2.5">
@@ -93,37 +129,29 @@ function PerformancePanel({ doc }: { doc: AnimationDoc }) {
           </div>
         ))}
         {current.structures.size > 0 && <StructureBlocks key={JSON.stringify([...current.structures])} structures={current.structures} />}
+        {boxes.length > 0 && <p className="text-primary-text" data-testid="perf-box-count">{t('perfFlow.boxCount', { n: boxes.length })}</p>}
+        {boxes.some((v) => v.fallback) && <p className="text-warning" data-testid="perf-box-fallback">{t('perfFlow.fallback')}</p>}
       </div>
       {original.compositions > original.capacity && (
         <p className="text-xs text-warning">{t('perfFlow.capacity', { peak: original.compositions, capacity: original.capacity })}</p>
       )}
       <p className="text-xs text-fg-muted">{t('perfFlow.hint')}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" disabled={!canFocus} onClick={() => useStage.setState({ proxy: { focus: ids } })} data-testid="perf-focus">
+        <Button size="sm" variant="secondary" disabled={!canFocus || detail} onClick={() => useStage.setState({ proxy: { focus: ids } })} data-testid="perf-focus">
           {t('perfFlow.focus')}
         </Button>
         <Button size="sm" variant="ghost" disabled={!proxy} onClick={restore} data-testid="perf-restore">{t('perfFlow.restore')}</Button>
       </div>
-      {focus ? (
+      {detail ? <p className="text-xs text-fg-muted">{t('perfFlow.paint')}</p> : focus ? (
         <p className="text-xs text-fg-muted">{t('perfFlow.focusHint')}</p>
       ) : original.groups.size > 0 && (
-        <fieldset>
-          <legend className="mb-1 text-xs font-medium text-fg-muted">{t('perfFlow.hide')}</legend>
-          {PROXY_GROUPS.map((group) => {
-            const count = original.groups.get(group);
-            if (!count) return null;
-            const name = t(`perfFlow.groups.${group}`);
-            return (
-              <label key={group} className="flex min-h-8 cursor-pointer items-center gap-3">
-                <span className="flex-1">{name}</span>
-                <span className="num text-xs text-fg-muted">{number(count)}</span>
-                <Switch checked={hidden.includes(group)} aria-label={name} data-testid={'perf-hide-' + group} onCheckedChange={(on) => {
-                  const hide = on ? [...hidden, group] : hidden.filter((v) => v !== group);
-                  useStage.setState({ proxy: hide.length ? { hide } : null });
-                }} />
-              </label>
-            );
-          })}
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-xs font-medium text-fg-muted">{t('perfFlow.levels')}</legend>
+          <QualityRow name={t('perfFlow.selection')} rows={rows.filter((r) => selected.has(r.id))} id="selected" change={(q) => change(ids, q)} />
+          {PROXY_GROUPS.map((group) => (
+            <QualityRow key={group} name={t(`perfFlow.groups.${group}`)} rows={rows.filter((r) => r.group === group)} id={group} change={(q) => change(group, q)} />
+          ))}
+          <p className="mt-1 text-xs text-fg-muted">{t('perfFlow.boxHint')}</p>
         </fieldset>
       )}
       {proxy && !current.drawings && <p role="status" className="text-xs text-fg-muted">{t('perfFlow.empty')}</p>}
@@ -141,7 +169,7 @@ export function PreviewPerformance() {
       <PopoverTrigger aria-label={t('perfFlow.title')} title={t('perfFlow.title')} data-testid="stage-performance" className={cn('grid size-6 place-items-center rounded-md text-fg-subtle hover:text-foreground', proxy && 'bg-control-hi text-primary-text')}>
         <Gauge size={ICON.md} />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80" data-testid="perf-panel">
+      <PopoverContent align="end" className="w-[360px]" data-testid="perf-panel">
         {open && doc && <PerformancePanel doc={doc} />}
       </PopoverContent>
     </Popover>
@@ -154,9 +182,10 @@ export function ProxyNotice({ inline }: { inline: boolean }) {
   const proxy = useStage((s) => s.proxy);
   if (!proxy) return null;
   const isolated = 'focus' in proxy;
+  const models = 'hide' in proxy && [...(proxy.overrides?.values() ?? [])].some((v) => v.quality === 'box');
   return (
     <div role="status" data-testid="stage-proxy-note" className={cn('absolute left-1/2 z-30 flex max-w-full -translate-x-1/2 items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-2.5 text-xs shadow-float', inline ? 'bottom-3' : 'bottom-16')}>
-      <span className="text-primary-text">{isolated ? t('perfFlow.isolated') : t('perfFlow.active')}</span>
+      <span className="text-primary-text">{isolated ? t('perfFlow.isolated') : models ? t('perfFlow.boxActive') : t('perfFlow.active')}</span>
       <Button size="sm" variant="secondary" onClick={restore} data-testid="stage-proxy-restore">{t('perfFlow.restore')}</Button>
     </div>
   );

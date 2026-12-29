@@ -19,7 +19,20 @@
     "focus": "Isolate selection",
     "restore": "Restore layers",
     "focusHint": "Includes children, required parents and mattes. Select other layers and isolate again to switch subjects.",
-    "hide": "Hide with children · keep mattes and rope anchors",
+    "levels": "Layer preview quality",
+    "selection": "Selected layers",
+    "mixed": "Mixed",
+    "quality": {
+      "original": "Original",
+      "box": "Proxy",
+      "hidden": "Hide"
+    },
+    "boxCount": "Layers using 3D proxies · {{n}}",
+    "boxActive": "3D proxy preview",
+    "boxHint": "Each 3D proxy shows approximate bounds with 12 triangles. Attachments keep their original hosts. Hiding a layer also hides its children, except required mattes.",
+    "fallback": "Unmeasured objects use a one-block cube. Restore originals to measure them again.",
+    "paint": "Painting, bone and block edits use original meshes. Finish editing or select the parent layer to change preview quality.",
+    "revealed": "Restored original meshes for texture, bone or block editing.",
     "groups": {
       "structure": "Structures",
       "actors": "Players and creatures",

@@ -3,13 +3,14 @@
 import { FX_DEFAULTS, hasParticles, isRainfall } from '../../../shared/animation/fx';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { compositionCapacity, copyCount, isParamRef, isPartLayer, MAX_LIVE_COMPOSITIONS, offscreenLayers, timedCompositionPeak, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
+import type { PreviewOverride } from './proxyModels';
 
 export const PROXY_GROUPS = ['structure', 'actors', 'model', 'fx', 'video', 'template', 'repeat', 'graphics'] as const;
-type ProxyGroup = (typeof PROXY_GROUPS)[number];
-export type LayerProxy = { focus: readonly string[] } | { hide: readonly ProxyGroup[] };
+export type ProxyGroup = (typeof PROXY_GROUPS)[number];
+export type LayerProxy = { focus: readonly string[] } | { hide: readonly ProxyGroup[]; overrides?: ReadonlyMap<string, PreviewOverride> };
 
 /** 分成互斥的组，带复制器的结构仍算结构。场景、组、灯、调整层等跟随主体。 */
-function groupOf(l: Layer, params: AnimationDoc['params']): ProxyGroup | null {
+export function groupOf(l: Layer, params: AnimationDoc['params']): ProxyGroup | null {
   switch (l.type) {
     case 'structure':
     case 'model':
@@ -36,7 +37,7 @@ function groupOf(l: Layer, params: AnimationDoc['params']): ProxyGroup | null {
 }
 
 /** 整段动画中允许显示的图层，暂不看时刻和透明度。已有的隐藏、独显照常生效。 */
-function enabledIds(doc: AnimationDoc): Set<string> {
+export function enabledIds(doc: AnimationDoc): Set<string> {
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
   const solos = new Set(doc.layers.filter((l) => l.solo && !isPartLayer(l.type) && !(l.type === 'image' && l.referenceOnly)).map((l) => l.id));
   const sources = new Set(doc.layers.flatMap((l) => l.matte ? [l.matte.source] : []));
@@ -87,12 +88,15 @@ function focusIds(doc: AnimationDoc, ids: readonly string[]): Set<string> {
 function filtered(doc: AnimationDoc, proxy: LayerProxy): AnimationDoc {
   const focus = 'focus' in proxy ? focusIds(doc, proxy.focus) : null;
   const hide = new Set('hide' in proxy ? proxy.hide : []);
+  const overrides = 'hide' in proxy ? proxy.overrides : undefined;
+  if (!focus && !hide.size && !overrides?.size) return doc;
   const keep = new Set<string>();
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
   function removed(l: Layer): boolean {
     for (let p: Layer | undefined = l; p; p = p.parent ? byId.get(p.parent) : undefined) {
       const group = groupOf(p, doc.params);
-      if (group && hide.has(group)) return true;
+      const selected = overrides?.get(p.id);
+      if (selected ? selected.quality === 'hidden' : group && hide.has(group)) return true;
     }
     return false;
   }
