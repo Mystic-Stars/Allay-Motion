@@ -569,7 +569,8 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
       <FilterBar view={view} searching={searching} items={items} />
       {animation && leftOpen && <TemplateLayerHint items={flat} />}
       <div className="relative min-h-0 flex-1">
-        <div ref={scroller} className="h-full overflow-y-auto overscroll-contain" data-testid="template-scroll">
+        <div ref={scroller} className="h-full overflow-y-auto overscroll-contain" data-testid="template-scroll"
+          onWheel={() => covers.scrolled(true)} onScroll={() => covers.scrolled()}>
           {!loaded ? (
             <GridSkeleton />
           ) : view.shown === 0 ? (

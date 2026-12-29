@@ -204,6 +204,10 @@ class CoverService {
 
   // ---- 对外 ----
 
+  scrolled(wheel = false): void {
+    this.plan.scrolled(performance.now(), wheel);
+  }
+
   /**
    * 模板库报来可见范围附近的卡片（按界面上的先后）：只给这些生成封面，不在里面的、还没开始的撤掉。
    * 模板库卸载（换到别的标签页）时报一个空列表。
@@ -392,7 +396,10 @@ class CoverService {
     const s = useCoverStore.getState();
     let pending = 0;
     for (const j of this.plan.queue()) if (j.kind === 'cover' && j.lane === 'visible' && !this.fresh(j.key) && s.covers[j.key] !== null) pending++;
-    if (pending === 0 && this.viewSeen) this.batch = false;
+    if (pending === 0 && this.viewSeen && this.batch) {
+      this.plan.firstScreenReady(performance.now());
+      this.batch = false;
+    }
     const redrawing = this.batch && pending > 0;
     if (pending !== s.pending || redrawing !== s.redrawing) useCoverStore.setState({ pending, redrawing });
   }
@@ -590,9 +597,15 @@ class CoverService {
       // 等的时候计划可能变了：重新挑
       const job = this.nextJob();
       if (!job) return;
+      const delay = this.plan.renderDelay(job, performance.now());
+      if (delay > 0) {
+        // 悬停、新一屏可见卡片随时能插队。只在有工作时短暂等待。
+        await sleep(Math.min(50, delay));
+        continue;
+      }
       this.running = job;
       try {
-        if (job.kind === 'cover') await this.renderCover(job.key);
+        if (job.kind === 'cover') await this.renderCover(job);
         else await this.renderSheet(job.key, job.lane);
       } finally {
         this.running = null;
@@ -618,18 +631,26 @@ class CoverService {
     return { still, host, total, cut: coverFrame(still.cutTime, total) };
   }
 
-  private async renderCover(key: string): Promise<void> {
+  private async renderCover(job: CoverJob): Promise<void> {
+    const { key } = job;
     const entry = this.entries.get(key);
     if (!entry) return;
     const id = this.identity(entry);
     const stamp = currentStamp();
     try {
       const { still, host, cut } = await this.open(entry);
-      if (this.identity(entry) !== id) return;
+      // 字体、素材装载期间也可能开始滚动。首帧才编译着色器，此前离开范围的请求无需再占用显卡。
+      for (;;) {
+        if (this.identity(entry) !== id || !(this.plan.wanted('cover', key) || this.requested.has(key))) return;
+        const delay = this.plan.renderDelay(job, performance.now());
+        if (delay <= 0) break;
+        await sleep(Math.min(50, delay));
+      }
       const img = await still.frame(cut, STILL_FAST);
       const warnings = still.warnings.length || (await host.warnings()).length;
+      // 输入和输出都在内存里。读回 PNG 无需先把像素送到 GPU 再等它交回。
       const canvas = new OffscreenCanvas(COVER_W, COVER_H);
-      const g = canvas.getContext('2d');
+      const g = canvas.getContext('2d', { willReadFrequently: true });
       if (!g) throw new Error('2d context unavailable');
       g.putImageData(img, 0, 0);
       const png = await toPng(canvas);
@@ -716,7 +737,7 @@ class CoverService {
       if (h && !h.dead) return h;
       this.host = null;
     }
-    const created = EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => this.assets), strictDeterminism: import.meta.env.DEV });
+    const created = EngineHost.create({ mode: 'utility', compileOnFirstFrame: true, resolveResource: createResolver(() => this.assets), strictDeterminism: import.meta.env.DEV });
     this.host = created;
     try {
       return await created;

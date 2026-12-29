@@ -19,7 +19,32 @@ export interface CoverJob {
   lane: CoverLane;
 }
 
+// 快速翻过的卡片仍可读缓存。等滚动停下再占用显卡，首屏刚画完时也先让用户浏览。
+const SCROLL_QUIET_MS = 110;
+const PREFETCH_QUIET_MS = 240;
+
 export class CoverPlan {
+  private scrollingUntil = 0;
+  private prefetchAfter = 0;
+
+  scrolled(now: number, wheel = false): void {
+    // 单次翻页只等两帧左右，让可见范围先更新。滚轮和连续滚动给合成线程多留一点时间。
+    const moving = wheel || (this.scrollingUntil > 0 && now < this.scrollingUntil + 80);
+    this.scrollingUntil = now + (moving ? SCROLL_QUIET_MS : 32);
+    this.prefetchAfter = 0;
+  }
+
+  firstScreenReady(now: number): void {
+    this.prefetchAfter = now + PREFETCH_QUIET_MS;
+  }
+
+  /** 等待后由调用方重新取队首，避免出队时卡片已经滚出视口。 */
+  renderDelay(job: CoverJob, now: number): number {
+    if (job.lane === 'hover' || job.lane === 'background') return 0;
+    const earliest = job.lane === 'near' ? Math.max(this.scrollingUntil, this.prefetchAfter) : this.scrollingUntil;
+    return Math.max(0, earliest - now);
+  }
+
   /** 模板库可见范围附近的封面，按界面上的先后 */
   private view: { key: string; lane: 'visible' | 'near' }[] = [];
   private viewKeys = new Set<string>();
