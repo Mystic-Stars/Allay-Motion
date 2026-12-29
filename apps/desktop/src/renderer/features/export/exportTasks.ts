@@ -21,6 +21,7 @@ import { localized } from '../../templates/catalog';
 import { ExportRun, QUALITY_SUBFRAMES, renderMode, type ExportOutcome, type ExportProgress, type ExportRequest, type QualityLevel } from './exportRunner';
 import { ExportRangeSchema } from './selection';
 import { VISUAL_FALLBACKS } from './visualWarnings';
+import { takeSoundApproval, type SoundApproval } from './soundApproval';
 import { isPassAllowed, passSuffix } from './passOptions';
 import { ExportOptionsSchema, MAX_BATCH, QueueCursorSchema, type ExportOptions, type QueueCursor } from '../../../shared/export-queue';
 export { ExportOptionsSchema, MAX_BATCH, type ExportOptions };
@@ -184,11 +185,13 @@ export function startExportTask(input: ExportTaskStartInput): string {
 
 interface Plan extends BatchEntry {
   request: ExportRequest;
+  sounds: SoundApproval;
 }
 
 function startBatch(items: ExportOptions[], cursor?: QueueCursor, asBatch = true): string {
   if (exportTaskActive()) throw new Error('an export is already running');
-  const plans = items.map(planExport);
+  const sounds = takeSoundApproval();
+  const plans = items.map((item) => planExport(item, sounds));
   useUiStore.getState().setExporting(true);
   useTransportStore.getState().setPlaying(false);
   launch(plans, 0, cursor, asBatch);
@@ -196,7 +199,7 @@ function startBatch(items: ExportOptions[], cursor?: QueueCursor, asBatch = true
 }
 
 /** 一次冻结各项的工程、画布和导出设置。换规格不修改当前工程，不接受外部路径。 */
-function planExport(input: ExportOptions): Plan {
+function planExport(input: ExportOptions, sounds: SoundApproval): Plan {
   const project = useProjectStore.getState();
   const { template } = project;
   const output = input.output ?? project.output;
@@ -216,7 +219,7 @@ function planExport(input: ExportOptions): Plan {
   const fileName = input.fileName ?? (pass ? sanitizeFileName(defaultFileName(output) + passSuffix(pass)) : defaultFileName(output));
   const { range, resume } = input;
   const request = { shader: project.shader, template, params, output, preset, quality, shutterAngle, render, key, suggestedName: fileName, range, resume, pass };
-  return { id: crypto.randomUUID(), options: input, request };
+  return { id: crypto.randomUUID(), options: input, request, sounds };
 }
 
 function launch(plans: Plan[], index: number, cursor?: QueueCursor, asBatch = true): void {
@@ -241,7 +244,7 @@ function launch(plans: Plan[], index: number, cursor?: QueueCursor, asBatch = tr
   const run = new ExportRun(request, (p: ExportProgress) => patch(id, {
     status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds,
     ...(p.reused !== undefined && { reused: p.reused }), ...(p.resumeWarning && { resumeWarning: p.resumeWarning }),
-  }), plans);
+  }), plans, plans[index]!.sounds);
   const finished = run.run().then(
     (outcome) => finishedOutcome(id, outcome, plans, index, cursor),
     (error: unknown) => finishedOutcome(id, { kind: 'failed', error: { code: 'template-failed', detail: String(error) }, frame: null }, plans, index, cursor),

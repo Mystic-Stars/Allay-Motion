@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { startFixtureExport } from './export-audio';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { decodePng, encodePng } from '../../scripts/mascot-bake/png';
 import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
@@ -236,6 +237,8 @@ test('T-EXP-MEDIA 从预检修复失联图片后返回导出，保留队列与�
       (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
     }, folder);
     await control('media-relink-folder').click();
+    await expect(control('media-comparison')).toBeVisible();
+    await control('media-confirm').click();
     await expect(control('media-item-image')).toHaveAttribute('data-status', 'ok');
     await control('media-close').click();
     await expect(control('project-media-dialog')).toHaveCount(0);
@@ -280,7 +283,7 @@ test('T-EXP-QUEUE-STORE 手动保存两种范围，第二份取消后重启只�
       await page.getByTestId('export-queue-save').click();
       await expect(page.getByTestId('export-queue-save')).toHaveCount(0);
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(2));
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30000 }).toBe(2);
       await page.evaluate(() => window.__allayTest!.resumeExport());
       await expect.poll(() => readdirSync(out)).toContain('finished');
@@ -300,7 +303,7 @@ test('T-EXP-QUEUE-STORE 手动保存两种范围，第二份取消后重启只�
       await expect(page.getByTestId('export-queue-item')).toHaveCount(1);
       await expect(page.getByTestId('export-queue-item')).toContainText('pending');
       expect(readdirSync(out)).toEqual(['finished']);
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30000 });
       expect(readdirSync(out).sort()).toEqual(['finished', 'pending']);
       expect(readdirSync(join(out, 'finished'))).toHaveLength(5);

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio, startFixtureExport } from './export-audio';
 import { decodeAllRgba, probe, processAlive } from '../export/ffmpeg';
 import { frameCount } from '../../packages/engine/src/frames';
 import { ROOT, SOFTWARE_TIMEOUT_FACTOR, launchApp, makeUserDataDir, readMainLog, removeUserDataDir, rendererOf, requirePinnedFfmpeg, type Launched, renderBoundTimeout } from './helpers';
@@ -102,6 +103,7 @@ test.describe('六个内置模板：1080p60 标准画质导出', () => {
 
       const started = Date.now();
       const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'prores4444', quality: 'standard' });
+      await reviewFixtureTaskAudio(page, taskId);
       const task = await waitTask(page, taskId, 90_000 * slow);
       const seconds = (Date.now() - started) / 1000;
       expect(task.status, JSON.stringify(task.error)).toBe('done');
@@ -156,7 +158,7 @@ test.describe('导出对话框与任务', () => {
         await card.click();
         await expect(card.locator('input')).toBeChecked();
         const started = Date.now();
-        await page.getByTestId('export-start').click();
+        await startFixtureExport(page);
         const result = page.getByTestId('export-result');
         // 测试时限在 launchApp 里已按软件渲染放宽；等这一次导出结束的时限同样放宽（判定不变，docs/decisions.md M8）
         await expect(result).toHaveAttribute('data-kind', 'done', { timeout: 60_000 * (software ? SOFTWARE_TIMEOUT_FACTOR : 1) });
@@ -246,6 +248,7 @@ test.describe('导出对话框与任务', () => {
       // 在第 5 帧停住，对话框关着时启动
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(5));
       const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'webm-vp9', quality: 'draft', fileName: 'from-command' });
+      await reviewFixtureTaskAudio(page, taskId);
       await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(5);
       const mid = await command<Snapshot>(page, 'exportTask.get', { taskId });
       expect(mid).toMatchObject({ id: taskId, status: 'rendering', written: 5, total: 67, result: null, error: null });
@@ -276,7 +279,7 @@ test.describe('导出对话框与任务', () => {
       await expect(page.getByTestId('export-dialog')).toHaveAttribute('data-page', 'settings');
       await page.getByTestId('export-preset-prores4444').click();
       await page.getByTestId('export-quality-draft').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       expect(await command(page, 'exportTask.get', { taskId: '00000000-0000-4000-8000-000000000000' })).toBeNull();
       const path = (await page.getByTestId('export-path').textContent())!;
@@ -359,7 +362,7 @@ test.describe('导出对话框与任务', () => {
       await expect(page.getByTestId('export-key-hex')).toHaveCount(0);
       await page.getByTestId('export-quality-draft').click();
       await page.getByTestId('export-filename').fill('finished');
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       const path = join(out, 'finished.mp4');
       await expect(page.getByTestId('export-path')).toHaveText(path);
@@ -411,7 +414,7 @@ test.describe('导出对话框与任务', () => {
       await page.getByTestId('export-filename').fill('odd size');
       await expect(page.getByTestId('export-estimate')).toContainText(/^(最多约|Up to about) \d+(\.\d)? MB · \d+ (帧|frames)$/);
       await page.getByTestId('export-quality-draft').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       const path = (await page.getByTestId('export-path').textContent())!;
       expect(path).toBe(join(out, 'odd size.mp4'));
@@ -439,7 +442,7 @@ test.describe('导出对话框与任务', () => {
       }
       // 重名时不覆盖
       await page.getByTestId('export-again').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       await expect(page.getByTestId('export-path')).toHaveText(join(out, 'odd size (2).mp4'));
     } finally {
@@ -457,7 +460,7 @@ test.describe('导出对话框与任务', () => {
       const msg = await messages(page);
       await waitReady(page);
       await page.getByTestId('topbar-export').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       const result = page.getByTestId('export-result');
       await expect(result).toHaveAttribute('data-code', 'output-not-writable', { timeout: 30_000 });
       await expect(result).toContainText(msg.export.errors.outputNotWritable!);
@@ -534,6 +537,7 @@ test('T-EXP-RENDER 渲染方式：开着光影才出现，估出总时长，高�
     await page.keyboard.press('Escape');
     // 选择留在工程里：命令不带 render 时照工程的来
     const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'png-sequence', quality: 'draft' });
+    await reviewFixtureTaskAudio(page, taskId);
     const task = await waitTask(page, taskId, 120_000);
     expect(task.status, JSON.stringify(task.error)).toBe('done');
     expect((task as Snapshot & { settings: { render: string } }).settings.render).toBe('high');

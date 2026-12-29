@@ -24,6 +24,7 @@ import { isPassAllowed } from './passOptions';
 import { exportFingerprint, ResumeSnapshot } from './resume';
 import { budgetWarnings } from '../../engine-host/structure-check';
 import { visualFallbacks, type VisualFallback } from './visualWarnings';
+import { SoundApproval } from './soundApproval';
 
 /** 画质档位（02-engine.md 2.7） */
 export const QUALITY_SUBFRAMES = { draft: 1, standard: 8, high: 16, ultra: 32 } as const;
@@ -189,6 +190,7 @@ type WriteOutcome = { frame: number; at: number } & ({ step: ExportStepResult } 
 
 export class ExportRun {
   private canceled = false;
+  private readonly soundReview = new AbortController();
   private resolveCanceled!: () => void;
   /** 取消时兑现：等待闸门时也要能被取消打断 */
   private readonly canceledSignal = new Promise<void>((resolve) => {
@@ -203,6 +205,7 @@ export class ExportRun {
     private readonly req: ExportRequest,
     private readonly onProgress: (p: ExportProgress) => void,
     private readonly mixBatch?: object,
+    private readonly approvedSounds = new SoundApproval(),
   ) {}
 
   /** 在帧边界等待，不丢弃已经发给 FFmpeg 的帧。取消也会唤醒暂停的任务。 */
@@ -219,6 +222,7 @@ export class ExportRun {
   /** 用户点了“取消”：终止导出 Worker，主进程杀掉 FFmpeg 并删掉临时文件 */
   async cancel(): Promise<void> {
     this.canceled = true;
+    this.soundReview.abort();
     this.setPaused(false);
     this.resolveCanceled();
     this.host?.dispose();
@@ -249,7 +253,7 @@ export class ExportRun {
       const { total, cutFrame, first } = range;
 
       // 离线混音（5.5，M6b）：和预览同一段调度代码，变体是导出引擎写进 cue 的（与预览同一个选择）。
-      // 所有预设都支持音轨。没有能出声的 cue 时不加音轨；缺失或还没取回的音效静音并提示——导出过程中不联网
+      // 所有预设都支持音轨。没有能出声的 cue 时不加音轨。缺失的声音必须确认，本次混音不联网。
       if (this.canceled) return { kind: 'canceled' };
       // 空间音效：和预览同一个开关、同一份算法（schedule.ts 的 spatialFactors）
       const mix = req.pass ? { wav: null, missing: [], undecodable: [], peakNormalized: false }
@@ -261,7 +265,11 @@ export class ExportRun {
             fullLength: mixFrames(frameCount(loaded.duration, req.output.fps), req.output.fps),
           }),
         });
-      if (!req.pass) reportMissingSounds(mix.missing, true, [], false, mix.undecodable);
+      if (this.canceled) return { kind: 'canceled' };
+      const decision = await this.approvedSounds.check(mix.missing, this.soundReview.signal);
+      if (decision === 'canceled' || this.canceled) return { kind: 'canceled' };
+      if (decision === 'unavailable') return { kind: 'failed', error: { code: 'sound-unavailable', detail: 'Missing audio requires confirmation in the export dialog.' }, frame: null };
+      if (!req.pass) reportMissingSounds(mix.missing, true, [], true, mix.undecodable);
       if (mix.peakNormalized) notify('info', i18next.t('audio.peakNormalized'));
 
       // 2. 主进程：定位置、校验可写、需要时探测 H.264 编码器、启动 FFmpeg（有音轨时等 writeAudio 之后才启动）

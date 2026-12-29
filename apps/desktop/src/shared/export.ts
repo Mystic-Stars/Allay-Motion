@@ -133,6 +133,7 @@ export const EXPORT_ERROR_CODES = [
   'render-out-of-memory',
   'render-device-lost',
   'asset-failed',
+  'sound-unavailable',
   'template-failed',
   'template-unresponsive',
 ] as const;

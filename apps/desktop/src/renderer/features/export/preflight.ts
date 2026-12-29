@@ -7,6 +7,7 @@ import { resolveDoc } from '../../../shared/animation/resolve';
 import type { ProjectMediaItem } from '../../../shared/project-media';
 import type { SpaceRequest, SpaceRisk } from '../../../shared/export-space';
 import { soundBank } from '../../audio/app-audio';
+import { audibleInRange } from '../../audio/mix';
 import { voiceWindow } from '../../audio/schedule';
 import { soundFileStates } from '../../audio/sound-library';
 import { budgetWarnings, checkStructureLayers, type StructureIssue } from '../../engine-host/structure-check';
@@ -19,6 +20,7 @@ import { coverCheck, QUALITY_SUBFRAMES, renderMode, type CoverResult } from './e
 import type { ExportOptions } from './exportTasks';
 import { selectFrames } from './selection';
 import { visualFallbacks, type VisualFallback } from './visualWarnings';
+import { missingSoundNotice } from './soundApproval';
 
 type Project = ReturnType<typeof useProjectStore.getState>;
 export type CutCheck = CoverResult | { kind: 'opaque'; frameMs: number | null } | null;
@@ -40,7 +42,7 @@ export interface DeliveryCheck {
 
 async function inspectSounds(cues: readonly AudioCue[], from: number, until: number) {
   // 不能删掉起点早于选区、余音仍在选区内的声音。
-  const audible = cues.filter((c) => c.gain > 0 && c.variant?.volume !== 0 && c.at < until && (c.duration === undefined || c.at + c.duration > from));
+  const audible = cues.filter((c) => audibleInRange(c, from, until));
   const files = [...new Set(audible.flatMap((c) => c.variant ? [c.variant.file] : []))];
   const [prepared, states] = await Promise.all([soundBank.prepare(audible), soundFileStates(files, false)]);
   const audio = prepared.voices.some((v) => voiceWindow(v, { from, startAt: 0, until, includeTails: true }) !== null);
@@ -82,7 +84,7 @@ async function inspectItem(project: Project, item: ExportOptions, signal: AbortS
   if (sound) {
     const { audio, sounds, remote, undecodable } = sound;
     // 分段时全片有声就保留静音片段的音轨，容量按有声音的可能性估计，启动编码前再以实物核算。
-    result.space.audio = audio || (!!item.range && !item.pass && !!loaded.value?.audioCues.some((c) => c.gain > 0 && c.variant?.volume !== 0));
+    result.space.audio = audio || (!!item.range && !item.pass && !!loaded.value?.audioCues.some((c) => audibleInRange(c, 0, duration + 1 / output.fps)));
     Object.assign(result, { sounds, remote, undecodable });
   }
   // 未取回的原版音效和未使用的声音参数不应冒充丢失的本地文件。
@@ -147,7 +149,7 @@ export function summarizeChecks(rows: DeliveryCheck[]) {
   const seams = rows.flatMap(({ cover }, i) => cover?.kind === 'checked' && cover.minAlpha < 255 ? [{ n: i + 1, frame: cover.cutFrame }] : []);
   const incomplete = rows.some((r) => r.incomplete);
   const blocked = rows.some((r) => r.cover?.kind === 'shader-failed' || r.invalid);
-  const confirm = incomplete || !!(media.length || structures.length || undecodable.length || seams.length || remote.length);
+  const confirm = incomplete || !!(media.length || structures.length || sounds.length || undecodable.length || seams.length || remote.length);
   return { media, structures, sounds, remote, undecodable, seams, incomplete, blocked, confirm, fallbacks };
 }
 
@@ -160,7 +162,7 @@ export function warningSummary(report: CheckSummary, risk: SpaceRisk) {
     report.blocked && t('delivery.queue.invalid'),
     report.media.length && t('delivery.check.media', { count: report.media.length }),
     report.structures.length && t('delivery.check.structures', { count: report.structures.length }),
-    report.sounds.length && t('delivery.check.silent', { count: report.sounds.length }),
+    report.sounds.length && missingSoundNotice(report.sounds),
     ...report.fallbacks.map((kind) => t(`delivery.fallback.${kind}`)),
     report.seams.length && t('delivery.check.seams', { count: report.seams.length }),
     report.incomplete && t('delivery.check.incomplete'),

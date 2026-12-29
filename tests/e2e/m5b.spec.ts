@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { startFixtureExport } from './export-audio';
 import { requiredTextures } from '../../packages/assets/src/index';
 import { brandMessages } from '../../packages/ui/src/brand/messages';
 import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fixtures';
@@ -176,7 +177,7 @@ test('T-ALY-3 端到端跑完一整套操作：任意时刻 DOM 里的全身悦�
 
     // 4. 导出：进度、封装、完成后的舞蹈（第 5 项）
     await page.getByTestId('topbar-export').click();
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
     await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
     await page.waitForTimeout(800);
     await page.getByTestId('export-close').click();
@@ -244,7 +245,7 @@ test('T-ALY-4 开启 prefers-reduced-motion：悦灵相关元素上没有 transf
     await page.waitForTimeout(700);
     // 导出（第 5 项）
     await page.getByTestId('topbar-export').click();
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
     await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
     await page.waitForTimeout(800);
     // 顶栏头像：点击不转圈
@@ -470,7 +471,7 @@ test('M5b × M7 导出编排：进度页和结果页共用同一个悦灵进度�
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(3));
       await page.getByTestId('topbar-export').click();
       await page.getByTestId('export-quality-draft').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(3);
       const allay = page.getByTestId('export-allay');
       await expect(allay).toHaveAttribute('data-phase', 'rendering');

@@ -273,9 +273,9 @@ function SettingsPage({ onClose, onStarted, name: originalName, setName: setOrig
       (row ?? target)?.scrollIntoView({ block: 'nearest' });
     });
   };
-  const buttonLabel = needsReview ? t('delivery.check.review')
-    : report.fallbacks.length ? t(report.sounds.length ? 'delivery.check.withoutBoth' : 'delivery.check.incompletePicture')
-    : report.sounds.length ? t('delivery.check.without', { count: report.sounds.length })
+  const buttonLabel = report.sounds.length ? (report.fallbacks.length ? t('delivery.check.withoutBoth') : t('delivery.check.without', { count: report.sounds.length }))
+    : needsReview ? t('delivery.check.review')
+    : report.fallbacks.length ? t('delivery.check.incompletePicture')
     : queue.length ? t('delivery.queue.begin') : t('export.start');
   const invalid = enabled && report.blocked;
   const failure = error || (delivery.state?.failed ? t('delivery.check.failed') : (queue.length && !queueValid) || invalid ? t('delivery.queue.invalid') : null);

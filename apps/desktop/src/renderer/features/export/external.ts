@@ -6,7 +6,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { askChoice, confirmReady } from '../project/confirm';
 import { inspectDelivery, summarizeChecks, warningSummary } from './preflight';
 
-export async function reviewExternalExport(signal: AbortSignal, current: () => boolean): Promise<boolean> {
+export async function reviewExternalExport(signal: AbortSignal, current: () => boolean, onApproved?: (events: readonly string[]) => void): Promise<boolean> {
   if (signal.aborted || !current()) return false;
   const project = useProjectStore.getState();
   const [rows, space] = await Promise.all([
@@ -26,10 +26,11 @@ export async function reviewExternalExport(signal: AbortSignal, current: () => b
     signal,
     choices: [
       { id: 'review', label: t('delivery.check.openSettings'), testId: 'delivery-review-external' },
-      ...(!blocked ? [{ id: 'proceed', label: t('delivery.check.proceed'), testId: 'delivery-confirm', variant: 'secondary' as const }] : []),
+      ...(!blocked ? [{ id: 'proceed', label: t(report.sounds.length ? 'delivery.check.ignoreSounds' : 'delivery.check.proceed'), testId: 'delivery-confirm', variant: 'secondary' as const }] : []),
     ],
   });
   if (signal.aborted || !current()) return false;
   if (answer === 'review') useUiStore.getState().openExport();
+  if (!blocked && answer === 'proceed') onApproved?.(report.sounds);
   return !blocked && answer === 'proceed';
 }

@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio } from './export-audio';
 import { EXPORT_PRESETS, estimateBytes } from '../../apps/desktop/src/shared/export';
 import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
 
@@ -97,6 +98,7 @@ test('T-EXP-10 十个差别大的模板：各预设导出的大小都落在对�
           return (r as { output: T }).output;
         };
         const { taskId } = await run<{ taskId: string }>('exportTask.start', { preset, quality: 'standard' });
+        await reviewFixtureTaskAudio(page, taskId);
         type Task = { status: string; error: unknown; result: { path: string; frames: number } | null };
         await expect.poll(async () => (await run<Task>('exportTask.get', { taskId })).status, { timeout: 80_000 }).toMatch(/^(done|failed|canceled)$/);
         const task = await run<Task>('exportTask.get', { taskId });

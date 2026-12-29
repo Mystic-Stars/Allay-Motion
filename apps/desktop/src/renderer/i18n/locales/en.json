@@ -455,6 +455,7 @@
       "renderOutOfMemory": "Not enough video memory. Lower the resolution or use Real-time.",
       "renderDeviceLost": "The graphics card stopped rendering. Close other apps that use it, or lower the resolution, then try again.",
       "assetFailed": "A model, structure or texture could not be read. The export was stopped so nothing is missing from the video. Try again.",
+      "soundUnavailable": "Some audio could not play. Relink it or confirm the omission in the export dialog and try again.",
       "templateFailed": "The template failed during export.",
       "templateUnresponsive": "The template stopped responding during export."
     },

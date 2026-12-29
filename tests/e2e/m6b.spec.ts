@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio, startFixtureExport } from './export-audio';
 import { encodeWav } from '../../apps/desktop/src/renderer/audio/wav';
 import { solidPng, tex } from '../unit/helpers/resource-fixtures';
 import { startFakeMojang } from './fake-mojang';
@@ -238,7 +239,22 @@ test.describe('T-EXP-4 端到端', () => {
         await page.getByTestId('topbar-export').click();
         await expect(page.getByTestId('export-dialog')).toBeVisible();
         await page.getByTestId('export-quality-draft').click();
-        await page.getByTestId('export-start').click();
+        await expect(page.getByTestId('export-start')).toBeEnabled({ timeout: 30_000 });
+        if (withPack) {
+          await expect(page.getByTestId('export-sounds-missing')).toHaveCount(0);
+          await page.getByTestId('export-start').click();
+        } else {
+          const missing = page.getByTestId('export-sounds-missing');
+          await expect(missing).toContainText('minecraft:block.stone.place');
+          await expect(missing).toContainText('minecraft:block.stone.break');
+          await page.getByTestId('export-start').click();
+          await expect(page.getByTestId('delivery-confirm')).toBeVisible();
+          expect(readdirSync(out)).toEqual([]);
+          await page.getByTestId('confirm-cancel').click();
+          await expect(page.getByTestId('export-dialog')).toHaveAttribute('data-page', 'settings');
+          expect(readdirSync(out)).toEqual([]);
+          await startFixtureExport(page);
+        }
         await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
         const path = (await page.getByTestId('export-path').textContent())!;
         expect(readdirSync(out)).toHaveLength(1);
@@ -341,11 +357,14 @@ test.describe('M6b 音效库', () => {
       await page.evaluate(() => window.__allayTest!.setParams({ placeSound: 'minecraft:block.composter.fill' }));
       await expect.poll(async () => (await cues(page)).some((c) => c.variant?.file === 'minecraft:test/bell')).toBe(true);
       await waitReady(page);
-      // 经命令直接启动任务（MCP 等）：没取回的音效静音导出，不联网、不卡住
+      // 经命令直接启动任务，明确同意静音后才导出，不在后台偷偷取回。
       const before2 = server.requests.length;
       const started = await page.evaluate(() => window.__allayTest!.dispatch('exportTask.start', { preset: 'prores4444', quality: 'draft' }));
       expect(started.ok).toBe(true);
       const taskId = (started as { ok: true; output: { taskId: string } }).output.taskId;
+      await expect(page.getByTestId('delivery-ignore-sounds')).toBeVisible({ timeout: 30_000 });
+      expect(readdirSync(out)).toEqual([]);
+      await reviewFixtureTaskAudio(page, taskId);
       await expect
         .poll(async () => ((await page.evaluate((id) => window.__allayTest!.dispatch('exportTask.get', { taskId: id }), taskId)) as { output: { status: string } }).output.status, { timeout: 60_000 })
         .toBe('done');

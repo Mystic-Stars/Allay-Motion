@@ -50,6 +50,49 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('T-EXP-PREFLIGHT 交付前检查', () => {
+  it('普通原版缺声一样需要明确确认。多规格共用一次预检，外部调用拒绝时不记同意', async () => {
+    const event = 'minecraft:block.stone.place';
+    const cue = { sound: event, at: 0.5, gain: 1 };
+    checks.cover.mockImplementation(async (_req, _signal, onLoad) => {
+      onLoad({ ...loaded, audioCues: [cue] });
+      return { kind: 'overlay', frameMs: null };
+    });
+    checks.voices.mockResolvedValue({ voices: [], missing: [event], undecodable: [] });
+    const signal = new AbortController().signal;
+    const rows = await inspectDelivery(useProjectStore.getState(), [inspect('prores4444'), inspect('opaque-mp4')], signal, vi.fn());
+    expect(summarizeChecks(rows)).toMatchObject({ sounds: [event], confirm: true, blocked: false, media: [], remote: [], seams: [] });
+    expect(checks.cover).toHaveBeenCalledTimes(1);
+    const accepted = vi.fn();
+    checks.ask.mockResolvedValueOnce(null).mockResolvedValueOnce('proceed');
+    expect(await reviewExternalExport(signal, () => true, accepted)).toBe(false);
+    expect(accepted).not.toHaveBeenCalled();
+    expect(await reviewExternalExport(signal, () => true, accepted)).toBe(true);
+    expect(checks.ask).toHaveBeenCalledTimes(2);
+    expect(accepted).toHaveBeenCalledExactlyOnceWith([event]);
+  });
+  it('事件、变体和选区内曲线静音时不询问。窗内存在音量峰值才需要检查声音文件', async () => {
+    const cue = { sound: 'minecraft:entity.player.hurt', at: 0, gain: 1 };
+    const muted = [
+      { ...cue, gain: 0 }, { ...cue, variant: { volume: 0, file: 'muted' } },
+      { ...cue, gainKeys: [{ t: 0, v: 1 }, { t: 0.4, v: 0 }, { t: 0.7, v: 0 }, { t: 1, v: 1 }] },
+      { ...cue, duration: 0.4 }, { ...cue, at: 0.8 },
+    ];
+    checks.cover.mockImplementation(async (_req, _signal, onLoad) => {
+      onLoad({ ...loaded, audioCues: muted });
+      return { kind: 'overlay', frameMs: null };
+    });
+    const rows = await inspectDelivery(useProjectStore.getState(), [inspect('prores4444')], new AbortController().signal, vi.fn());
+    expect(summarizeChecks(rows)).toMatchObject({ sounds: [], confirm: false, blocked: false });
+    expect(checks.voices).toHaveBeenCalledExactlyOnceWith([]);
+    expect(checks.states).toHaveBeenCalledExactlyOnceWith([], false);
+    const active = { ...cue, gainKeys: [{ t: 0, v: 0 }, { t: 0.5, v: 1 }, { t: 0.6, v: 0 }] };
+    checks.cover.mockImplementationOnce(async (_req, _signal, onLoad) => {
+      onLoad({ ...loaded, audioCues: [...muted, active] });
+      return { kind: 'overlay', frameMs: null };
+    });
+    await inspectDelivery(useProjectStore.getState(), [inspect('prores4444')], new AbortController().signal, vi.fn());
+    expect(checks.voices).toHaveBeenLastCalledWith([active]);
+  });
   it('只展示引擎警告的固定分类，丢弃模板自定义的日志原文', () => {
     expect(visualFallbacks([
       'texture sample:a is missing; a placeholder is used', 'held item not found: sample:b', 'skin example is missing; the default skin is used',

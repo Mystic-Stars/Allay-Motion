@@ -237,6 +237,7 @@ describe('T-EXP-6 FFmpeg 失败', () => {
       'render-out-of-memory': 'renderOutOfMemory',
       'render-device-lost': 'renderDeviceLost',
       'asset-failed': 'assetFailed',
+      'sound-unavailable': 'soundUnavailable',
       'template-failed': 'templateFailed',
       'template-unresponsive': 'templateUnresponsive',
     };

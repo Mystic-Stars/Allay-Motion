@@ -452,6 +452,7 @@
       "renderOutOfMemory": "显存不够。请把分辨率改小，或改用“实时”。",
       "renderDeviceLost": "显卡中断了渲染。请关掉占用显卡的程序，或把分辨率改小再试。",
       "assetFailed": "有模型、结构或贴图没读到。导出已停止，免得画面里缺东西。请重试。",
+      "soundUnavailable": "有声音无法播放。请重新关联声音文件，或在导出面板确认忽略后再试。",
       "templateFailed": "导出时模板出错了。",
       "templateUnresponsive": "导出时模板无响应。"
     },

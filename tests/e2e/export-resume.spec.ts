@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio, startFixtureExport } from './export-audio';
 import { decodePng } from '../../packages/assets/src/png-decode';
 import type { ExportTaskSnapshot } from '../../apps/desktop/src/renderer/features/export/exportTasks';
 import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
@@ -25,6 +26,7 @@ const options = {
 
 async function exportSequence(page: Page, resume: boolean) {
   const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { ...options, resume });
+  await reviewFixtureTaskAudio(page, taskId);
   const get = () => command<ExportTaskSnapshot>(page, 'exportTask.get', { taskId });
   await expect.poll(async () => (await get()).status, { timeout: 30_000 }).toMatch(/^(done|failed|canceled)$/);
   const task = await get();
@@ -59,6 +61,7 @@ test('T-EXP-RESUME 取消清理输出，重启后恢复前缀，逐像素与整�
       await waitReady(page);
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(5));
       const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', options);
+      await reviewFixtureTaskAudio(page, taskId);
       await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(5);
       expect(await command(page, 'exportTask.cancel', { taskId })).toEqual({ status: 'canceled' });
       expect(readdirSync(out)).toEqual([]);
@@ -107,7 +110,8 @@ test('T-EXP-RESUME 页面重新载入中断任务，历史设置可直接回填�
   try {
     await waitReady(page);
     await page.evaluate(() => window.__allayTest!.pauseExportAfter(5));
-    await command(page, 'exportTask.start', options);
+    const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', options);
+    await reviewFixtureTaskAudio(page, taskId);
     await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(5);
     // 不发取消，模拟旧页面无法再应答的情况。主进程必须独立回收编码器和临时文件。
     const loaded = page.waitForEvent('load');
@@ -127,7 +131,7 @@ test('T-EXP-RESUME 页面重新载入中断任务，历史设置可直接回填�
     await expect(page.getByTestId('export-range-first')).toHaveValue('14');
     await expect(page.getByTestId('export-range-last')).toHaveValue('24');
     await expect(page.getByTestId('export-resume-switch')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
     await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 30_000 });
     await expect(page.getByTestId('export-reused')).toContainText(String(records![0]!.frames));
     expect(await page.evaluate(() => window.allay.export.listResumes())).toEqual([]);

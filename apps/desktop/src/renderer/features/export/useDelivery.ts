@@ -9,6 +9,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { askChoice } from '../project/confirm';
 import { ExportOptionsSchema, type ExportOptions } from './exportTasks';
 import { summarizeChecks, useDeliveryChecks, warningSummary } from './preflight';
+import { withReviewedSounds } from './soundApproval';
 
 async function readSpace(): Promise<ExportSpace | null> {
   try {
@@ -35,8 +36,7 @@ export function useDelivery(draft: ExportOptions, queue: ExportOptions[], enable
   const risk = spaceRisk(space, requests);
   const locked = busy || fetching;
   const canStart = !!checks && !report.blocked && !locked && risk !== 'output-full' && risk !== 'temp-full';
-  const reviewContent = report.confirm || report.sounds.some((s) => !s.startsWith('minecraft:'));
-  const needsReview = reviewContent || risk === 'low';
+  const needsReview = report.confirm || risk === 'low';
   const refreshChecks = () => { setError(null); setRefresh((x) => x + 1); };
 
   useEffect(() => {
@@ -76,11 +76,12 @@ export function useDelivery(draft: ExportOptions, queue: ExportOptions[], enable
       setSpace(latest);
       const freshRisk = spaceRisk(latest, requests);
       if (freshRisk === 'output-full' || freshRisk === 'temp-full') return;
-      if (reviewContent || freshRisk === 'low') {
+      if (report.confirm || freshRisk === 'low') {
+        const hasMissingSounds = report.sounds.length > 0;
         const answer = await askChoice({
-          title: t('delivery.check.title'),
+          title: t(hasMissingSounds ? 'delivery.check.soundTitle' : 'delivery.check.title'),
           body: warningSummary(report, freshRisk),
-          choices: [{ id: 'proceed', label: t('delivery.check.proceed'), variant: 'secondary', testId: 'delivery-confirm' }],
+          choices: [{ id: 'proceed', label: t(hasMissingSounds ? 'delivery.check.ignoreSounds' : 'delivery.check.proceed'), variant: 'secondary', testId: 'delivery-confirm' }],
         });
         if (answer !== 'proceed' || !alive.current) return;
       }
@@ -94,7 +95,7 @@ export function useDelivery(draft: ExportOptions, queue: ExportOptions[], enable
         setError(t('delivery.queue.invalid'));
         return;
       }
-      const out = await (cursor ? dispatch('exportTask.batch', { items: options, cursor })
+      const out = await withReviewedSounds(report.sounds, () => cursor ? dispatch('exportTask.batch', { items: options, cursor })
         : queue.length ? dispatch('exportTask.batch', options) : dispatch('exportTask.start', options[0])) as { taskId: string };
       if (alive.current) onStarted(out.taskId);
     } catch {

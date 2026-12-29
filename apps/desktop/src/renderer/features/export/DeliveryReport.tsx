@@ -9,6 +9,7 @@ import { structureIssueText } from '../../engine-host/structure-check';
 import type { ProjectMediaRef } from '../project/media';
 import { formatEstimate } from './labels';
 import type { CheckSummary } from './preflight';
+import { missingSoundNotice } from './soundApproval';
 
 export function DeliveryReport({ report, space, risk, onRefresh, onFetching, onReviewMedia }: {
   report: CheckSummary; space: ExportSpace | null; risk: SpaceRisk; onRefresh(): void; onFetching(active: boolean): void;
@@ -73,7 +74,7 @@ export function DeliveryReport({ report, space, risk, onRefresh, onFetching, onR
       )}
       {sounds.length > 0 && (
         <p className="break-words text-warning" data-testid="export-sounds-missing">
-          {t('delivery.check.silent', { count: sounds.length })} {sounds.slice(0, 5).join(' · ')}{sounds.length > 5 ? '…' : ''}
+          {missingSoundNotice(sounds)}
         </p>
       )}
       {undecodable.length > 0 && <p className="break-words text-warning">{t('delivery.check.undecodable', { n: undecodable.length })} {undecodable.slice(0, 5).join(' · ')}</p>}

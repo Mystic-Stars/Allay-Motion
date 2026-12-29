@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TemplateManifestSchema } from '../../packages/template-sdk/src';
-import type { ExportStartRequest } from '../../apps/desktop/src/shared/export';
+import { EXPORT_PRESETS, type ExportStartRequest } from '../../apps/desktop/src/shared/export';
 import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import { usePreviewStore } from '../../apps/desktop/src/renderer/stores/previewStore';
 import { useUiStore } from '../../apps/desktop/src/renderer/stores/uiStore';
 import { EXPORT_TASK_COMMANDS, MAX_BATCH, getExportTask, openExportVariants, useExportTasks } from '../../apps/desktop/src/renderer/features/export/exportTasks';
 import { setExportGate } from '../../apps/desktop/src/renderer/features/export/exportRunner';
+import { withReviewedSounds } from '../../apps/desktop/src/renderer/features/export/soundApproval';
+import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 
 const engine = vi.hoisted(() => ({
   load: vi.fn(), draw: vi.fn(), dispose: vi.fn(),
   offline: vi.fn(), replay: vi.fn(), available: 0,
+  confirm: vi.fn(), mounted: vi.fn(),
 }));
+vi.mock('../../apps/desktop/src/renderer/features/project/confirm', () => ({ askChoice: engine.confirm, confirmReady: engine.mounted }));
 vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({
   EngineUnresponsiveError: class extends Error {},
   EngineCrashedError: class extends Error {},
@@ -43,13 +47,15 @@ const task = async (input: unknown, cmd = 'exportTask.start') => {
 };
 const settled = () => vi.waitFor(() => expect(useExportTasks.getState().activeId).toBeNull(), { interval: 2 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await initI18n('en');
   vi.resetAllMocks();
+  engine.mounted.mockReturnValue(true);
   cancel.mockResolvedValue(undefined);
   requests.length = written.length = engine.available = 0;
   engine.load.mockResolvedValue({ duration: 1, cutTime: 0.5, warnings: [], audioCues: [{ at: 0, sound: 'voice' }] });
   engine.draw.mockImplementation(async (i: number) => new Uint8Array([i, 0, 0, i === 15 ? 155 : 255]));
-  engine.offline.mockResolvedValue({ wav: null, peakNormalized: false, missing: ['voice'], undecodable: ['voice'] });
+  engine.offline.mockResolvedValue({ wav: null, peakNormalized: false, missing: [], undecodable: [] });
   vi.stubGlobal('window', { allay: { export: {
     start: async (r: ExportStartRequest) => {
       requests.push(r);
@@ -77,8 +83,11 @@ afterEach(() => {
 
 describe('T-EXP-QUEUE 区间、断点和串行导出', () => {
   it('帧号为原片绝对帧，音频取相同时间窗，剪辑点相对文件首帧，保留实际缺声和遮盖情况', async () => {
+    engine.offline.mockResolvedValueOnce({ wav: null, peakNormalized: false, missing: ['voice'], undecodable: ['voice'] });
+    engine.confirm.mockResolvedValueOnce('ignore');
     const id = await task({ range: { first: 12, last: 17 } });
     await settled();
+    expect(engine.confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: expect.stringMatching(/1 unavailable sound event.*voice/) }));
     expect(written).toEqual([[12, 13, 14, 15, 16, 17]]);
     expect(requests[0]).toMatchObject({ cutFrame: 3, totalFrames: 6 });
     expect(engine.offline.mock.calls[0]).toMatchObject([[{ at: 0, sound: 'voice' }], 9600, {}, { from: 0.4, fullLength: 49600 }]);
@@ -104,6 +113,20 @@ describe('T-EXP-QUEUE 区间、断点和串行导出', () => {
     expect(engine.offline.mock.calls[0]![3].batch).toBe(engine.offline.mock.calls[1]![3].batch);
     expect(useProjectStore.getState()).toBe(original);
     expect(useUiStore.getState().exporting).toBe(false);
+  });
+
+  it('T-EXP-QUEUE 同一批的五种格式分别保留画幅、帧率和源帧号，未缺声时不询问', async () => {
+    const sizes = [[1920, 1080, 60], [1080, 1920, 30], [1080, 1080, 24], [2560, 1440, 50], [3840, 2160, 25]] as const;
+    expect(EXPORT_PRESETS).toHaveLength(sizes.length);
+    const items = EXPORT_PRESETS.map((preset, i) => {
+      const [width, height, fps] = sizes[i]!;
+      return { preset, output: { width, height, fps }, range: { first: i, last: i }, fileName: preset };
+    });
+    await task(items, 'exportTask.batch');
+    await settled();
+    expect(requests).toMatchObject(items.map(({ preset, output }) => ({ ...output, preset, totalFrames: 1, suggestedName: preset })));
+    expect(written).toEqual([[0], [1], [2], [3], [4]]);
+    expect(engine.confirm).not.toHaveBeenCalled();
   });
 
   it('批量套用只打开设置，不自动执行。上限、畸形范围和路径参数在创建任务前拦截', async () => {
@@ -197,5 +220,73 @@ describe('T-EXP-QUEUE 区间、断点和串行导出', () => {
     if (mode === 'cancel') expect(getExportTask(id)?.queueStopped).toBe(true);
     if (mode === 'stale') expect(getExportTask(id)?.queueWriteFailed).toBe(true);
     if (mode === 'continue') expect(checkpoint).toHaveBeenLastCalledWith({ ...cursor, next: 4, kind: 'advance' });
+  });
+});
+
+describe('T-EXP-SOUND-APPROVAL 只有本人已确认的事件可以静音交付', () => {
+  const a = 'minecraft:block.stone.place';
+  const b = 'allay_user:imported.voice';
+  const silent = (...missing: string[]) => ({ missing, undecodable: [], wav: null, peakNormalized: false });
+  const job = { preset: 'png-sequence', range: { first: 15, last: 15 } };
+
+  it.each([a, b])('直接调用命令时不能伪造确认。取消后既没有启动编码，也没有写出帧或缓存（%s）', async (event) => {
+    engine.offline.mockResolvedValue(silent(event));
+    for (const bypass of [{ ignoreMissing: true }, { approvedSounds: [event] }, { skipReview: true }]) {
+      await expect(task({ ...job, ...bypass })).rejects.toMatchObject({ code: 'invalid-input' });
+    }
+    let release!: () => void;
+    engine.confirm.mockImplementationOnce(() => new Promise<null>((resolve) => { release = () => resolve(null); }));
+    const id = await task({ ...job, resume: true });
+    await vi.waitFor(() => expect(engine.confirm).toHaveBeenCalledTimes(1), { interval: 2 });
+    expect(engine.confirm.mock.calls[0]![0].body).toContain(event);
+    expect(getExportTask(id)?.status).toBe('preparing');
+    expect(requests).toEqual([]);
+    release();
+    await settled();
+    expect(getExportTask(id)).toMatchObject({ status: 'canceled', written: 0, result: null });
+    expect(requests).toEqual([]);
+    expect(engine.replay).not.toHaveBeenCalled();
+    expect(engine.draw).not.toHaveBeenCalled();
+  });
+
+  it('同一队列的相同缺声只问一次。后来丢失的项需另行确认，不复用给恢复和重试', async () => {
+    engine.offline.mockResolvedValueOnce(silent(a)).mockResolvedValueOnce(silent(a, b)).mockResolvedValue(silent(b, a));
+    engine.confirm.mockResolvedValueOnce('ignore').mockResolvedValueOnce(null);
+    await withReviewedSounds([a], () => task([job, job, job], 'exportTask.batch'));
+    await settled();
+    expect(engine.confirm).toHaveBeenCalledTimes(1);
+    expect(engine.confirm.mock.calls[0]![0].body).toContain(b);
+    expect(engine.confirm.mock.calls[0]![0].body).not.toContain(a);
+    expect(written).toEqual([[15], [15], [15]]);
+    const batch = useExportTasks.getState().batch!;
+    expect(batch.entries.every((entry) => !JSON.stringify(entry.options).includes(a))).toBe(true);
+    const next = await task({ ...job, resume: true });
+    await settled();
+    expect(engine.confirm).toHaveBeenCalledTimes(2);
+    expect(engine.confirm.mock.calls[1]![0].body).toContain(a);
+    expect(engine.confirm.mock.calls[1]![0].body).toContain(b);
+    expect(getExportTask(next)?.status).toBe('canceled');
+    expect(requests).toHaveLength(3);
+  });
+
+  it('没有确认宿主时明确失败。启动参数不合法时不把一次性同意泄漏给下一次任务', async () => {
+    engine.mounted.mockReturnValue(false);
+    engine.offline.mockResolvedValue(silent(a));
+    await expect(withReviewedSounds([a], () => task({ path: 'bad' }))).rejects.toMatchObject({ code: 'invalid-input' });
+    const id = await task(job);
+    await settled();
+    expect(getExportTask(id)).toMatchObject({ status: 'failed', error: { code: 'sound-unavailable' } });
+    expect(engine.confirm).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+  });
+
+  it('撤权或取消可以打断正在等待的缺声确认，用户的迟到回复不会生成文件', async () => {
+    engine.offline.mockResolvedValue(silent(a));
+    engine.confirm.mockImplementationOnce(({ signal }: { signal: AbortSignal }) =>
+      new Promise((resolve) => signal.addEventListener('abort', () => resolve('ignore'), { once: true })));
+    const id = await task(job);
+    await vi.waitFor(() => expect(engine.confirm).toHaveBeenCalledTimes(1), { interval: 2 });
+    expect(await dispatch('exportTask.cancel', { taskId: id })).toEqual({ status: 'canceled' });
+    expect(requests).toEqual([]);
   });
 });

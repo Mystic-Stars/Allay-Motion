@@ -14,6 +14,7 @@ export const EXPORT_ERROR_KEYS: Record<ExportErrorCode, string> = {
   'render-out-of-memory': 'export.errors.renderOutOfMemory',
   'render-device-lost': 'export.errors.renderDeviceLost',
   'asset-failed': 'export.errors.assetFailed',
+  'sound-unavailable': 'export.errors.soundUnavailable',
   'template-failed': 'export.errors.templateFailed',
   'template-unresponsive': 'export.errors.templateUnresponsive',
 };
