@@ -28,7 +28,7 @@ export interface ExportJobOptions {
    * 已经存在时不覆盖，改名时加 “ (2)”（5.2）。
    */
   target: string;
-  /** 绿幕 MP4 的 H.264 编码器（探测结果） */
+  /** MP4 的 H.264 编码器（探测结果） */
   h264Encoder?: string | null;
   /**
    * 有音轨（5.5，M6b）：start() 只做路径检查，等 writeAudio() 交来 WAV 后才启动 FFmpeg（WAV 是 FFmpeg 的输入，要先落盘）。
@@ -89,6 +89,8 @@ export class ExportJob {
   private awaitingAudio: boolean;
   /** 视频预设的临时 WAV；任何结局都删除 */
   private tempWav: string | null = null;
+  /** 退出或取消时等已经开始的 WAV 写入结束，避免清理之后再创建文件或启动子进程。 */
+  private writingAudio: Promise<void> | null = null;
 
   constructor(private readonly opts: ExportJobOptions) {
     this.partial = `${opts.target}.partial`;
@@ -153,18 +155,21 @@ export class ExportJob {
     try {
       if (this.opts.preset === 'png-sequence') {
         // PNG 序列：WAV 另存到同一目录（5.3 ②），随目录一起改名到最终位置
-        await writeFile(join(this.partial, `${basename(this.opts.target)}.wav`), wav);
-        await this.launch(null);
-        return;
+        this.writingAudio = writeFile(join(this.partial, `${basename(this.opts.target)}.wav`), wav);
+      } else {
+        this.tempWav = join(this.opts.tempDir ?? tmpdir(), `allay-mix-${randomUUID()}.wav`);
+        this.writingAudio = writeFile(this.tempWav, wav, { flag: 'wx' });
       }
-      this.tempWav = join(this.opts.tempDir ?? tmpdir(), `allay-mix-${randomUUID()}.wav`);
-      await writeFile(this.tempWav, wav, { flag: 'wx' });
+      await this.writingAudio;
     } catch (error) {
+      if (this.state !== 'running') return;
       await this.cleanup();
       this.state = 'failed';
       throw new ExportJobError({ code: isNotWritable(error) ? 'output-not-writable' : 'ffmpeg-failed', detail: errnoDetail(error) });
+    } finally {
+      this.writingAudio = null;
     }
-    await this.launch(this.tempWav);
+    if (this.state === 'running') await this.launch(this.tempWav);
   }
 
   private async launch(audio: string | null): Promise<void> {
@@ -276,6 +281,7 @@ export class ExportJob {
   async cancel(): Promise<void> {
     if (this.state === 'done' || this.state === 'canceled' || this.state === 'failed') return;
     this.state = 'canceled';
+    if (this.writingAudio) await this.writingAudio.catch(() => undefined);
     await this.abort();
   }
 

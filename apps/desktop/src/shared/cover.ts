@@ -67,3 +67,14 @@ export const CoverSaveIdSchema = z.uuid();
 
 export type CoverSaveError = 'write-failed';
 export type CoverSaveResult = { ok: true; id: string; fileName: string } | { canceled: true } | { ok: false; error: CoverSaveError };
+
+/** 批量写盘前先固定名单。主进程只收不带扩展名的普通文件名，目录由系统对话框指定。 */
+export const MAX_COVER_BATCH = 256;
+export const CoverBatchSchema = z.array(z.strictObject({
+  format: CoverFormatSchema,
+  suggestedName: CoverNameSchema.refine((name) =>
+    !name.startsWith('.') && !name.endsWith('.') && !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\s*(\.|$)/i.test(name) &&
+    new TextEncoder().encode(name).length <= 224, 'invalid batch file name'),
+})).min(1).max(MAX_COVER_BATCH);
+export type CoverBatch = z.infer<typeof CoverBatchSchema>;
+export type CoverBatchResult = { ok: true; id: string } | { canceled: true } | { ok: false; error: CoverSaveError };
