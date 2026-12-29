@@ -1,0 +1,96 @@
+// 对白面板的完整路径。临时资源包只有测试生成的单色皮肤和两段正弦信号，无游戏文件、无外部请求。
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { encodeWav } from '../../apps/desktop/src/renderer/audio/wav';
+import { sampleTrack } from '../../apps/desktop/src/shared/animation/edit';
+import { resolveShared } from '../../apps/desktop/src/shared/animation/resolve';
+import { isKeyed, parseAnimation } from '../../apps/desktop/src/shared/animation/schema';
+import { encodePng } from '../../scripts/mascot-bake/png';
+import { packMcmeta, writeFiles } from '../unit/helpers/resource-fixtures';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
+
+async function dispatch(page: Page, id: string, input?: unknown): Promise<unknown> {
+  const result = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
+  if (!result.ok) throw new Error(id + ' ' + result.message);
+  return result.output;
+}
+
+async function readDoc(page: Page) {
+  const result = await dispatch(page, 'animGet') as { text: string };
+  const parsed = parseAnimation(result.text);
+  if (!parsed.ok) throw new Error(parsed.issues[0]?.message);
+  return parsed.doc;
+}
+
+function fixture(root: string) {
+  const path = join(root, 'speech');
+  const samples = Float32Array.from({ length: 96000 }, (_, i) => i > 30000 && i < 60000 ? 0 : 0.35 * Math.sin(i * 2 * Math.PI * 330 / 48000));
+  writeFiles(path, {
+    'pack.mcmeta': packMcmeta('dialogue'),
+    'assets/minecraft/textures/entity/player/wide/steve.png': encodePng({ width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).fill(255) }),
+    'assets/minecraft/sounds.json': JSON.stringify({ 'test.dialogue': { sounds: ['test/voice'] } }),
+    'assets/minecraft/sounds/test/voice.wav': encodeWav([samples, samples], 48000),
+  });
+  writeFileSync(join(root, 'settings.json'), JSON.stringify({ formatVersion: 1,
+    ui: { onboardingCompleted: true, language: 'zh-CN' },
+    resources: { vanilla: { consent: false, enabled: true, dir: null }, packs: [{ id: 'folder:6b6b6b6b-0000-4000-8000-000000000082', name: 'dialogue', source: { kind: 'folder', path }, enabled: true }] },
+  }));
+}
+
+test('T-ANIM-SPEECH 添加字幕、校对、生成口型并一步撤销', async () => {
+  const dir = makeUserDataDir();
+  fixture(dir);
+  const { app, page } = await launchApp(dir);
+  const ready = () => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30000 });
+  try {
+    await ready();
+    await dispatch(page, 'animNew', { name: 'Dialogue', blank: true });
+    await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-phase', 'idle');
+    const actor = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+    await dispatch(page, 'animUpdateLayer', { layer: actor, fields: { name: '甲' } });
+    await dispatch(page, 'animAddSound', { sound: 'minecraft:test.dialogue', at: 0 });
+    await ready();
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-open-dialogue').click();
+    await page.getByTestId('dialogue-page-import').click();
+    await page.getByTestId('dialogue-srt').fill('1\n00:00:01,000 --> 00:00:00,000\n错位');
+    await expect(page.getByTestId('dialogue-add')).toBeDisabled();
+    const srt = '1\n00:00:00,000 --> 00:00:01,000\n【甲】回来了\n\n2\n00:00:01,000 --> 00:00:02,000\n【甲】你好';
+    await page.getByTestId('dialogue-file').setInputFiles({ name: 'voice.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
+    await page.getByTestId('dialogue-add').click();
+    await page.getByTestId('dialogue-row-caption-1').click();
+    await page.getByTestId('dialogue-text').fill('回来啦');
+    await page.getByTestId('dialogue-update').click();
+    await page.getByTestId('dialogue-all').click();
+    await page.getByTestId('dialogue-style').click();
+    await archiveShot(page, test.info().outputPath('caption-style.png'));
+    await page.getByTestId('dialogue-apply-style').click();
+    const before = await readDoc(page);
+    expect(before.layers[1]).toMatchObject({ text: '回来啦', dialogue: { speaker: actor }, pinned: true });
+    expect(before.layers[2]).toMatchObject({ text: '【甲】你好', dialogue: { speaker: actor }, from: 1, to: 2 });
+    await ready();
+    await page.getByTestId('dialogue-page-lip').click();
+    await expect(page.getByTestId('dialogue-plot')).toBeVisible({ timeout: 15000 });
+    await archiveShot(page, test.info().outputPath('lip-sync.png'));
+    await page.getByTestId('dialogue-sync').click();
+    await expect(page.getByTestId('dialogue-dialog')).toHaveCount(0);
+    await ready();
+    const after = resolveShared(await readDoc(page)).layers[0]!;
+    const track = after.props.mouthOpen;
+    if (!isKeyed(track)) throw new Error('missing mouth keys');
+    expect(track.keys.some((k) => typeof k.v === 'number' && k.v > 0.2)).toBe(true);
+    // 平坦的静音区间只在两头留键。逐帧验证整段保持闭口，区间前后都要有开口。
+    const value = (t: number) => sampleTrack(track, 0, t, () => (x) => x);
+    for (let frame = 42; frame <= 72; frame++) expect(value(frame / 60)).toBe(0);
+    expect(value(0.3)).toBeGreaterThan(0.2);
+    expect(value(1.6)).toBeGreaterThan(0.2);
+    expect(after).toHaveProperty('lipSync');
+    await dispatch(page, 'undo');
+    expect(await readDoc(page)).toEqual(before);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});

@@ -475,6 +475,135 @@ test('T-ANIM-104 三维场景自己的镜头：打开、打关键帧、时间轴
   }
 });
 
+test('T-ANIM-SHOTS 新增机位、独立预览、切镜、拖动、撤销和重开，导出范围无重复帧', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const file = join(dir, 'shots.allay');
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file });
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 2, output: { width: 320, height: 180, fps: 30 } });
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    const box = await dispatch(page, 'animAddLayer', { type: 'block', parent: scene });
+    await dispatch(page, 'animSetKeyframe', { layer: box, prop: 'x', t: 0, v: -100 });
+    await dispatch(page, 'animSetKeyframe', { layer: box, prop: 'x', t: 2, v: 100 });
+    await page.getByTestId('anim-layer').filter({ hasText: /三维场景|3D scene/i }).first().click();
+    await page.getByTestId('anim-scene-camera').click();
+    const original = await doc(page);
+    await seek(page, 1);
+    await ready(page);
+    const wide = await hash(page, 1);
+    await page.getByTestId('anim-shot-toggle').click();
+    await page.getByTestId('anim-shot-framing').click();
+    await page.getByRole('option', { name: /^(全景|Wide shot)$/ }).click();
+    await page.getByTestId('anim-shot-add').click();
+    await expect(page.getByTestId('stage-view-note')).toBeVisible();
+    await expect(page.getByTestId('anim-shot-card')).toHaveCount(1);
+    await ready(page);
+    const side = await hash(page, 1);
+    expect(side).not.toBe(wide);
+    await page.getByTestId('stage-view-note').getByRole('button').click();
+    await expect.poll(() => hash(page, 1)).toBe(wide);
+    await page.getByTestId('anim-shot-preview').click();
+    await page.getByRole('option', { name: /^(机位|Camera) 2$/ }).click();
+    await expect.poll(() => hash(page, 1)).toBe(side);
+    await page.getByTestId('anim-shot-cut').click();
+    await expect(page.getByTestId('stage-view-note')).toHaveCount(0);
+    await expect(page.getByTestId('anim-shot-card').locator('canvas')).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.getByTestId('anim-shot-segment')).toHaveCount(2);
+    const saved = await doc(page);
+    expect(saved.layers.find((l) => l.id === box)).toEqual(original.layers.find((l) => l.id === box));
+    const boundary = page.getByTestId('anim-shot-boundary');
+    await boundary.scrollIntoViewIfNeeded();
+    const r = (await boundary.boundingBox())!;
+    const width = (await page.getByTestId('anim-ruler').boundingBox())!.width;
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width / 2 + width / 6, r.y + r.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await boundary.getAttribute('aria-valuenow'))).toBeCloseTo(40 / 30, 6);
+    expect((await doc(page)).layers.find((l) => l.id === box)).toEqual(original.layers.find((l) => l.id === box));
+    await ready(page);
+    expect(await hash(page, 1)).toBe(wide);
+    await dispatch(page, 'undo');
+    expect(await doc(page)).toEqual(saved);
+    await ready(page);
+    expect(await hash(page, 1)).toBe(side);
+    await boundary.press('ArrowRight');
+    await expect.poll(async () => Number(await boundary.getAttribute('aria-valuenow'))).toBeCloseTo(31 / 30, 6);
+    await dispatch(page, 'undo');
+    await dispatch(page, 'saveProject');
+    await expect(page.getByTestId('project-name')).toHaveText('shots');
+    await dispatch(page, 'newProject');
+    await dispatch(page, 'openProject');
+    await ready(page);
+    expect(await doc(page)).toEqual(saved);
+    expect(await hash(page, 1)).toBe(side);
+    await page.getByTestId('topbar-export').click();
+    await page.getByTestId('export-range').click();
+    await page.getByTestId('export-range-shot-0').click();
+    await expect(page.getByTestId('export-range-hint')).toContainText('0–29');
+    await page.getByTestId('export-range').click();
+    await page.getByTestId('export-range-shot-1').click();
+    await expect(page.getByTestId('export-range-hint')).toContainText('30–60');
+    await expect(page.getByTestId('export-add-shots')).toBeVisible();
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-ANIM-SHOTS-EXPORT 分镜实际导出两份 PNG 序列，拼接后逐帧与全片一致，切点像素与预览相同', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  try {
+    await ready(page);
+    const output = { width: 192, height: 108, fps: 24 };
+    await dispatch(page, 'animNew', { blank: true, duration: 0.25, output });
+    const camera = { type: 'perspective', fov: 40 };
+    const side = { ...camera, motion: { keys: [{ t: 0, x: 500, fov: 40 }] } };
+    const shots = { main: 'A', cameras: [{ id: 'b', name: 'B', camera: side }], cuts: [{ t: 0, camera: 'main' }, { t: 3 / 24, camera: 'b' }] };
+    const text = JSON.stringify({
+      ...(await doc(page)),
+      layers: [
+        { id: 's', name: 'Scene', type: 'group', composite: true, scene3d: true, props: {}, camera, shots },
+        { id: 'box', name: 'Box', type: 'block', parent: 's', block: 'minecraft:stone', size: 320, props: { x: { keys: [{ t: 0, v: -60 }, { t: 0.25, v: 60 }] } } },
+      ],
+    });
+    expect(await dispatch(page, 'animSetText', { text })).toMatchObject({ ok: true });
+    await ready(page);
+    const alpha = (index: number) => page.evaluate(async (i) => (await window.__allayTest!.previewPixel(i / 24, 0.5, 0.5))[3], index);
+    const expected = [await alpha(2), await alpha(3)];
+    expect(expected).toEqual([255, 0]);
+    await page.getByTestId('topbar-export').click();
+    await page.getByTestId('export-preset-png-sequence').click();
+    await page.getByTestId('export-quality-standard').click();
+    await page.getByTestId('export-filename').fill('full');
+    await page.getByTestId('export-queue-add').click();
+    await page.getByTestId('export-add-shots').click();
+    await expect(page.getByTestId('export-queue-item')).toHaveCount(3);
+    await page.getByTestId('export-start').click();
+    await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 40_000 });
+    const files = (dir: string) => readdirSync(join(out, dir)).sort().map((file) => join(out, dir, file));
+    const clips = readdirSync(out).filter((name) => name !== 'full').sort().map(files);
+    const whole = files('full');
+    expect(whole).toHaveLength(7);
+    expect(clips.map((part) => part.length)).toEqual([3, 4]);
+    for (const [i, file] of clips.flat().entries()) expect(readFileSync(file).equals(readFileSync(whole[i]!)), `第 ${i} 帧`).toBe(true);
+    const center: number[] = [];
+    for (const file of [clips[0]!.at(-1)!, clips[1]![0]!]) {
+      await decodeAllRgba(file, output.width * output.height * 4, (rgba) => void center.push(rgba[(54 * 192 + 96) * 4 + 3]!));
+    }
+    expect(center).toEqual(expected);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-ANIM-FEET 踩实步伐：从结构的台阶上走过，两只脚各踩一级、Y 换成关键帧，一步撤销，乱序逐字节一致', async () => {
   test.setTimeout(120_000);
   const dir = makeUserDataDir();
