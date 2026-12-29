@@ -6,6 +6,7 @@ const empty = z.strictObject({});
 const layer = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 /** 和应用里动画的时长上限一致；更长的由宿主拒绝 */
 const MAX_SECONDS = 300;
+const MAX_REVIEW_PAGE = 100;
 const t = z.number().min(0).max(MAX_SECONDS).describe('Seconds');
 const revision = z.int().min(0).describe('Revision returned by the last read or write');
 const fields = z.record(z.string().max(64), z.json());
@@ -183,6 +184,20 @@ const tools = {
     input: z.strictObject({ outline: z.boolean().optional(), layers: z.array(layer).min(1).max(1000).optional() }),
     reply: z.strictObject({ revision, canvas: z.strictObject(canvas), duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }), readOnly: true, maxReply: 5 * 1024 * KIB,
   },
+  review_animation: {
+    description: 'Check the open animation for foot sliding or floating, intersections, off-screen subjects, abrupt cuts, sound timing and missing media. Read-only. No scripts run. Each issue has a zero-based index, at and optional until in main timeline seconds, and relevant layer or sound IDs when available. Use select_layers to locate an issue. Verify estimates (verified=false) with render_frames. An action names a repair the creator can review in the app. This tool never applies it. Offset amount is in milliseconds (positive means late), float in blocks. Page with offset and limit (1–100, default 100). Pass the first revision to detect edits. Check total and the sparse, limited, skippedScript, partialMedia and partialGround flags before drawing conclusions.',
+    input: z.strictObject({ revision: revision.optional(), offset: z.int().nonnegative().optional(), limit: z.int().min(1).max(MAX_REVIEW_PAGE).optional() }),
+    reply: z.strictObject({
+      revision, samples: z.int().nonnegative(), sparse: z.boolean(), limited: z.boolean(), skippedScript: z.boolean(),
+      partialMedia: z.boolean(), partialGround: z.boolean(), total: z.int().nonnegative(),
+      issues: z.array(z.strictObject({
+        index: z.int().nonnegative(), code: z.enum(['slide', 'float', 'body', 'weapon', 'outside', 'jump', 'flash', 'offset', 'lostCue', 'missing', 'changed', 'stale']),
+        at: t, until: t.optional(), layer: layer.optional(), other: layer.optional(), sound: layer.optional(),
+        amount: z.number().optional(), verified: z.boolean(), action: z.enum(['sound', 'plant', 'ground']).optional(),
+      })).max(MAX_REVIEW_PAGE),
+    }),
+    readOnly: true,
+  },
   create_animation: {
     description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
     input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(MAX_SECONDS), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written, destructive: true,
@@ -331,6 +346,13 @@ const HINTS: Record<ErrorCode, string> = {
   timeout: 'The render took too long and was stopped. See issues for what to try.',
 };
 
+const REVIEW_HINTS: Partial<Record<ErrorCode, string>> = {
+  invalid: 'Only revision, offset and limit are accepted. Use nonnegative integers and a limit from 1 to 100.',
+  conflict: 'The animation or assets changed. Start again from offset 0.',
+  timeout: 'Animation review timed out. Try again when the app is less busy.',
+  tooLarge: 'Request fewer issues with a smaller limit.',
+};
+
 // 仅向轨迹提供固定状态。导出启动成功只表示请求已受理，实际进度由 get_export 报告。
 const ERROR_OUTCOMES: Record<ErrorCode, LocalToolOutcome> = {
   inactive: 'denied', busy: 'denied', unavailable: 'denied', invalid: 'denied', conflict: 'denied', unsaved: 'denied', unsupported: 'denied',
@@ -343,7 +365,11 @@ const EXPORT_OUTCOMES: Record<z.infer<typeof Export>['status'], LocalToolOutcome
 export async function callTool(name: ToolName, args: unknown, animation: (action: unknown) => Promise<unknown>, report?: (outcome: LocalToolOutcome) => void) {
   const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues>; revision?: number } = {}) => {
     report?.(ERROR_OUTCOMES[error]);
-    return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error, hint: HINTS[error], ...more }) }] };
+    // 检查接口没有自由文本。连畸形字段名和宿主报错的原文也不回传。
+    const body = name === 'review_animation'
+      ? { error, hint: REVIEW_HINTS[error] ?? HINTS[error], revision: error === 'conflict' ? more.revision : undefined }
+      : { error, hint: HINTS[error], ...more };
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify(body) }] };
   };
   const tool = toolOf(name);
   const input = tool.input.safeParse(args);
