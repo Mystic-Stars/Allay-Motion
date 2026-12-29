@@ -17,10 +17,11 @@ Allay Motion（悦灵动画）是一个桌面应用，给 Minecraft 视频创作
 
 **v1 做**
 
-- 六个内置模板（`04-templates.md` 4.10）。
+- 原始六个内置模板（`04-templates.md` 4.10）与扩展模板库。内置和用户模板都经公开接口加载。动画可引用模板的确切版本作为[可编辑图层](creator/layers.md)。
 - 由参数定义自动生成的属性面板；预设；派生模板；模板包的导入导出；脚本模板。
 - 三层资源栈：自制内置素材、本机原版素材、用户资源包。
-- 导出：透明 MOV、PNG 序列、透明 WebM、绿幕 MP4；运动模糊；音效。
+- 导出：透明 MOV、PNG 序列、透明 WebM、绿幕 MP4、成片 MP4；运动模糊；音效。
+- 2026-12-28 的创作扩展包括本机视频作为素材、动作编排、分镜、录音和字幕编辑、覆盖保存历史、工程打包、区间导出、合成通道、批量队列和可选断点缓存。详见[创作指南](creator/README.md)。
 - 悦灵的加载与反馈系统。
 - 中文和英文；深色和浅色主题。
 - Windows x64 安装包。
@@ -187,7 +188,7 @@ docs/
 | 命名空间 | 方法 |
 |---|---|
 | `app` | `info`（版本、平台、数据目录）、`onOpenFile`（双击关联文件时） |
-| `project` | `create`、`open`、`openRecent`、`save`、`saveAs`、`recents`、`writeRecovery`、`recoveryInfo`、`restoreRecovery`、`discardRecovery`（崩溃恢复，1.9） |
+| `project` | `open`、`openRecent`、`openRequested`、`save`、`saveAs`、`recents`、`versions`、`openVersion`、`writeRecovery`、`recoveryInfo`、`restoreRecovery`、`discardRecovery`（版本与崩溃恢复，1.9），`inspectImages`、`relinkFolder`（[工程素材](project-media.md)），`archive`（[迁移清单与打包](creator/archive.md)） |
 | `templates` | `list`、`read`（manifest 和代码）、`readAsset`、`install`、`installDropped(file)`、`remove`、`exportPackage` |
 | `presets` | `list`、`save`、`remove`、`importFile`、`exportFile` |
 | `resources` | `layers`、`stamp`、`read(path)`、`readMany(paths)`（方块状态、物品定义、方块和物品模型 JSON，见 `docs/structures.md` 4.3）、`readTexture(id)`（贴图 PNG 与同层 `.mcmeta`）、`gameLang()`（桌面端，返回 `{ zh, en }` 两份按前缀筛选的游戏语言表，各自可为 `null`）、`blockNames()`（同一份缓存中的方块名）、`list(prefix)`、`detectMinecraft`、`setVanilla`、`addPack`、`addDroppedPack(file)`、`removeLayer`、`reorder`、`setEnabled`、`onChanged` |
@@ -198,7 +199,7 @@ docs/
 | `structures` | `vanillaPools()`（当前原版基底的 jigsaw 结构及默认深度）、`assemble({structure 或 startPool, seed, depth?, maxSize?})`（存入用户结构库，返回条目和拼装统计，见 `docs/structures.md` 14）、`list`、`info(id)`、`read(id)`（含物品栏，无快照时为 `null`）、`import`、`importDropped(file)`、`remove(id)`、`save(request)`（可传 `inventory` 和 `replaces`）、`rename(id, name)`、`export(id, format)`（主进程弹保存对话框）、`onChanged(cb)`（所有窗口接收已变更的用户 ID，返回取消订阅函数，见 `docs/structures.md` 4.3） |
 | `files` | `pickImage`、`read(ref)`（用户为 `texture` 参数选的图片） |
 | `export` | `start`、`writeFrame`、`writeAudio`、`finish`、`cancel`、`probeEncoders`、`ffmpegInfo` |
-| `cover` | `save(req)`（编码好的 PNG / JPEG 字节，主进程校验文件头、弹保存对话框、原子写入，返回保存 ID 或 `{canceled:true}`）、`reveal(id)`（只认本进程保存过的封面），见 `docs/cover-maker.md` 6 |
+| `cover` | `save(req)` 保存单张 PNG / JPEG，`beginBatch(plan)` 选目录并固定批量清单，`writeBatch(id, req)` 顺序保存下一张，`finishBatch(id)` 收回授权。主进程检查文件头、字节数上限和文件名，原子写入。`reveal(id)` 只认本进程保存过的图片。见 `docs/cover-maker.md` 6 |
 | `cache` | `getThumb`、`putThumb`、`clear`、`usage` |
 | `settings` | `get`、`set`、`onChanged` |
 | `shell` | `showItemInFolder`、`openLink(key)`（只能打开应用内置白名单里的链接） |
@@ -212,6 +213,7 @@ docs/
 ```
 settings.json          设置，包括资源栈的配置和上次选的游戏目录
 recovery/              没保存的工程的副本：current.json 是这次运行写的，previous.json 是上次没有正常退出留下的
+project-history/       覆盖保存前的工程原件，按文件路径区分，每个工程最多 10 版，总计 256 MiB。只存工程数据，打开时作为未保存副本
 presets/               预设
 templates/<id>/<版本>/  用户安装的模板
 packs/                 用户添加的资源包（zip 按内容哈希命名）
@@ -227,7 +229,8 @@ logs/
 - `skin` 参数把来源、模型及用户皮肤的内容哈希存入工程，图片保存在本机皮肤库。打开时 `missingSkins` 列出缺失的 `{key, id}`（含动画参数默认值）；保留引用，显示时可用同模型的默认皮肤，重新导入原图即可恢复。旧工程仍按原版本读取。
 - 所有 JSON 文件都带 `formatVersion`，写入采用“先写临时文件再改名”。工程文件和恢复文件在改名之前先落盘。
 - **关闭前确认**：有没保存的改动、导出还在进行、结构编辑器里有没存的东西时，关窗口、退出和安装更新都先问用户（`06-ui-design.md` 6.4）。主进程请界面弹对话框，5 秒没有回音就改用系统对话框，可以强制关闭。
-- **崩溃恢复**：有没保存的改动时，停手 2 秒（一直不停手时最多 15 秒）把工程写到 `recovery/current.json`，内容和工程文件相同，外加原文件的路径。保存、换工程、正常退出时删掉。启动时它还在，说明上次没有正常退出，改名为 `previous.json` 并问用户要不要恢复；用户没回答之前不删。
+- **崩溃恢复**。有没保存的改动时，停手 2 秒（一直不停手时最多 15 秒）写入 `recovery/current.json`。启动时先校验，再改名为 `previous.json` 并询问用户。支持两份更早的待处理记录。写入发出后等待落盘回执，失败保留旧稿、提示重试，并阻止错误页直接重新载入。恢复工程后，直到新的恢复副本写入成功才清除旧副本。正常保存、换工程或退出清掉当前副本。
+- **保存历史**。按工程原路径分组。覆盖已存在的工程前把完整原文件原子写入本机历史，失败则原件不动。历史副本重新打开后是无句柄的未保存工程。外部素材按当时保存的引用和本机授权读取。界面从来不接收历史文件路径。
 
 工程文件 `.allay`（JSON）：
 
@@ -247,7 +250,7 @@ logs/
 ```
 
 - `params` 只存与默认值不同的项。
-- `files` 记录 `texture` 参数里 `file:` 引用对应的本机路径；文件丢失时该参数回到默认值并提示。
+- `files` 记录 `texture` 参数里 `file:` 引用对应的本机路径。文件失联或缺少本机授权时保留离线引用，未获得权限前不读外部路径。参见[工程素材与离线重连](project-media.md)。
 - `resourceHint` 只是记一笔保存时启用了哪些层。打开工程时如果当前资源栈不同，提示一次，不自动改动资源栈。
 - 引用的模板没有安装时，工程打不开，并说明缺哪个模板。
 
@@ -262,6 +265,7 @@ logs/
 | `pnpm test:engine:templates` | 只跑内置模板的引擎测试（`tests/engine/templates.spec.ts`），CI 的“模板引擎测试”作业用它 |
 | `pnpm test:engine:stress` | 内置模板的全帧全量压力测试（设 `ALLAY_TPL_STRESS=1` 跑上一条）；不在 `pnpm check` 和日常 CI 里，按需手动运行 |
 | `pnpm test:export` | 导出的编码与回读测试（需要 FFmpeg） |
+| `pnpm review:export [输出父目录]` | 离线生成各导出预设的同源样片、回读结果与剪辑软件验收表，见 [导入兼容性验收](creator/encode.md) |
 | `pnpm test:website` | 构建官网并跑冒烟测试 |
 | `pnpm test:e2e` | Playwright 驱动 Electron 的端到端测试 |
 | `pnpm check:provenance` / `pnpm check:licenses` | 素材来源登记检查 / 依赖许可检查 |

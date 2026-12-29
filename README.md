@@ -14,6 +14,10 @@
 - **模板丰富，一键应用与深度自定义**
 - **开发者积极维护，使用不降智的前沿AI**
 
+## 创作指南
+
+从[创作流程与功能入口](docs/creator/README.md)查找模板图层、多机位、角色动作、录音与字幕、可迁移工程、封面和批量导出。旧工程建议先另存副本，保留原来的本机素材。
+
 ## 从源码构建
 
 构建前请确保本机已安装 **Node 24+** 和 **pnpm 12**。支持 Windows（x64）和 macOS 12 及更新（Apple 芯片与 Intel）；macOS 上 `pnpm ffmpeg:fetch` 会从官方源码编译 FFmpeg，需要 Xcode 命令行工具和 `pkg-config`，Intel 机器另需 `nasm`，耗时约十几分钟。
