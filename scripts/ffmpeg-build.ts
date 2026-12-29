@@ -2,16 +2,16 @@
 // 单独成文件：pnpm ffmpeg:fetch 用它下载和校验，第三方许可清单（scripts/third-party.ts）用它写明来源和版本。
 export const FFMPEG_BUILD = {
   repo: 'FFmpeg-Builds/FFmpeg-Builds',
-  tag: 'autobuild-2026-12-16-13-58',
-  asset: 'ffmpeg-n9.1-53-gc00b149001-win64-lgpl-9.1.zip',
+  tag: 'autobuild-2026-12-29-12-42',
+  asset: 'ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-9.1.zip',
   /** 与发布页 checksums.sha256 里的值一致 */
-  sha256: 'c651731d7fc9cb04d51140dad9e2b4c24fbef58d9cfb5bdffba82c61347b5f5a',
+  sha256: '6d65e737cd787348bf4870809f5d23c45216ce3a6f48c4096533d6311b2bac44',
   /** zip 里的顶层目录 */
-  root: 'ffmpeg-n9.1-53-gc00b149001-win64-lgpl-9.1',
+  root: 'ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-9.1',
   platform: 'win32-x64',
   /** FFmpeg 本身的版本（git describe）和提交：取得对应源码用 */
-  version: 'n9.1-53-gc00b149001',
-  commit: 'c00b149001',
+  version: 'n9.1-69-g8cae55430e',
+  commit: '8cae55430e',
 } as const;
 
 /**
