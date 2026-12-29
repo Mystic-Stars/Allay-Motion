@@ -9,6 +9,7 @@ const notes: Record<QualityCode, string> = {
   weapon: 'A weapon center or grip appears inside a torso. Check arm pose and depth.',
   outside: 'The projected bounds appear entirely outside the camera. Check framing.',
   jump: 'Camera keys change sharply within two frames. Check whether the cut is intentional.',
+  flash: 'An intervening shot lasts at most two frames before returning to the same camera. Review both cuts.',
   offset: 'The linked sound starts at a different time from its planned event.',
   lostCue: 'The planned event has no corresponding sound clip.',
   stale: 'Foot contact inputs have changed. Review the generated contact range before recalculating.',

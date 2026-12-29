@@ -40,11 +40,12 @@ function uprightUnit(l: ResolvedLayer, frame: LayerFrame, t: number, ease: EaseE
 }
 
 export function personAt(l: Role, frame: LayerFrame, t: number, ease: EaseEval): Person | null {
-  if (!hasLimbs(l) || (l.type === 'player' ? l.crouch : l.baby || l.controls) || l.sway || l.ik?.settle || propValue(l, 'fall', t, ease) > 0.02) return null;
+  const activeFoot = (l.ik?.rightFoot && propValue(l, 'rightFootIk', t, ease) > 0) || (l.ik?.leftFoot && propValue(l, 'leftFootIk', t, ease) > 0);
+  if (!hasLimbs(l) || (l.type === 'player' ? l.crouch : l.baby || l.controls) || l.sway || (l.ik?.settle && activeFoot) || propValue(l, 'fall', t, ease) > 0.02) return null;
   const unit = l.size * uprightUnit(l, frame, t, ease);
   if (!(unit > 0)) return null;
   const body: Person = { layer: l, center: position(l, frame, t, ease), unit, grips: [] };
-  if (!l.ik?.rightFoot && !l.ik?.leftFoot) {
+  if (!activeFoot) {
     body.feet = [limbAt(l, 'rightFoot', t, ease), limbAt(l, 'leftFoot', t, ease)];
   }
   if (l.type === 'player' && l.items) for (const hand of ['mainHand', 'offHand'] as const) {
@@ -85,9 +86,9 @@ export function slideDistance(a: Person, b: Person): number {
 }
 
 /** 同一结构实际画出的朝上表面。两脚都有支撑面且都离地时才报告，避开台阶边和洞口。 */
-export function groundGap(person: Person, floors: readonly Floor[]): number | null {
+export function groundGap(person: Person, floors: readonly Floor[]): { gap: number; level: boolean } | null {
   if (!person.feet || !floors.length) return null;
-  let gap = Infinity;
+  let gap = Infinity, farthest = -Infinity;
   for (const foot of person.feet) {
     if (Math.abs(foot[1] - sole(person)) > 0.1 * person.unit) return null;
     let best = -Infinity;
@@ -103,8 +104,10 @@ export function groundGap(person: Person, floors: readonly Floor[]): number | nu
     }
     if (!Number.isFinite(best)) return null;
     gap = Math.min(gap, (foot[1] - best) / person.unit);
+    farthest = Math.max(farthest, (foot[1] - best) / person.unit);
   }
-  return gap;
+  // 即使只用了一份结构，两只脚也可能在不同台阶上。此时用常量 Y 无法同时让两脚落地。
+  return { gap, level: farthest - gap < 0.01 };
 }
 
 export const torsosOverlap = (a: Person, b: Person) =>

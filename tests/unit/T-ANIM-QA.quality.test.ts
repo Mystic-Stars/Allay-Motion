@@ -40,7 +40,7 @@ describe('T-ANIM-QA 本地质量检查', () => {
     const animation = doc([role]);
     const before = structuredClone(animation);
     const a = scan(animation);
-    expect(a.issues).toEqual([expect.objectContaining({ code: 'slide', layer: 'a', repair: { type: 'plant' } })]);
+    expect(a.issues).toMatchObject([{ code: 'slide', layer: 'a', repair: { type: 'plant', affected: { from: 0, to: 2 } } }]);
     expect(a).toEqual(scan(animation));
     expect(animation).toEqual(before);
     expect(codes(doc([{ ...role, ik: { leftFoot: {} } }]))).toEqual([]);
@@ -112,12 +112,45 @@ describe('T-ANIM-QA 本地质量检查', () => {
     expect(codes(doc([scene, out], { script: { code: 'throw new Error()' } }))).toEqual([]);
   });
 
+  it('同一角色两次持续出画可分别定位，运动镜头背后也检查，隐藏区间不计', () => {
+    const x = { keys: [{ t: 0, v: 3000, ease: 'hold' }, { t: 0.6, v: 0, ease: 'hold' }, { t: 1, v: -3000 }] };
+    expect(scan(doc([{ ...p, props: { x } }])).issues).toMatchObject([
+      { code: 'outside', at: 0, layer: 'a' }, { code: 'outside', at: 1, layer: 'a' },
+    ]);
+    const camera = { type: 'perspective', fov: 50, motion: { keys: [{ t: 0, fov: 50 }] } };
+    const behind = { ...p, parent: 'g', props: { z: 4000 } };
+    const parent = { id: 'g', type: 'group', name: 'Parent', from: 0.5, to: 1.5 };
+    expect(scan(doc([parent, behind], { camera })).issues).toMatchObject([{ code: 'outside', at: 0.5, layer: 'a' }]);
+    expect(scan(doc([parent, { ...behind, from: 1.6 }], { camera })).issues).toEqual([]);
+  });
+
+  it('脚底支撑面不在同一高度或只检查局部时不建议整层落地', () => {
+    const block = (h: number) => ({
+      parts: [{ choices: [{ weight: 1, quads: [{ dir: 'up', pos: [0, h, 0, 0, h, 1, 1, h, 1, 1, h, 0] }] }] }], fluid: null,
+    }) as unknown as BakedBlock;
+    const floor: GroundStructure = { data: { size: [2, 1, 1], blocks: new Uint16Array([1, 2]) } as unknown as StructureData, baked: [null, block(1), block(0.5)] };
+    const structures = new Map([['floor', floor]]);
+    const d = doc([scene, { id: 'floor', type: 'structure', name: 'Floor', structure: 'minecraft:test', size: 100, parent: 'set', props: { y: -250 } }, { ...p, parent: 'set' }]);
+    const uneven = scan(d, { structures }).issues[0]!;
+    expect(uneven.code).toBe('float');
+    expect(uneven.repair).toBeUndefined();
+    floor.data.blocks.fill(1);
+    expect(scan(d, { structures }).issues[0]?.repair).toMatchObject({ type: 'ground', y: -50 });
+    expect(scan(d, { structures, range: { from: 0.75, to: 1.75 } }).issues[0]?.repair).toBeUndefined();
+  });
+
   it('镜头突变排除有意的分镜切换，非活动机位和缓慢变焦', () => {
     const cam = (t: number) => ({ type: 'perspective', fov: 45, motion: { keys: [{ t: 0, fov: 45 }, { t, yaw: 90, fov: 45 }] } });
     expect(codes(doc([], { camera: cam(1 / 30) }))).toEqual(['jump']);
     expect(codes(doc([], { camera: cam(1) }))).toEqual([]);
     const world = { ...scene, camera: cam(1 / 30), shots: { main: 'Main', cameras: [{ id: 'b', name: 'B', camera: cam(1 / 30) }], cuts: [{ t: 0, camera: 'main' }, { t: 1 / 30, camera: 'b' }] } };
     expect(codes(doc([world]))).toEqual([]);
+    const cuts = [{ t: 0, camera: 'main' }, { t: 0.5, camera: 'b' }, { t: 0.55, camera: 'main' }];
+    const flash = { ...world, camera: cam(1), shots: { ...world.shots, cuts } };
+    expect(scan(doc([flash])).issues).toMatchObject([{ code: 'flash', at: 0.5, until: 0.55, layer: 'set' }]);
+    expect(codes(doc([flash], { cutTime: 0.53 }))).toEqual([]);
+    expect(codes(doc([{ ...flash, hidden: true }]))).toEqual([]);
+    expect(codes(doc([{ ...flash, shots: { ...flash.shots, cuts: [...cuts.slice(0, 2), { t: 1, camera: 'main' }] } }]))).toEqual([]);
   });
 
   it('事件按同一编号匹配，排除短于一帧的偏移、静音和独立环境声；保留手工调整', () => {
@@ -152,6 +185,25 @@ describe('T-ANIM-QA 本地质量检查', () => {
     expect(notes[0]).toMatch(/Estimate.* · a · /);
     expect(notes[0]).not.toMatch(/private/i);
     expect(frameQualityNotes(animation, issues, [0.2], 0)).toEqual([]);
+  });
+
+  it('同一素材在多个图层上各列一次，通过普通父级、合成偏移和时间重映射寻找实际入点', () => {
+    const media: ProjectMediaItem[] = [{
+      kind: 'skin', id: 'not-shared', name: 'Secret', status: 'missing',
+      uses: ['a', 'a', 'b', 'hidden'].map((layerId) => ({ layerId, label: 'not-shared' })),
+    }];
+    const d = doc([
+      { type: 'group', name: 'G', id: 'group', composite: true, offset: 0.5 },
+      { type: 'group', name: 'Late', id: 'late', parent: 'group', from: 0.25 },
+      { ...p, parent: 'late' },
+      { type: 'group', name: 'Delay', id: 'delay', composite: true, remap: { keys: [{ t: 0, v: 0 }, { t: 2, v: 1 }] } },
+      { ...p, id: 'b', parent: 'delay', from: 0.5 },
+      { type: 'group', id: 'off', name: 'Off', hidden: true },
+      { ...p, id: 'hidden', parent: 'off' },
+    ]);
+    expect(scan(d, { media }).issues).toMatchObject([
+      { code: 'missing', at: 0.75, layer: 'a' }, { code: 'missing', at: 1, layer: 'b' },
+    ]);
   });
 
   it('长片有明确采样预算，缩小工作区恢复密集检查', () => {

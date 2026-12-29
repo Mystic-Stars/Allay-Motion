@@ -5,7 +5,7 @@ import { compositionPath, insideClock } from './composition-time';
 import type { EaseEval } from './edit';
 import type { GroundStructure } from './ground';
 import { floorAt, groundGap, inTorso, personAt, slideDistance, torsosOverlap, weaponAt, type Floor, type Person, type Weapon } from './quality-pose';
-import { hasSolo, mediaIssues, timelineIssues, type QualityIssue, type QualityRange } from './quality-timeline';
+import { hasSolo, mediaIssues, qualityClock, timelineIssues, type QualityIssue, type QualityRange } from './quality-timeline';
 import { resolveShared } from './resolve';
 import type { AnimationDoc, Layer } from './schema';
 import { cameraDistance, corners, layerFrames, stageSize, type LayerFrame } from './stage-geometry';
@@ -24,6 +24,9 @@ export interface QualityReport {
   sparse: boolean;
   skippedScript: boolean;
   limited: boolean;
+  uncheckedFeet: number;
+  /** 落地复查需要两脚确实都有等高支撑面。不能只凭浮空提示消失判定已落地。 */
+  contacts: Map<string, number[]>;
 }
 export interface QualityOutput { width: number; height: number; fps: number }
 
@@ -70,7 +73,7 @@ interface Space {
 }
 type Mark = (issue: QualityIssue, minSeconds: number) => void;
 
-/** 同一对对象只提一次。短暂的交错、挥击接触不提示。 */
+/** 短暂的交错、挥击接触不提示。 */
 function intersections({ players, weapons, scene }: Space, at: number, mark: Mark) {
   for (const [i, a] of players.entries()) {
     const layer = a.layer.id;
@@ -89,17 +92,26 @@ function intersections({ players, weapons, scene }: Space, at: number, mark: Mar
 const still = (l: Layer) => !l.links && !l.path && !l.attach && Object.values(l.props).every((v) => typeof v === 'number');
 
 /** 不替换任何手填的脚部目标、Y 轨或参数。踩实只在平地且还没编辑过腿部时提供。 */
-function footRepair(l: Layer, sceneHasGround: boolean, duration: number): boolean {
-  if (l.type !== 'player' || l.locked || l.links || l.ik || l.contacts || l.overlays || l.motionClips || l.sway || l.speed <= 0 || sceneHasGround) return false;
-  if (l.action !== 'walk' && l.action !== 'run') return false;
-  if (Object.keys(l.props).some((p) => /^(?:(?:left|right)(?:Foot|Leg|Knee)|fall|rot[ZX]|scale[XYZ]|stretch)/.test(p))) return false;
-  return (l.props.y === undefined || typeof l.props.y === 'number') && ((l.to ?? duration) - (l.from ?? 0)) * l.speed * (l.action === 'run' ? 1.65 : 1) < 65;
+function footRepair(l: Layer, issue: QualityIssue, range: QualityRange, duration: number): QualityIssue['repair'] {
+  if (l.type !== 'player' || l.locked || l.links || l.ik || l.contacts || l.overlays || l.motionClips || l.sway || l.speed <= 0) return;
+  if ((l.action !== 'walk' && l.action !== 'run') || (l.path && !l.path.flat)) return;
+  if (Object.keys(l.props).some((p) => /^(?:(?:left|right)(?:Foot|Leg|Knee)|fall|rot[ZX]|scale[XYZ]|stretch)/.test(p))) return;
+  if ([l.props.y, l.props.scale].some((p) => p !== undefined && typeof p !== 'number')) return;
+  const rate = l.speed * (l.action === 'run' ? 1.65 : 1);
+  // 只给这一段滑步加上前后各半个步态周期。为求解器的 0.12 秒渐入渐出留出空间，绝不越过选区。
+  const start = l.from ?? 0, end = Math.min(duration, l.to ?? duration);
+  const pad = Math.min(0.6, 0.5 / rate);
+  const affected = { from: Math.max(start, range.from, issue.at - pad), to: Math.min(end, range.to, (issue.until ?? issue.at) + pad) };
+  const from = affected.from <= start ? start : Math.ceil((affected.from + 0.1201) * 1e4) / 1e4;
+  const to = affected.to >= end ? end : Math.floor((affected.to - 0.1201) * 1e4) / 1e4;
+  if (to - from < 0.15 || (to - from) * rate >= 65) return;
+  return { type: 'plant', from, to, affected };
 }
 
-/** 聚合连续的抽样，取每个对象每类问题持续最久的一次。 */
-function occurrences() {
+/** 连续抽样合并，隔开的事件单独定位。同一步态相邻的滑步合并。稀疏抽样不能认定窗口之间已经恢复。 */
+function occurrences(sparse: boolean) {
   const current = new Map<string, { start: QualityIssue; last: number }>();
-  const longest = new Map<string, QualityIssue>();
+  const groups = new Map<string, QualityIssue[]>();
   const mark: Mark = (issue, minSeconds) => {
     const key = issue.code + '/' + issue.layer + '/' + (issue.other ?? '');
     let run = current.get(key);
@@ -110,10 +122,16 @@ function occurrences() {
     run.last = issue.at;
     const span = issue.at - run.start.at;
     if (span + 1e-6 < minSeconds) return;
-    const old = longest.get(key);
-    if (!old || span > (old.until ?? old.at) - old.at) longest.set(key, { ...run.start, until: issue.at });
+    const matches = groups.get(key) ?? [];
+    const previous = matches.at(-1);
+    if (previous && (run.start.at === previous.at || (!sparse && issue.code === 'slide' && run.start.at - (previous.until ?? previous.at) <= 0.5))) {
+      previous.until = issue.at;
+    } else if (sparse && previous) {
+      if (span > (previous.until ?? previous.at) - previous.at) matches[0] = { ...run.start, until: issue.at };
+    } else matches.push({ ...run.start, until: issue.at });
+    groups.set(key, matches);
   };
-  return { mark, longest };
+  return { mark, groups };
 }
 
 export function* inspectAnimation(doc: AnimationDoc, output: QualityOutput, ease: EaseEval, options: QualityOptions = {}): Generator<number, QualityReport> {
@@ -121,9 +139,9 @@ export function* inspectAnimation(doc: AnimationDoc, output: QualityOutput, ease
   const duration = resolved.duration;
   const range = options.range ?? { from: 0, to: duration };
   const { samples, sparse } = sampleTimes(range, resolved.layers.length, options.times);
-  const issues = [...mediaIssues(doc, output.fps, ease, options.media ?? []), ...timelineIssues(doc, output.fps, range)];
+  const issues = [...mediaIssues(doc, output.fps, ease, options.media ?? []), ...timelineIssues(doc, output.fps, range, ease)];
   const skippedScript = !!doc.script?.code.trim();
-  const report = { issues, samples: 0, sparse: false, skippedScript, limited: false };
+  const report = { issues, samples: 0, sparse: false, skippedScript, limited: false, uncheckedFeet: 0, contacts: new Map<string, number[]>() };
   if (!skippedScript) {
     const index = new Map(doc.layers.map((l, i) => [l.id, i]));
     const solo = hasSolo(doc);
@@ -143,24 +161,29 @@ export function* inspectAnimation(doc: AnimationDoc, output: QualityOutput, ease
         parents.push(parent);
         id = p.parent;
       }
-      return [{ l, i, path, parents, scene: scene?.scene3d ? scene : null }];
+      return [{ l, i, path, parents, chain: parents.map((p) => doc.layers[p]!).reverse(), scene: scene?.scene3d ? scene : null }];
     });
     const editable = new Set(candidates.filter((c) => !c.parents.some((i) => doc.layers[i]!.locked) && !c.path.some((p) => p.remap || p.offset)).map((c) => c.l.id));
     const bases = new Map<string, number>();
     for (const c of candidates) if (c.scene && (c.l.type === 'structure' || c.l.type === 'block')) bases.set(c.scene.id, (bases.get(c.scene.id) ?? 0) + 1);
     const stage = stageSize(output);
     const cameraZ = cameraDistance(resolved, stage.height);
-    const { mark, longest } = occurrences();
+    const { mark, groups } = occurrences(sparse);
+    const canPlant = new Set(candidates.filter((c) => editable.has(c.l.id) && (!c.scene || !bases.has(c.scene.id))).map((c) => c.l.id));
+    const uncheckedFeet = new Set<string>();
     const history = new Map<string, { t: number; person: Person }>();
     report.sparse = candidates.length > 0 && sparse;
     if (candidates.length) for (const [n, at] of samples.entries()) {
       report.samples++;
       const frames = layerFrames(resolved, at, ease, stage.height, true);
       const spaces = new Map<string | undefined, Space>();
-      for (const { l, i, path, scene, parents } of candidates) {
+      for (const { l, i, path, scene, parents, chain } of candidates) {
         const f = frames[i]!;
-        if (!f.visible || f.opacity < 0.2 || (solo && !f.solo) || parents.some((p) => frames[p]!.opacity < 0.2)) continue;
-        const behind = cameraZ !== null && !f.plane && f.z - Math.max(f.halfH, f.halfW) > cameraZ;
+        if (f.opacity < 0.2 || (solo && !f.solo) || parents.some((p) => frames[p]!.opacity < 0.2)) continue;
+        // 舞台选框会隐藏镜头背面的对象。先核对出入点和上级时钟，区分主动隐藏与镜头背面。
+        const depth = f.plane?.depth ?? (cameraZ === null ? Infinity : cameraZ - f.z);
+        const behind = depth < -Math.hypot(f.halfH, f.halfW) * Math.max(Math.hypot(f.world.a, f.world.b), Math.hypot(f.world.c, f.world.d));
+        if (!f.visible && !(behind && qualityClock(chain, doc.layers[i]!, at, ease) !== null)) continue;
         const isOff = l.type !== 'structure' && (behind || outside(f, stage));
         if (isOff) {
           mark({ code: 'outside', at, layer: l.id }, 0.45);
@@ -176,6 +199,7 @@ export function* inspectAnimation(doc: AnimationDoc, output: QualityOutput, ease
         if (l.type === 'player' || l.type === 'entity') {
           if (space.players.length >= MAX_PAIRS_PER_AXIS) { report.limited = true; continue; }
           const p = personAt(l, f, t, ease);
+          if (!p?.feet) uncheckedFeet.add(l.id);
           if (p) space.players.push(p);
         } else if ((l.type === 'structure' || l.type === 'block') && scene && !cell.has(l.id)) {
           const surface = options.structures?.get(l.id);
@@ -198,23 +222,35 @@ export function* inspectAnimation(doc: AnimationDoc, output: QualityOutput, ease
           const prev = history.get(layer);
           history.set(layer, { t: at, person: p });
           if (!prev || at - prev.t > 1.25 / RATE) continue;
-          const gap = groundGap(p, space.floors);
+          const evidence = groundGap(p, space.floors);
+          const gap = evidence?.gap ?? null;
+          if (evidence?.level && Math.abs(evidence.gap) <= 0.01) {
+            const times = report.contacts.get(layer) ?? [];
+            times.push(at);
+            report.contacts.set(layer, times);
+          }
           if (gap !== null && gap >= 0.2 && gap < 4 && Math.abs(p.center[1] - prev.person.center[1]) < 0.025 * p.unit) {
             const floor = space.floors[0]?.layer;
-            const canLower = editable.has(layer) && !source.locked && source.type === 'player' && !source.ik && !source.contacts && !source.motionClips && !source.overlays && (source.action === 'idle' || source.action === 'still') &&
+            const canLower = evidence?.level && editable.has(layer) && !source.locked && source.type === 'player' && !source.ik && !source.contacts && !source.motionClips && !source.overlays && (source.action === 'idle' || source.action === 'still') &&
               still(source) && space.scene && bases.get(space.scene) === 1 && floor && still(floor) &&
-              (floor.from ?? 0) <= (source.from ?? 0) && (floor.to ?? duration) >= (source.to ?? duration) &&
+              Math.max(floor.from ?? 0, range.from) <= (source.from ?? 0) && Math.min(floor.to ?? duration, range.to) >= Math.min(duration, source.to ?? duration) &&
               !Object.keys(source.props).some((k) => /(?:Leg|Knee|Foot|^rot[ZX])/.test(k));
             mark({ code: 'float', at, layer, amount: gap, ...(canLower && { repair: { type: 'ground' as const, y: p.center[1] - gap * p.unit } }) }, 0.42);
           } else if ((gap === null || Math.abs(gap) < 0.12) && slideDistance(prev.person, p) >= 0.125) {
-            const canPlant = editable.has(layer) && footRepair(source, !!space.scene && bases.has(space.scene), duration);
-            mark({ code: 'slide', at, layer, ...(canPlant && { repair: { type: 'plant' as const } }) }, 0.08);
+            mark({ code: 'slide', at, layer }, 0.08);
           }
         }
       }
       yield (n + 1) / samples.length;
     }
-    issues.push(...longest.values());
+    report.uncheckedFeet = uncheckedFeet.size;
+    for (const matches of groups.values()) for (const issue of matches) {
+      if (issue.code === 'slide' && issue.layer && canPlant.has(issue.layer)) {
+        const repair = footRepair(doc.layers[index.get(issue.layer)!]!, issue, range, duration);
+        if (repair) issue.repair = repair;
+      }
+      issues.push(issue);
+    }
   }
   issues.sort((a, b) => a.at - b.at);
   return report;

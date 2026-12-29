@@ -32,6 +32,7 @@ test('T-ANIM-QA 在工作区检查构图、修正和撤销声音偏移、给授�
     const ready = () => page.waitForFunction(() => window.__allayTest?.previewUpToDate(), undefined, { timeout: 30_000 });
     await ready();
     await command(page, 'animNew', { blank: true, duration: 4, output: { width: 480, height: 270, fps: 30 } });
+    const read = async () => AnimationDocSchema.parse(JSON.parse((await command(page, 'animGet') as { text: string }).text));
     const plan = { ...defaultDuel(0), markers: false };
     const cues = eventCues(plan).filter((c) => c.sound);
     const sounds = cues.map((c, i) => ({ id: 'event-1-' + c.key, at: c.at + (i ? 0 : 0.1), sound: c.sound }));
@@ -50,6 +51,11 @@ test('T-ANIM-QA 在工作区检查构图、修正和撤销声音偏移、给授�
     const dialog = page.getByTestId('quality-dialog');
     await expect(dialog.getByTestId('qa-outside')).toContainText('Hidden name');
     await expect(dialog.getByTestId('qa-offset')).toContainText('100');
+    const outside = await dialog.getByTestId('qa-outside').getAttribute('data-index');
+    await dialog.getByTestId('qa-search').fill('#' + outside);
+    await expect(dialog.getByTestId('qa-outside')).toBeVisible();
+    await expect(dialog.getByTestId('qa-offset')).toHaveCount(0);
+    await dialog.getByTestId('qa-search').fill('');
     await page.screenshot({ path: test.info().outputPath('qa.png') });
     await dialog.getByTestId('qa-range-work').click();
     // 素材核对始终针对整片。测试包只有方块，缺失音效每种保留一项。
@@ -61,10 +67,21 @@ test('T-ANIM-QA 在工作区检查构图、修正和撤销声音偏移、给授�
     await expect(dialog.getByTestId('qa-empty')).toBeVisible();
     await dialog.getByTestId('qa-range-full').click();
     await dialog.getByRole('button', { name: '对齐音效' }).click();
+    await expect(dialog.getByTestId('qa-offset')).toContainText(sounds[0]!.at.toFixed(3));
+    await expect(dialog.getByTestId('qa-offset')).toContainText(cues[0]!.at.toFixed(3));
+    await dialog.getByTestId('qa-offset').getByTestId('qa-decline').click();
+    await expect(dialog.getByTestId('qa-offset')).toHaveCount(0);
+    expect(await read()).toEqual(data);
+    await dialog.getByTestId('qa-recheck').click();
+    await expect(dialog.getByTestId('qa-filter-declined')).toContainText('1');
+    await dialog.getByTestId('qa-filter-declined').click();
+    await expect(dialog.getByTestId('qa-offset').getByTestId('qa-propose')).toHaveCount(0);
+    await dialog.getByTestId('qa-restore').click();
+    await dialog.getByTestId('qa-offset').getByTestId('qa-propose').click();
     await dialog.getByTestId('qa-apply').click();
+    await expect(dialog.getByTestId('qa-outcome')).toContainText('音效起点已对齐');
     await expect(dialog.getByTestId('qa-outside')).toBeVisible();
     await expect(dialog.getByTestId('qa-offset')).toHaveCount(0);
-    const read = async () => AnimationDocSchema.parse(JSON.parse((await command(page, 'animGet') as { text: string }).text));
     expect((await read()).sounds[0]!.at).toBe(cues[0]!.at);
     await dialog.getByTestId('qa-outside').getByTestId('qa-locate').click();
     await expect(dialog).toBeHidden();
