@@ -94,3 +94,67 @@ test('T-ANIM-SPEECH 添加字幕、校对、生成口型并一步撤销', async 
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-SPEECH-2 连续校对保留筛选、列表位置和样式页，换句和关闭前确认草稿', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30000 });
+    await dispatch(page, 'animNew', { name: 'Caption review', blank: true });
+    await dispatch(page, 'animUpdateDoc', { duration: 32 });
+    await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-phase', 'idle');
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-open-dialogue').click();
+    const clock = (n: number) => '00:00:' + String(n).padStart(2, '0') + ',000';
+    const srt = Array.from({ length: 30 }, (_, i) =>
+      `${i + 1}\n${clock(i)} --> ${clock(i + 1)}\n${i % 2 ? '乙' : '甲'}第${i + 1}句`).join('\n\n');
+    await page.getByTestId('dialogue-srt').fill(srt);
+    await page.getByTestId('dialogue-add').click();
+    const query = page.getByTestId('dialogue-search');
+    const list = page.getByTestId('dialogue-list');
+    const body = page.getByTestId('dialogue-text');
+    await query.fill('甲');
+    await expect(page.getByTestId('dialogue-row-caption-2')).toHaveCount(0);
+    await page.getByTestId('dialogue-row-caption-17').click();
+    await expect(body).toHaveValue('甲第17句');
+    const top = await list.evaluate((el) => el.scrollTop);
+    expect(top).toBeGreaterThan(0);
+    await body.fill('甲已经校对');
+    await page.getByTestId('dialogue-update').click();
+    await expect(page.getByTestId('dialogue-row-caption-17')).toContainText('甲已经校对');
+    await expect(query).toHaveValue('甲');
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(top);
+    await body.fill('甲再改一次');
+    await page.getByTestId('dialogue-next').click();
+    await page.getByTestId('confirm-cancel').click();
+    await expect(body).toHaveValue('甲再改一次');
+    await page.getByTestId('dialogue-next').click();
+    await page.getByTestId('dialogue-apply-continue').click();
+    await expect(body).toHaveValue('甲第19句');
+    await expect(page.getByTestId('dialogue-row-caption-17')).toContainText('甲再改一次');
+    await body.fill('');
+    await page.getByTestId('dialogue-previous').click();
+    await page.getByTestId('dialogue-apply-continue').click();
+    await expect(page.getByTestId('dialogue-dialog').getByRole('alert')).toBeVisible();
+    await expect(body).toHaveValue('');
+    await page.getByTestId('dialogue-style').click();
+    await page.getByTestId('dialogue-discard').click();
+    const size = page.getByTestId('dialogue-size').getByRole('textbox');
+    await size.fill('7');
+    await size.press('Enter');
+    await page.getByTestId('dialogue-apply-style').click();
+    await expect.poll(async () => (await readDoc(page)).layers.find((l) => l.id === 'caption-19')).toMatchObject({ text: '甲第19句', size: 7 });
+    await expect(page.getByTestId('dialogue-style')).toHaveAttribute('aria-pressed', 'true');
+    await expect(query).toHaveValue('甲');
+    await page.getByTestId('dialogue-edit').click();
+    await body.fill('临时改动');
+    await page.getByTestId('dialogue-close').click();
+    await page.getByTestId('dialogue-discard').click();
+    await expect(page.getByTestId('dialogue-dialog')).toHaveCount(0);
+    expect((await readDoc(page)).layers.find((l) => l.id === 'caption-19')).toMatchObject({ text: '甲第19句' });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});

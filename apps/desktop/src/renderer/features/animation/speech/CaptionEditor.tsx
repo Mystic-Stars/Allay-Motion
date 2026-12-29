@@ -13,6 +13,7 @@ import { useTransportStore } from '../../../stores/transportStore';
 import { useRowWindow } from '../rowWindow';
 import { TimeField, useTimeUnits } from '../TimeField';
 import type { SpeechProps } from './actions';
+import { useCaptionDraft, type CaptionGuard } from './captionDraft';
 import { Field, SpanFields, SpeakerField } from './DialogueFields';
 
 type Text = Extract<ResolvedLayer, { type: 'text' }>;
@@ -32,9 +33,11 @@ function captions(doc: AnimationDoc): Line[] {
   }).sort((a, b) => a.from - b.from);
 }
 
-export function CaptionEditor(props: SpeechProps & { select(ids: string[]): void }) {
+type EditorProps = SpeechProps & { guard: CaptionGuard };
+
+export function CaptionEditor(props: EditorProps & { revision: number; select(ids: string[]): void }) {
   const { t } = useTranslation();
-  const { doc, selected, select } = props;
+  const { doc, selected, select, guard, revision } = props;
   const { format } = useTimeUnits();
   const rows = useMemo(() => captions(doc), [doc]);
   const [keyword, setKeyword] = useState('');
@@ -48,23 +51,34 @@ export function CaptionEditor(props: SpeechProps & { select(ids: string[]): void
   const active = new Set(selected);
   const picked = rows.filter((r) => active.has(r.layer.id));
   const first = picked[0];
-  const click = (row: Line, add: boolean) => {
+  const index = selected.length === 1 ? filtered.findIndex((r) => r.layer.id === selected[0]) : -1;
+  const click = (row: Line, add: boolean, reveal?: number) => {
     const id = row.layer.id;
-    select(add ? active.has(id) ? selected.filter((l) => l !== id) : [...selected, id] : [id]);
-    if (!add && !hasRemap(doc, row.layer)) useTransportStore.getState().setTime(Math.max(0, row.from));
+    const seek = () => {
+      if (add || hasRemap(doc, row.layer)) return;
+      const transport = useTransportStore.getState();
+      transport.setPlaying(false);
+      transport.setTime(Math.max(0, row.from));
+    };
+    if (!add && selected.length === 1 && active.has(id)) return seek();
+    guard.leave(() => {
+      select(add ? active.has(id) ? selected.filter((l) => l !== id) : [...selected, id] : [id]);
+      if (reveal !== undefined) view.reveal(reveal);
+      seek();
+    });
   };
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-5">
       <div className="flex min-w-0 flex-col gap-2">
         <Input value={keyword} onChange={(e) => setKeyword(e.currentTarget.value)} aria-label={t('speechFlow.search')} placeholder={t('speechFlow.search')} data-testid="dialogue-search" />
         <div className="flex flex-wrap items-center gap-1">
-          <Button variant="secondary" size="sm" aria-pressed={onlyCaptions} onClick={() => { setOnlyCaptions(!onlyCaptions); select([]); }}>
+          <Button variant="secondary" size="sm" aria-pressed={onlyCaptions} onClick={() => guard.leave(() => { setOnlyCaptions(!onlyCaptions); select([]); })}>
             {t(onlyCaptions ? 'speechFlow.showText' : 'speechFlow.onlyCaptions')}
           </Button>
-          <Button size="sm" variant="ghost" data-testid="dialogue-all" onClick={() => select(filtered.map((r) => r.layer.id))}>{t('speechFlow.all')}</Button>
-          <Button size="sm" variant="ghost" disabled={!selected.length} onClick={() => select([])}>{t('speechFlow.clear')}</Button>
+          <Button size="sm" variant="ghost" data-testid="dialogue-all" onClick={() => guard.leave(() => select(filtered.map((r) => r.layer.id)))}>{t('speechFlow.all')}</Button>
+          <Button size="sm" variant="ghost" disabled={!selected.length} onClick={() => guard.leave(() => select([]))}>{t('speechFlow.clear')}</Button>
         </div>
-        <div className="max-h-80 min-h-52 flex-1 overflow-y-auto rounded-md bg-well p-1">
+        <div className="max-h-80 min-h-52 flex-1 overflow-y-auto rounded-md bg-well p-1" data-testid="dialogue-list">
           <div ref={list}>
             <div style={{ height: view.before }} />
             {filtered.slice(view.start, view.end).map((row) => (
@@ -86,16 +100,27 @@ export function CaptionEditor(props: SpeechProps & { select(ids: string[]): void
             {!filtered.length && <p className="p-2 text-fg-muted">{t('speechFlow.noRows')}</p>}
           </div>
         </div>
+        {index >= 0 && filtered.length > 1 && (
+          <div className="flex items-center justify-between">
+            <Button variant="ghost" size="sm" data-testid="dialogue-previous" disabled={index === 0}
+              onClick={() => click(filtered[index - 1]!, false, index - 1)}>{t('speechFlow.previous')}</Button>
+            <span className="num text-xs text-fg-subtle">{index + 1} / {filtered.length}</span>
+            <Button variant="ghost" size="sm" data-testid="dialogue-next" disabled={index === filtered.length - 1}
+              onClick={() => click(filtered[index + 1]!, false, index + 1)}>{t('speechFlow.next')}</Button>
+          </div>
+        )}
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1">
-          <Button size="sm" variant={style ? 'ghost' : 'secondary'} aria-pressed={!style} onClick={() => showStyle(false)}>{t('speechFlow.line')}</Button>
-          <Button size="sm" variant={style ? 'secondary' : 'ghost'} aria-pressed={style} data-testid="dialogue-style" onClick={() => showStyle(true)}>{t('speechFlow.style')}</Button>
+          <Button size="sm" variant={style ? 'ghost' : 'secondary'} aria-pressed={!style} data-testid="dialogue-edit"
+            onClick={() => style && guard.leave(() => showStyle(false))}>{t('speechFlow.line')}</Button>
+          <Button size="sm" variant={style ? 'secondary' : 'ghost'} aria-pressed={style} data-testid="dialogue-style"
+            onClick={() => !style && guard.leave(() => showStyle(true))}>{t('speechFlow.style')}</Button>
           <span className="num ml-auto text-fg-muted">{t('speechFlow.selected', { count: picked.length })}</span>
         </div>
         {!first ? <p className="text-fg-muted">{t('speechFlow.pick')}</p> : picked.some((r) => r.layer.locked) ?
           <p role="alert" className="text-warning">{t('speechFlow.errors.locked')}</p> :
-          <div key={selected.join(',')} className="flex min-w-0 flex-col gap-2">
+          <div key={revision + ':' + selected.join(',')} className="flex min-w-0 flex-col gap-2">
             {style ? <CaptionStyle {...props} layer={first.layer} /> : <EditLines {...props} first={first} />}
           </div>}
       </div>
@@ -103,7 +128,7 @@ export function CaptionEditor(props: SpeechProps & { select(ids: string[]): void
   );
 }
 
-function EditLines({ doc, selected, apply, first }: SpeechProps & { first: Line }) {
+function EditLines({ doc, selected, apply, first, guard }: EditorProps & { first: Line }) {
   const { t } = useTranslation();
   const fps = useProjectStore((s) => s.output.fps);
   const duration = docDuration(doc);
@@ -116,6 +141,18 @@ function EditLines({ doc, selected, apply, first }: SpeechProps & { first: Line 
   const [cut, setCut] = useState((first.from + first.to) / 2);
   const changed = span.from !== first.from || span.to !== first.to;
   const mapped = single && hasRemap(doc, first.layer);
+  const textChanged = single && body !== first.layer.text;
+  const speakerChanged = speaker !== (single ? first.layer.dialogue?.speaker ?? '_none' : '_keep');
+  const hintChanged = hint !== (single ? first.layer.dialogue?.hint ?? '_auto' : '_keep');
+  const dirty = textChanged || (single ? changed : shift !== 0) || speakerChanged || hintChanged;
+  const save = () => apply('captions', editCaptions(doc, selected, {
+    ...(textChanged && { text: body }),
+    ...(single && changed && { span }),
+    ...(!single && shift !== 0 && { shift }),
+    ...(speakerChanged && { speaker: speaker === '_none' ? null : speaker }),
+    ...(hintChanged && { hint: hint === '_auto' ? null : hint as Viseme }),
+  }));
+  useCaptionDraft(guard, dirty, save);
   const split = () => {
     const result = splitLayers(doc, selected, cut - first.shift, t('anim.layers.splitSuffix'), duration - first.shift);
     apply('split', 'error' in result ? { error: result.error === 'limit' ? 'limit' : 'selection' } : result);
@@ -138,20 +175,14 @@ function EditLines({ doc, selected, apply, first }: SpeechProps & { first: Line 
         <EnumField value={hint} onChange={suggest} label={t('speechFlow.hint')} testId="dialogue-hint"
           options={[...(single ? [] : ['_keep']), '_auto', 'a', 'i', 'o', 'u', 'm'].map((value) => ({ value, label: t(`speechFlow.shapes.${value}`) }))} />
       </Field>
-      <Button data-testid="dialogue-update" onClick={() => apply('captions', editCaptions(doc, selected, {
-        ...(single && body !== first.layer.text && { text: body }),
-        ...(single && changed && { span }),
-        ...(!single && shift !== 0 && { shift }),
-        ...(speaker !== '_keep' && { speaker: speaker === '_none' ? null : speaker }),
-        ...(hint !== '_keep' && { hint: hint === '_auto' ? null : hint as Viseme }),
-      }))}>{t('speechFlow.update', { count: selected.length })}</Button>
+      <Button data-testid="dialogue-update" onClick={save}>{t('speechFlow.update', { count: selected.length })}</Button>
       {single && !mapped && !first.layer.repeat && !first.layer.chars && !doc.layers.some((l) => l.parent === first.layer.id) && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
             <TimeField value={cut} onChange={setCut} min={first.from} max={first.to} step={1 / fps} decimals={4} label={t('speechFlow.cut')} />
           </div>
           <Button size="sm" variant="secondary" data-testid="dialogue-split" onClick={split}
-            disabled={cut <= first.from || cut >= first.to || changed || body !== first.layer.text || speaker !== (first.layer.dialogue?.speaker ?? '_none') || hint !== (first.layer.dialogue?.hint ?? '_auto')}>
+            disabled={cut <= first.from || cut >= first.to || dirty}>
             {t('speechFlow.cut')}
           </Button>
         </div>
@@ -160,23 +191,26 @@ function EditLines({ doc, selected, apply, first }: SpeechProps & { first: Line 
   );
 }
 
-function CaptionStyle({ doc, selected, layer, apply }: SpeechProps & { layer: Text }) {
+function CaptionStyle({ doc, selected, layer, apply, guard }: EditorProps & { layer: Text }) {
   const { t } = useTranslation();
-  const [font, setFont] = useState<FontValue>({
+  const initial: FontValue = {
     family: layer.font?.family ?? 'minecraft:default',
     bold: layer.font?.bold ?? false, italic: layer.font?.italic ?? false,
     underline: layer.font?.underline ?? false, strikethrough: layer.font?.strikethrough ?? false,
     shadow: layer.font?.shadow ?? layer.shadow,
     outline: layer.font?.outline === undefined ? layer.outline ?? null : layer.font.outline,
-  });
+  };
+  const [font, setFont] = useState(initial);
   const [color, setColor] = useState(layer.color);
   const [size, setSize] = useState(layer.size);
   const [align, setAlign] = useState(layer.align);
   const save = () => {
     // 分离图层的阴影/描边，保留检查器原本的两个开关。
     const { shadow, outline, ...face } = font;
-    apply('style', editCaptions(doc, selected, { style: { font: face, size, color, shadow, outline, align } }));
+    return apply('style', editCaptions(doc, selected, { style: { font: face, size, color, shadow, outline, align } }));
   };
+  const changed = (Object.keys(initial) as (keyof FontValue)[]).some((k) => initial[k] !== font[k]);
+  useCaptionDraft(guard, changed || color !== layer.color || size !== layer.size || align !== layer.align, save);
   return (
     <>
       <p className="text-xs text-fg-muted">{t('speechFlow.styleHint', { name: layer.name })}</p>

@@ -11,12 +11,13 @@ import { useAnimationUi } from '../uiState';
 import { commitSpeechEdit, type ApplySpeech } from './actions';
 import { CaptionEditor } from './CaptionEditor';
 import { CaptionImport } from './CaptionImport';
+import { useCaptionGuard, type CaptionGuard } from './captionDraft';
 import { LipPanel } from './LipPanel';
 
 const pages = [['import', FileText], ['captions', Subtitles], ['lip', Waveform]] as const;
 type Page = (typeof pages)[number][0];
 
-function DialogueBody({ doc, onClose }: { doc: AnimationDoc; onClose(): void }) {
+function DialogueBody({ doc, guard, onClose }: { doc: AnimationDoc; guard: CaptionGuard; onClose(): void }) {
   const { t } = useTranslation();
   const revision = useProjectStore((s) => s.revision);
   const [selected, select] = useState(() => {
@@ -46,25 +47,27 @@ function DialogueBody({ doc, onClose }: { doc: AnimationDoc; onClose(): void }) 
     report({ error: false, message });
     return true;
   };
-  const props = { doc, selected, apply };
+  const props = { doc, selected, apply, guard };
   return (
     <>
       <div className="flex flex-wrap gap-1">
         {pages.map(([id, Icon]) => (
           <Button key={id} size="sm" variant={id === page ? 'secondary' : 'ghost'} aria-pressed={id === page}
-            data-testid={'dialogue-page-' + id} onClick={() => { open(id); report(null); }}>
+            data-testid={'dialogue-page-' + id} onClick={() => {
+              if (id !== page) guard.leave(() => { open(id); report(null); });
+            }}>
             <Icon />{t(`speechFlow.pages.${id}`)}
           </Button>
         ))}
       </div>
       <div className="min-h-0 overflow-y-auto px-1 py-1">
         {page === 'import' && <CaptionImport {...props} />}
-        {page === 'captions' && <CaptionEditor key={revision} {...props} select={select} />}
+        {page === 'captions' && <CaptionEditor {...props} revision={revision} select={select} />}
         {page === 'lip' && <LipPanel {...props} />}
       </div>
       <DialogFooter className="items-center">
         <span className={status?.error ? 'mr-auto text-danger' : 'mr-auto text-fg-muted'} role={status?.error ? 'alert' : 'status'}>{status?.message}</span>
-        <Button variant="secondary" data-testid="dialogue-close" onClick={onClose}>{t('speechFlow.close')}</Button>
+        <Button variant="secondary" data-testid="dialogue-close" onClick={() => guard.leave(onClose)}>{t('speechFlow.close')}</Button>
       </DialogFooter>
     </>
   );
@@ -74,14 +77,15 @@ export function DialogueDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
   const template = useProjectStore((s) => s.template);
   const animation = template?.animation;
+  const guard = useCaptionGuard();
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && guard.leave(onClose)}>
       <DialogContent closeLabel={t('speechFlow.close')} className="w-[820px] gap-3" data-testid="dialogue-dialog"
         onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
         <DialogTitle>{t('speechFlow.title')}</DialogTitle>
         <DialogDescription>{t('speechFlow.description')}</DialogDescription>
         {animation && !animation.doc.cover && !animation.issues.length ?
-          <DialogueBody key={template.ref.id} doc={animation.doc} onClose={onClose} /> :
+          <DialogueBody key={template.ref.id} doc={animation.doc} guard={guard} onClose={onClose} /> :
           <p role="alert" className="text-warning">{t('speechFlow.errors.stale')}</p>}
       </DialogContent>
     </Dialog>

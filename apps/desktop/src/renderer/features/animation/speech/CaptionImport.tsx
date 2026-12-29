@@ -12,9 +12,10 @@ import { useTransportStore } from '../../../stores/transportStore';
 import { TimeField, useTimeUnits } from '../TimeField';
 import { useAnimationUi } from '../uiState';
 import type { SpeechProps } from './actions';
+import { useCaptionDraft, type CaptionGuard } from './captionDraft';
 import { Field, SpanFields, SpeakerField, VoiceField } from './DialogueFields';
 
-export function CaptionImport({ doc, apply }: SpeechProps) {
+export function CaptionImport({ doc, apply, guard }: SpeechProps & { guard: CaptionGuard }) {
   const { t } = useTranslation();
   const duration = docDuration(doc);
   const output = useProjectStore((s) => s.output);
@@ -45,6 +46,8 @@ export function CaptionImport({ doc, apply }: SpeechProps) {
   const over = first + offset < -1e-8 || end > MAX_ANIMATION_DURATION + 1e-8;
   const tooMany = doc.layers.length + cues.length > MAX_LAYERS;
   const canAdd = !!cues.length && !over && !tooMany && (!needsTime || (typeof doc.duration === 'number' && extend)) && !reading;
+  const save = () => apply('add', addCaptions(doc, cues, { output, offset, extend, speaker: speaker === '_auto' ? undefined : speaker }));
+  useCaptionDraft(guard, !!(reading || file || raw || manual), canAdd ? save : null);
   const load = async (input: File) => {
     setReading(true);
     try {
@@ -119,9 +122,7 @@ export function CaptionImport({ doc, apply }: SpeechProps) {
             <span>{t('speechFlow.extend', { time: format(end) })}</span>
           </div>
         )}
-        <Button disabled={!canAdd} data-testid="dialogue-add" onClick={() => apply('add', addCaptions(doc, cues, {
-          output, offset, extend, speaker: speaker === '_auto' ? undefined : speaker,
-        }))}>{t('speechFlow.add', { count: cues.length })}</Button>
+        <Button disabled={!canAdd} data-testid="dialogue-add" onClick={save}>{t('speechFlow.add', { count: cues.length })}</Button>
       </div>
     </div>
   );
