@@ -17,6 +17,8 @@ export * from './sound-names';
 export * from './nbt';
 export * from './structure';
 export * from './world';
+export * from './biomes';
+export * from './biome-climate';
 export * from './lz4';
 export * from './block-light';
 export { BlockEntityDataSchema, BlockEntitiesSchema, validBlockEntityIndices, DyeColorSchema, MAX_BLOCK_ENTITIES, MAX_BLOCK_ENTITY_BYTES, type BlockEntityData, type DyeColor } from './block-entity';

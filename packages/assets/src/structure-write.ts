@@ -2,6 +2,7 @@
 // 写出的是未压缩的 NBT（调用方自己 gzip）；格式和游戏读的一样：size、palette（Name + Properties）、稀疏的 blocks（pos + state）、空的 entities。
 // 搭建顺序写在自有的扩展字段 build_order 里（和 blocks 一一对应的整数数组，步号从 1 起，0 是不知道），游戏读这个文件时会忽略它。
 import { blockEntityId, type BlockEntityData } from './block-entity';
+import { BIOME_KEY, type BiomeGrid } from './biomes';
 import { AIR, BUILD_ORDER_KEY, MAX_STRUCTURE_INFLATED_BYTES, StructureError, litematicBits, parseBlockState, type StructureData } from './structure';
 import { NBT_MAX_NODES, NBT_LONG, NBT_SHORT, NBT_LONG_ARRAY, NBT_BYTE_ARRAY } from './nbt';
 
@@ -80,6 +81,22 @@ const STRING = 8;
 const LIST = 9;
 const COMPOUND = 10;
 const INT_ARRAY = 11;
+
+function writeBiomes(o: Out, biomes: BiomeGrid | undefined): void {
+  if (!biomes) return;
+  o.tag(COMPOUND, BIOME_KEY);
+  o.tag(INT_ARRAY, 'offset');
+  o.i32(3);
+  for (const value of biomes.offset) o.i32(value);
+  o.tag(LIST, 'palette');
+  o.u8(STRING);
+  o.i32(biomes.palette.length);
+  for (const name of biomes.palette) o.str(name);
+  o.tag(NBT_BYTE_ARRAY, 'cells');
+  o.i32(biomes.cells.length);
+  for (const cell of biomes.cells) o.u8(cell);
+  o.u8(0);
+}
 
 function writePaletteEntry(o: Out, state: string): void {
   const s = parseBlockState(state);
@@ -219,11 +236,12 @@ function writeEntityList(o: Out, data: StructureData, format: 'schem' | 'litemat
  * 结构 → 未压缩的 .nbt。order（可选，长度等于体积，0 表示不知道）按 blocks 的顺序写进 build_order；
  * 空气不写（游戏的结构方块存的也是稀疏的方块列表）
  */
-export function encodeStructureNbt(data: Pick<StructureData, 'size' | 'palette' | 'blocks' | 'dataVersion' | 'blockEntities'>, order?: Uint32Array | null): Uint8Array {
+export function encodeStructureNbt(data: Pick<StructureData, 'size' | 'palette' | 'blocks' | 'dataVersion' | 'blockEntities' | 'biomes'>, order?: Uint32Array | null): Uint8Array {
   const [X, Y, Z] = data.size;
   const o = new Out();
   o.tag(COMPOUND, '');
   const version = outputVersion(data, data.dataVersion);
+  writeBiomes(o, data.biomes);
   if (version !== null) {
     o.tag(INT, 'DataVersion');
     o.i32(version);
@@ -292,6 +310,7 @@ export function encodeStructureNbt(data: Pick<StructureData, 'size' | 'palette' 
 export function encodeSpongeV3(data: StructureData, dataVersion: number): Uint8Array {
   const o = new Out();
   o.tag(COMPOUND, '');
+  writeBiomes(o, data.biomes);
   o.tag(COMPOUND, 'Schematic');
   o.int('Version', 3);
   o.int('DataVersion', outputVersion(data, dataVersion)!);
@@ -328,6 +347,7 @@ export function encodeSpongeV3(data: StructureData, dataVersion: number): Uint8A
 export function encodeLitematicV6(data: StructureData, dataVersion: number, time = Date.now()): Uint8Array {
   const o = new Out();
   o.tag(COMPOUND, '');
+  writeBiomes(o, data.biomes);
   o.int('Version', 6);
   o.int('SubVersion', 1);
   o.int('MinecraftDataVersion', outputVersion(data, dataVersion)!);

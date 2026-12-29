@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { StackComponentsSchema } from './creative';
 import { parseResourceId } from './ids';
 import { NbtLimitError, nbtCompound, nbtList, nbtLongArray, nbtNumber, nbtString, readNbt, type NbtCompound, type NbtRoot, type NbtValue } from './nbt';
+import { BiomeGridSchema, readBiomes, validBiomeGrid, type BiomeGrid } from './biomes';
 
 export { StructureError } from './structure-error';
 
@@ -101,6 +102,8 @@ export interface StructureData {
    * 存成用户结构的 .nbt 时写在扩展字段 build_order 里；导入的结构一般没有
    */
   order?: Uint32Array;
+  /** 从存档保留的群系，和方块分开存。 */
+  biomes?: BiomeGrid;
 }
 
 const typedArray = <T extends ArrayBufferView>(ctor: abstract new (...args: never[]) => T) => z.custom<T>((v) => v instanceof ctor, { message: `expected ${ctor.name}` });
@@ -120,10 +123,12 @@ export const StructureDataSchema = z
     stats: z.strictObject({ solid: z.int().min(0), distinctStates: z.int().min(0), unknown: z.int().min(1).optional() }),
     warnings: z.array(z.string().max(500)).max(100),
     order: typedArray<Uint32Array>(Uint32Array).optional(),
+    biomes: BiomeGridSchema.optional(),
     blockEntities: BlockEntitiesSchema.optional(),
     inventory: StructureInventorySchema.nullable().optional(),
   })
   .refine(validBlockEntityIndices, { message: 'invalid block entity indices' })
+  .refine(validBiomeGrid, { message: 'invalid biome grid' })
   .refine((s) => s.palette[0] === AIR, { message: 'palette[0] must be air' })
   .refine((s) => s.size[0] * s.size[1] * s.size[2] <= MAX_STRUCTURE_VOLUME && s.blocks.length === s.size[0] * s.size[1] * s.size[2], { message: 'blocks length must equal volume' })
   .refine((s) => s.order === undefined || s.order.length === s.blocks.length, { message: 'order length must equal volume' })
@@ -669,10 +674,11 @@ export function sniffStructureFormat(root: NbtCompound): StructureFormat | null 
 /** NBT 根 → StructureData。格式认不出时抛 StructureError('unsupported') */
 export function structureFromNbt(root: NbtRoot, meta: { id: string; name: string }): StructureData {
   const format = sniffStructureFormat(root.value);
-  if (format === 'litematic') return fromLitematic(root.value, meta);
-  if (format === 'schem') return fromSponge(root.value, meta);
-  if (format === 'nbt') return fromVanillaNbt(root.value, meta);
-  throw new StructureError('unsupported', '不是认识的结构格式');
+  if (!format) throw new StructureError('unsupported', '不是认识的结构格式');
+  const data = format === 'litematic' ? fromLitematic(root.value, meta) : format === 'schem' ? fromSponge(root.value, meta) : fromVanillaNbt(root.value, meta);
+  const biomes = readBiomes(root.value, data.size);
+  if (biomes) data.biomes = biomes;
+  return data;
 }
 
 /** 已解压的字节 → StructureData。NBT 本身坏了时抛 StructureError('corrupt') */
