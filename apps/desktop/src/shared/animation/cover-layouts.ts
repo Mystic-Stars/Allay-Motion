@@ -172,7 +172,7 @@ export function layoutDoc(id: CoverLayoutId, name: string, output: FrameSize, la
   });
   return AnimationDocSchema.parse({
     kind: ANIMATION_KIND, formatVersion: ANIMATION_FORMAT_VERSION, name, category: 'overlay', duration: COVER_DURATION,
-    cutTime: null, camera: { type: 'ortho' }, cover: { t: 0 }, sounds: [],
+    cutTime: null, camera: { type: 'ortho' }, cover: { t: 0, layout: { id, vanilla } }, sounds: [],
     layers: [...background, ...under, ...cast, ...over, ...titles],
   });
 }

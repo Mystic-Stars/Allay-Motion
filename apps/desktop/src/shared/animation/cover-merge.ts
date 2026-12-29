@@ -151,10 +151,12 @@ function mergedParams(current: AnimationDoc, base: AnimationDoc, foreground: Ani
   return params;
 }
 
-/** 整张替换只留下工程名。另两种方式沿用原文档的时刻、镜头等设置，前景按模板绘制顺序放在最后。 */
+/** 整张替换只换当前稿。另两种方式沿用原文档的时刻、镜头等设置，前景按模板绘制顺序放在最后。 */
 export function mergeCover(current: AnimationDoc, incoming: AnimationDoc, mode: CoverPlacement): AnimationDoc {
   if (mode === 'replace') {
-    const next = AnimationDocSchema.parse({ ...incoming, name: current.name });
+    const { label, versions } = current.cover ?? {};
+    const cover = incoming.cover && { ...incoming.cover, ...(label && { label }), ...(versions && { versions }) };
+    const next = AnimationDocSchema.parse({ ...incoming, name: current.name, cover });
     return sameJson(next, current) ? current : next;
   }
   const excluded = backgroundIds(incoming);
@@ -167,6 +169,11 @@ export function mergeCover(current: AnimationDoc, incoming: AnimationDoc, mode: 
     const kept = backgroundIds(current);
     if (!kept.size) throw new Error('No cover background');
     base = AnimationDocSchema.parse({ ...current, layers: current.layers.filter((l) => kept.has(l.id)) });
+    if (base.cover) {
+      const layout = incoming.cover?.foreground ?? incoming.cover?.layout;
+      if (layout && !sameJson(layout, base.cover.layout)) base.cover.foreground = layout;
+      else delete base.cover.foreground;
+    }
   }
   remapForeground(base, foreground);
   const params = mergedParams(current, base, foreground);
