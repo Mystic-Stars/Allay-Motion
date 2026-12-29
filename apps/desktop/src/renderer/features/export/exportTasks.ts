@@ -1,15 +1,15 @@
 // 导出任务（docs/code-editing-and-mcp-plan.md H7）：导出是一个有编号、状态、进度、可以取消的任务，
 // 由带类型的命令启动、查询、取消（exportCommands，经注册表的 dispatch 执行）。导出对话框只是任务的一个观察者，
-// 将来的可选模块（如 MCP）也只经这三个命令。一次只跑一个任务（导出是模态的，5.1）。
-import { RenderModeSchema, shaderIssueSchema } from '@allay/template-sdk';
+// 单个任务和批量导出共用执行器，一次只跑一个任务（导出是模态的，5.1）。
+import { RenderModeSchema, RenderPassRequestSchema, sanitizeParams, shaderIssueSchema } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { create } from 'zustand';
 import {
   EXPORT_ERROR_CODES,
   ExportPresetSchema,
-  KeyColorSchema,
   exportBaseName,
+  sanitizeFileName,
   type ExportPreset,
 } from '../../../shared/export';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -18,24 +18,19 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { localized } from '../../templates/catalog';
-import { ExportRun, QUALITY_SUBFRAMES, renderMode, type ExportOutcome, type ExportProgress, type QualityLevel } from './exportRunner';
+import { ExportRun, QUALITY_SUBFRAMES, renderMode, type ExportOutcome, type ExportProgress, type ExportRequest, type QualityLevel } from './exportRunner';
+import { ExportRangeSchema } from './selection';
+import { VISUAL_FALLBACKS } from './visualWarnings';
+import { isPassAllowed, passSuffix } from './passOptions';
+import { ExportOptionsSchema, MAX_BATCH, QueueCursorSchema, type ExportOptions, type QueueCursor } from '../../../shared/export-queue';
+export { ExportOptionsSchema, MAX_BATCH, type ExportOptions };
 
 export const EXPORT_TASK_STATUSES = ['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled'] as const;
 export type ExportTaskStatus = (typeof EXPORT_TASK_STATUSES)[number];
 const QUALITY_LEVELS = Object.keys(QUALITY_SUBFRAMES) as [QualityLevel, ...QualityLevel[]];
 
 /** 启动参数：都可省略，省略的取当前工程的导出设置；输出位置不是参数（只来自主进程的文件夹对话框，1.6 第 6 条） */
-export const ExportTaskStartInputSchema = z
-  .strictObject({
-    preset: ExportPresetSchema.optional(),
-    quality: z.enum(QUALITY_LEVELS).optional(),
-    shutterAngle: z.number().min(0).max(360).optional(),
-    render: RenderModeSchema.optional(),
-    key: KeyColorSchema.optional(),
-    /** 文件名（不含扩展名）；省略时按 5.2 的规则生成 */
-    fileName: z.string().trim().min(1).max(120).optional(),
-  })
-  .optional();
+export const ExportTaskStartInputSchema = ExportOptionsSchema.optional();
 export type ExportTaskStartInput = z.infer<typeof ExportTaskStartInputSchema>;
 
 export const ExportTaskIdInputSchema = z.strictObject({ taskId: z.uuid() });
@@ -50,6 +45,11 @@ export const ExportTaskSnapshotSchema = z.strictObject({
   /** 0–1 */
   progress: z.number().min(0).max(1),
   etaSeconds: z.number().min(0).nullable(),
+  paused: z.boolean(),
+  reused: z.int().nonnegative(),
+  resumeWarning: z.enum(['busy', 'disk', 'unavailable']).optional(),
+  queueWriteFailed: z.boolean().optional(),
+  queueStopped: z.boolean().optional(),
   settings: z.strictObject({
     width: z.int(),
     height: z.int(),
@@ -59,6 +59,9 @@ export const ExportTaskSnapshotSchema = z.strictObject({
     render: RenderModeSchema,
     key: z.string(),
     fileName: z.string(),
+    range: ExportRangeSchema.optional(),
+    pass: RenderPassRequestSchema.optional(),
+    resume: z.boolean(),
   }),
   result: z
     .strictObject({
@@ -77,6 +80,10 @@ export const ExportTaskSnapshotSchema = z.strictObject({
       peakNormalized: z.boolean(),
       /** 有几个模型、结构不在库里，没有画出来 */
       missing: z.int().min(0),
+      overBudget: z.int().nonnegative(),
+      fallbacks: z.array(z.enum(VISUAL_FALLBACKS)),
+      missingSounds: z.int().nonnegative(),
+      undecodable: z.int().nonnegative(),
     })
     .nullable(),
   error: z.strictObject({ code: z.enum(EXPORT_ERROR_CODES), detail: z.string(), frame: z.int().nullable(), shaderIssue: shaderIssueSchema.optional() }).nullable(),
@@ -85,16 +92,23 @@ export type ExportTaskSnapshot = z.infer<typeof ExportTaskSnapshotSchema>;
 
 /** 结束了的任务最多留几个（查询用） */
 const KEEP_FINISHED = 10;
+export interface BatchEntry {
+  id: string;
+  options: ExportOptions;
+}
 
 interface ExportTaskState {
   tasks: Record<string, ExportTaskSnapshot>;
   /** 进行中的任务；没有时为 null */
   activeId: string | null;
+  /** 仅当前这一轮；未轮到的条目没有任务记录。出错或取消时停在当项，余下项可以回到设置页重排。 */
+  batch: { entries: BatchEntry[]; index: number } | null;
+  variants: ExportOptions[] | null;
 }
 
-export const useExportTasks = create<ExportTaskState>(() => ({ tasks: {}, activeId: null }));
+export const useExportTasks = create<ExportTaskState>(() => ({ tasks: {}, activeId: null, batch: null, variants: null }));
 
-const runs = new Map<string, { run: ExportRun; finished: Promise<void> }>();
+const runs = new Map<string, { run: ExportRun; finished: Promise<void>; stopRemaining?: boolean }>();
 
 function patch(id: string, next: Partial<ExportTaskSnapshot>): void {
   const s = useExportTasks.getState();
@@ -103,20 +117,32 @@ function patch(id: string, next: Partial<ExportTaskSnapshot>): void {
   useExportTasks.setState({ tasks: { ...s.tasks, [id]: { ...cur, ...next } } });
 }
 
-function finishedOutcome(id: string, outcome: ExportOutcome): void {
+async function finishedOutcome(id: string, outcome: ExportOutcome, plans: Plan[], index: number, cursor?: QueueCursor): Promise<void> {
   if (outcome.kind === 'done') {
+    if (cursor) {
+      // 成品已原子改名，持久化该项完成状态后才开始下一项。写记录失败不丢已经完成的成品。
+      const saved = await window.allay.export.queue({ kind: 'advance', ...cursor, next: cursor.next + index + 1 }).catch(() => null);
+      if (!saved?.ok) patch(id, { queueWriteFailed: true });
+    }
     const { kind: _kind, ...result } = outcome;
-    patch(id, { status: 'done', progress: 1, etaSeconds: 0, result });
+    patch(id, { status: 'done', progress: 1, etaSeconds: 0, result, paused: false });
   } else if (outcome.kind === 'failed') {
-    patch(id, { status: 'failed', etaSeconds: null, error: { code: outcome.error.code, detail: outcome.error.detail, frame: outcome.frame, ...(outcome.shaderIssue && { shaderIssue: outcome.shaderIssue }) } });
+    patch(id, { status: 'failed', etaSeconds: null, paused: false, error: { code: outcome.error.code, detail: outcome.error.detail, frame: outcome.frame, ...(outcome.shaderIssue && { shaderIssue: outcome.shaderIssue }) } });
   } else {
-    patch(id, { status: 'canceled', etaSeconds: null });
+    patch(id, { status: 'canceled', etaSeconds: null, paused: false });
   }
+  const stop = !!runs.get(id)?.stopRemaining;
+  if (stop && outcome.kind === 'done' && plans[index + 1]) patch(id, { queueStopped: true });
   runs.delete(id);
+  // 在同一调用栈里接上下一项，关闭确认和外部连接不会观察到队列中途空闲。
+  if (outcome.kind === 'done' && !stop && plans[index + 1] && useExportTasks.getState().activeId === id && !getExportTask(id)?.queueWriteFailed) {
+    launch(plans, index + 1, cursor);
+    return;
+  }
   // 只留最近几个结束了的任务
   const s = useExportTasks.getState();
   const ids = Object.keys(s.tasks).filter((k) => k !== s.activeId && k !== id);
-  const drop = ids.slice(0, Math.max(0, ids.length - (KEEP_FINISHED - 1)));
+  const drop = ids.slice(0, Math.max(0, ids.length - (Math.max(KEEP_FINISHED, plans.length) - 1)));
   const tasks = { ...s.tasks };
   for (const k of drop) delete tasks[k];
   useExportTasks.setState({ tasks, activeId: s.activeId === id ? null : s.activeId });
@@ -124,8 +150,8 @@ function finishedOutcome(id: string, outcome: ExportOutcome): void {
 }
 
 /** 按 5.2 的规则生成的文件名（不含扩展名） */
-export function defaultFileName(): string {
-  const { template, output, name } = useProjectStore.getState();
+export function defaultFileName(output = useProjectStore.getState().output): string {
+  const { template, name } = useProjectStore.getState();
   const templateName = template ? localized(template.manifest.name, i18next.language) : 'template';
   return exportBaseName(name ?? i18next.t('project.untitled'), templateName, output.width, output.height, output.fps);
 }
@@ -134,20 +160,68 @@ export function exportTaskActive(): boolean {
   return useExportTasks.getState().activeId !== null;
 }
 
+/** 从批量套用面板带一组模板参数过来，只打开设置页，用户检查后才写文件。 */
+export function openExportVariants(variants: readonly { name: string; params: Record<string, unknown> }[]): boolean {
+  const project = useProjectStore.getState();
+  const { template, exportSettings, output } = project;
+  if (!template || template.animation || exportTaskActive() || !ready() || !variants.length || variants.length > MAX_BATCH) return false;
+  const entries: ExportOptions[] = [];
+  for (const item of variants) {
+    const params = sanitizeParams(template.params, item.params, { locale: i18next.language });
+    const parsed = ExportOptionsSchema.safeParse({ ...exportSettings, output, fileName: sanitizeFileName(item.name), params });
+    if (!parsed.success) return false;
+    entries.push(parsed.data);
+  }
+  useExportTasks.setState({ variants: entries });
+  useUiStore.getState().openExport();
+  return true;
+}
+
 /** 启动一个导出任务，立即返回编号；任务在后台跑，状态在 useExportTasks 里 */
 export function startExportTask(input: ExportTaskStartInput): string {
+  return startBatch([input ?? {}], undefined, false);
+}
+
+interface Plan extends BatchEntry {
+  request: ExportRequest;
+}
+
+function startBatch(items: ExportOptions[], cursor?: QueueCursor, asBatch = true): string {
   if (exportTaskActive()) throw new Error('an export is already running');
+  const plans = items.map(planExport);
+  useUiStore.getState().setExporting(true);
+  useTransportStore.getState().setPlaying(false);
+  launch(plans, 0, cursor, asBatch);
+  return plans[0]!.id;
+}
+
+/** 一次冻结各项的工程、画布和导出设置。换规格不修改当前工程，不接受外部路径。 */
+function planExport(input: ExportOptions): Plan {
   const project = useProjectStore.getState();
-  const { template, params, output } = project;
+  const { template } = project;
+  const output = input.output ?? project.output;
   if (!template) throw new Error('no template');
+  if (input.params && template.animation) throw new Error('template variants cannot replace an animation');
+  const params = input.params ? sanitizeParams(template.params, input.params, { locale: i18next.language }) : project.params;
   const saved = project.exportSettings;
   const preset: ExportPreset = input?.preset ?? saved.preset;
   const quality = input?.quality ?? saved.quality;
   const shutterAngle = input?.shutterAngle ?? saved.shutterAngle;
-  const render = renderMode(input?.render ?? saved.render, project.shader, template);
+  const pass = input.pass;
+  if (pass && (preset !== 'png-sequence' || input.render === 'high' || !isPassAllowed(template.animation?.doc, pass, project.shader?.enabled))) {
+    throw new Error(i18next.t('passesFlow.invalid'));
+  }
+  const render = renderMode(pass ? 'realtime' : input?.render ?? saved.render, project.shader, template);
   const key = (input?.key ?? saved.key).toUpperCase();
-  const fileName = input?.fileName ?? defaultFileName();
-  const id = crypto.randomUUID();
+  const fileName = input.fileName ?? (pass ? sanitizeFileName(defaultFileName(output) + passSuffix(pass)) : defaultFileName(output));
+  const { range, resume } = input;
+  const request = { shader: project.shader, template, params, output, preset, quality, shutterAngle, render, key, suggestedName: fileName, range, resume, pass };
+  return { id: crypto.randomUUID(), options: input, request };
+}
+
+function launch(plans: Plan[], index: number, cursor?: QueueCursor, asBatch = true): void {
+  const { id, request } = plans[index]!;
+  const { preset, output, quality, shutterAngle, render, key, suggestedName: fileName, range, resume } = request;
   const snapshot: ExportTaskSnapshot = {
     id,
     status: 'preparing',
@@ -156,23 +230,23 @@ export function startExportTask(input: ExportTaskStartInput): string {
     total: 0,
     progress: 0,
     etaSeconds: null,
-    settings: { width: output.width, height: output.height, fps: output.fps, quality, shutterAngle, render, key, fileName },
+    paused: false,
+    reused: 0,
+    settings: { width: output.width, height: output.height, fps: output.fps, quality, shutterAngle, render, key, fileName, range, resume: !!resume, ...(request.pass && { pass: request.pass }) },
     result: null,
     error: null,
   };
-  useExportTasks.setState((s) => ({ tasks: { ...s.tasks, [id]: snapshot }, activeId: id }));
-  useUiStore.getState().setExporting(true);
-  // 导出是模态的：预览停下来
-  useTransportStore.getState().setPlaying(false);
-  const run = new ExportRun({ shader: project.shader, template, params, output, preset, quality, shutterAngle, render, key, suggestedName: fileName }, (p: ExportProgress) =>
-    patch(id, { status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds }),
-  );
+  const batch = asBatch ? { entries: plans.map(({ id, options }) => ({ id, options })), index } : null;
+  useExportTasks.setState((s) => ({ tasks: { ...s.tasks, [id]: snapshot }, activeId: id, batch }));
+  const run = new ExportRun(request, (p: ExportProgress) => patch(id, {
+    status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds,
+    ...(p.reused !== undefined && { reused: p.reused }), ...(p.resumeWarning && { resumeWarning: p.resumeWarning }),
+  }), plans);
   const finished = run.run().then(
-    (outcome) => finishedOutcome(id, outcome),
-    (error: unknown) => finishedOutcome(id, { kind: 'failed', error: { code: 'template-failed', detail: String(error) }, frame: null }),
+    (outcome) => finishedOutcome(id, outcome, plans, index, cursor),
+    (error: unknown) => finishedOutcome(id, { kind: 'failed', error: { code: 'template-failed', detail: String(error) }, frame: null }, plans, index, cursor),
   );
   runs.set(id, { run, finished });
-  return id;
 }
 
 export function getExportTask(id: string): ExportTaskSnapshot | null {
@@ -183,6 +257,8 @@ export function getExportTask(id: string): ExportTaskSnapshot | null {
 export async function cancelExportTask(id: string): Promise<ExportTaskStatus | null> {
   const entry = runs.get(id);
   if (entry) {
+    // 用户按取消时本项可能已落盘、尚在记录进度。成品保留，下一项不能启动。
+    entry.stopRemaining = true;
     await entry.run.cancel();
     await entry.finished;
   }
@@ -190,9 +266,35 @@ export async function cancelExportTask(id: string): Promise<ExportTaskStatus | n
 }
 
 const ready = () => usePreviewStore.getState().status.kind === 'ready';
+const BatchItems = z.array(ExportOptionsSchema).min(1).max(MAX_BATCH);
 
-/** 导出任务的三个命令（不在命令面板里列出：它们要参数，面板里的“导出”打开对话框） */
+/** 不在命令面板里列出：它们要参数，面板里的“导出”打开对话框。 */
 export const EXPORT_TASK_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    id: 'exportTask.batch',
+    titleKey: 'delivery.queue.begin',
+    effect: 'read',
+    hideInPalette: true,
+    input: z.union([BatchItems, z.strictObject({ items: BatchItems, cursor: QueueCursorSchema })]),
+    output: z.strictObject({ taskId: z.uuid() }),
+    enabled: () => ready() && !exportTaskActive(),
+    run: (input) => ({ taskId: Array.isArray(input) ? startBatch(input) : startBatch(input.items, input.cursor) }),
+  }),
+  defineCommand({
+    id: 'exportTask.pause',
+    titleKey: 'delivery.queue.pause',
+    effect: 'read',
+    hideInPalette: true,
+    input: ExportTaskIdInputSchema.extend({ paused: z.boolean() }),
+    output: z.boolean(),
+    run: ({ taskId, paused }) => {
+      const entry = runs.get(taskId);
+      if (!entry || getExportTask(taskId)?.status !== 'rendering') return false;
+      entry.run.setPaused(paused);
+      patch(taskId, { paused });
+      return true;
+    },
+  }),
   defineCommand({
     id: 'exportTask.start',
     titleKey: 'command.items.exportTaskStart',

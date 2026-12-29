@@ -32,11 +32,13 @@ const DRAFT_CODE = draftTemplateCode();
 export function sourceFromDoc(ref: { id: string; version: string }, doc: AnimationDoc, text = serializeAnimation(doc), issues: AnimationPayload['issues'] = [], origin?: AnimationPayload['origin']): TemplateSource {
   const manifest = draftManifest(doc, ref);
   const docParam = manifest.params!.find((p) => p.key === DOC_PARAM)!;
-  return { ref, manifest, params: [docParam], hidden: [DOC_PARAM], code: DRAFT_CODE, assets: null, animation: { text, doc, issues, ...(origin ? { origin } : {}) } };
+  return { ref, manifest, params: [docParam], hidden: [DOC_PARAM], code: DRAFT_CODE, assets: origin ?? null, animation: { text, doc, issues, ...(origin ? { origin } : {}) } };
 }
 
 /** 提交一份新的模板来源：manifest 没变时只改参数（预览走 setParams），变了才重新装载 */
 function commitSource(cur: TemplateSource, next: TemplateSource): void {
+  // 另存的工程只有图片的读取来源，不能据此误把编辑结果写回原模板。
+  next = { ...next, assets: cur.assets, ...(cur.mediaHints && { mediaHints: cur.mediaHints }) };
   // 改过的脚本就是在这里写的。打开时还没同意的除外：先看过、同意了再改
   const before = scriptCodeOf(cur);
   const after = scriptCodeOf(next);

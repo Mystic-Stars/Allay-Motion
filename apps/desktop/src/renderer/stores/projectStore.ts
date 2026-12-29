@@ -3,14 +3,16 @@ import { temporal } from 'zundo';
 import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
 import type { TemplateSource } from '../templates/catalog';
+import type { ProjectMediaHint } from '../../shared/project-media';
 import { DOC_PARAM } from '../../shared/animation/schema';
+import { activeCoverDoc } from '../../shared/animation/cover-versions';
 
 /**
  * 自建动画的预览模板从隐藏参数 DOC_PARAM 读文档（docs/animation-editor.md 第 8 节）：参数值总是由 template.animation.doc 决定，
  * 调用方传什么都以它为准，这样任何换模板、重置的地方都不会把文档弄丢
  */
 function withDoc(template: TemplateSource, params: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
-  return template.animation ? { ...params, [DOC_PARAM]: JSON.stringify(template.animation.doc) } : params;
+  return template.animation ? { ...params, [DOC_PARAM]: JSON.stringify(activeCoverDoc(template.animation.doc)) } : params;
 }
 
 /** 两个模板来源在预览看来是不是同一份代码（同一份 manifest、代码、素材）：是的话撤销重做只是改参数 */
@@ -86,6 +88,8 @@ interface ProjectState {
   structureRevision: number;
   /** 上次保存（或打开、新建）时的 revision */
   savedRevision: number;
+  /** 最近一次保存时由主进程补全的模型、声音摘要。不单独记进撤销历史。 */
+  savedMediaHints?: ProjectMediaHint[] | undefined;
   /** 上次新建、打开、保存之后，有没保存的内容被换模板替换掉了（只能靠撤销找回） */
   leftWork: boolean;
   /** 最近一次转为模板、更新回原模板的那份动画文本：和它一样的动画已经存在模板库里，丢了不可惜 */
@@ -119,7 +123,7 @@ interface ProjectState {
    * 打开有光影设置的工程时按工程覆盖，旧工程和新建工程沿用应用设置。
    */
   reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined; /** 装进来就算没保存（从恢复文件找回的） */ unsaved?: boolean }): void;
-  markSaved(name: string, handle: string): void;
+  markSaved(name: string, handle: string, mediaHints?: ProjectMediaHint[]): void;
   /** 这份动画文本已经写进模板库 */
   markKept(text: string): void;
 }
@@ -176,9 +180,12 @@ export const useProjectStore = create<ProjectState>()(
         set((s) => {
           if (!s.template) return {};
           const params = sanitizeParams(s.template.params, { ...s.params, ...patch }, { locale });
+          const offline = s.template.offlineStructures;
+          const replace = offline && Object.keys(offline).some((key) => Object.hasOwn(patch, key));
           // 值没变就不产生新状态（不记撤销、不重画）
-          if (Object.keys(params).every((k) => sameValue(params[k], s.params[k]))) return {};
-          return { params, revision: s.revision + 1, origin: originFor('history.params') };
+          if (!replace && Object.keys(params).every((k) => sameValue(params[k], s.params[k]))) return {};
+          const template = replace ? { ...s.template, offlineStructures: Object.fromEntries(Object.entries(offline).filter(([key]) => !Object.hasOwn(patch, key))) } : s.template;
+          return { template, params, revision: s.revision + 1, origin: originFor('history.params') };
         }),
       setOutput: (output) => set((s) => {
         if (s.output.width === output.width && s.output.height === output.height && s.output.fps === output.fps) return s;
@@ -198,7 +205,7 @@ export const useProjectStore = create<ProjectState>()(
       },
       patchShader: (patch): boolean => {
         const cur = get().shader;
-        if (!cur && !patch.worldTime && !patch.interval && !patch.light) return false;
+        if (!cur && !patch.worldTime && !patch.interval && !patch.light && !patch.climate && !patch.dimension) return false;
         const merged: Record<string, unknown> = { ...(cur ?? { packId: '', name: '', enabled: false, options: {} }), ...patch };
         for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
         return get().setShader(merged as ShaderSettings);
@@ -220,12 +227,13 @@ export const useProjectStore = create<ProjectState>()(
             revision,
             structureRevision: s.structureRevision + 1,
             savedRevision: next.unsaved ? -1 : revision,
+            savedMediaHints: undefined,
             leftWork: false,
             keptText: null,
             origin: UI_ORIGIN,
           };
         }),
-      markSaved: (name, handle) => set((s) => ({ name, handle, savedRevision: s.revision, leftWork: false })),
+      markSaved: (name, handle, savedMediaHints) => set((s) => ({ name, handle, savedRevision: s.revision, leftWork: false, savedMediaHints })),
       markKept: (keptText) => set({ keptText }),
     }),
     {
@@ -247,6 +255,7 @@ export function hasOwnWork(s: Pick<ProjectState, 'revision' | 'savedRevision' | 
   const { width, height, fps } = s.output;
   if (width !== DEFAULT_OUTPUT.width || height !== DEFAULT_OUTPUT.height || fps !== DEFAULT_OUTPUT.fps) return true;
   if (s.template.animation) return s.template.animation.text !== s.keptText;
+  if (s.template.offlineStructures && Object.keys(s.template.offlineStructures).length) return true;
   return Object.keys(diffFromDefaults(s.template.params, s.params)).length > 0;
 }
 

@@ -3,6 +3,7 @@ import { compareVersionStrings, diffFromDefaults, type ParamDef, type ParamValue
 import i18next from 'i18next';
 import { DOC_PARAM } from '../../../shared/animation/schema';
 import type { ProjectData, ProjectOpenResult, ProjectRecoverResult } from '../../../shared/project';
+import { withOfflineImages } from '../../../shared/project-media';
 import { notify } from '../../stores/noticeStore';
 import { clearHistory, hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
@@ -34,11 +35,12 @@ function resourceHint(): string[] {
 export function projectData(s = useProjectStore.getState()): ProjectData | null {
   if (!s.template) return null;
   const fps = s.output.fps as ProjectData['output']['fps'];
+  const mediaHints = new Map([...(s.savedMediaHints ?? []), ...(s.template.mediaHints ?? [])].map((h) => [h.kind + ':' + h.id, h]));
   return {
     name: s.name ?? t('project.untitled'),
     template: s.template.ref,
     // 自建动画的文档参数不存（文档本身存在 animation 里）
-    params: Object.fromEntries(Object.entries(diffFromDefaults(s.template.params, s.params, { locale: i18next.language })).filter(([k]) => !(s.template!.animation && k === DOC_PARAM))),
+    params: { ...Object.fromEntries(Object.entries(diffFromDefaults(s.template.params, s.params, { locale: i18next.language })).filter(([k]) => !(s.template!.animation && k === DOC_PARAM))), ...s.template.offlineStructures },
     output: { width: s.output.width, height: s.output.height, fps },
     export: s.exportSettings,
     preview: { background: useUiStore.getState().settings.editor.background },
@@ -46,6 +48,8 @@ export function projectData(s = useProjectStore.getState()): ProjectData | null 
     resourceHint: resourceHint(),
     // 自建动画：存最后一份合法的文档（代码视图里没改完的文本不进工程文件）
     ...(s.template.animation ? { animation: s.template.animation.doc } : {}),
+    ...(s.template.animation && s.template.assets && 'id' in s.template.assets && { assetSource: s.template.assets }),
+    ...(mediaHints.size > 0 && { mediaHints: [...mediaHints.values()].slice(-2048) }),
     // 光影（2026-12-15）：工程层级的设定，停用时也记下光影包和选项
     ...(s.shader ? { shader: s.shader } : {}),
   };
@@ -95,31 +99,39 @@ export async function newProject(): Promise<void> {
   previewEngine.retry();
 }
 
-async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false): Promise<boolean> {
+export async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false, exact?: () => boolean): Promise<boolean> {
   if (result.canceled) return false;
   if (!result.ok) {
     notify('error', t(`project.errors.${result.error}`));
     return false;
   }
-  const { data } = result;
+  const data = withOfflineImages(result.data);
   let template: TemplateSource | null;
   let params: Record<string, ParamValue> = {};
   if (data.animation) {
     // 自建动画（docs/animation-editor.md 5.1）：模板从工程里的文档生成，不去模板库里找
     template = sourceFromDoc(data.template, data.animation);
+    if (data.assetSource) template.assets = data.assetSource;
   } else {
     const entries = await useTemplateStore.getState().refresh();
     // 同一个版本优先，没有就用同一个 id 的最高版本（模板升级后工程照常可用）
     const versions = entries.filter((e) => e.id === data.template.id && !e.baseMissing).map((e) => e.version).sort(compareVersionStrings);
-    const version = versions.includes(data.template.version) ? data.template.version : versions.at(-1);
+    const version = versions.includes(data.template.version) ? data.template.version : exact ? undefined : versions.at(-1);
     template = version ? await readTemplate(data.template.id, version) : null;
     if (!template) {
       notify('error', t('project.errors.templateMissing', { id: data.template.id, version: data.template.version }));
       return false;
     }
-    // 用户导入的结构按哈希存在本机，不随工程走，缺少时回到默认值（docs/structures.md 6.1）
-    params = await dropMissingStructures(template.params, data.params);
+    // 保留原来的结构引用，用默认值临时预览，不能因修改字幕后保存而丢掉原来的结构。
+    const offline = await missingStructures(template.params, data.params);
+    params = { ...data.params };
+    if (Object.keys(offline).length > 0) {
+      template = { ...template, offlineStructures: offline };
+      for (const key of Object.keys(offline)) delete params[key];
+    }
   }
+  if (data.mediaHints) template = { ...template, mediaHints: data.mediaHints };
+  if (exact && !exact()) return false;
   // 旧工程沿用全局设定，有光影设定时以工程的为准。
   useProjectStore.getState().reset({
     template,
@@ -141,24 +153,27 @@ async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, rec
   // 通知同一时刻只有一条（新的替换旧的）：几条提示合成一条，光影替换、缺光影包、素材不同同时可见；
   // 缺图片是错误，放在最前面、整条按错误显示
   const infos = await shaderNotices;
-  if (!data.animation && Object.keys(params).length < Object.keys(data.params).length) infos.push(t('editor.structure.missing'));
+  if (template.offlineStructures) infos.push(t('editor.structure.missing'));
+  if (data.template.version !== template.ref.version) infos.push(t('mediaFlow.templateChanged', { from: data.template.version, to: template.ref.version }));
+  if (result.missingSkins.length) infos.push(t('mediaFlow.missingSkin', { count: result.missingSkins.length }));
+  if (result.missingVideos.length) infos.push(t('mediaFlow.missingVideo', { count: result.missingVideos.length }));
+  if (result.unapprovedFiles) infos.push(t('mediaFlow.permission', { count: result.unapprovedFiles }));
+  if (template.offlineStructures || result.missingFiles.length || result.missingSkins.length || result.missingVideos.length) infos.push(t('mediaFlow.openHint'));
   const now = resourceHint();
   const same = now.length === data.resourceHint.length && now.every((h, i) => h === data.resourceHint[i]);
   if (!same && data.resourceHint.length > 0) infos.push(t('project.resourceHint'));
-  if (result.missingFiles.length > 0) notify('error', joinNotices([t('project.missingFiles', { keys: result.missingFiles.join(', ') }), ...infos]));
+  if (result.missingFiles.length > 0) notify('error', joinNotices([t(result.data.offlineImages ? 'mediaFlow.missingFiles' : 'project.missingFiles', { keys: result.missingFiles.slice(0, 4).join(', ') }), ...infos]));
   else if (infos.length > 0) notify('info', joinNotices(infos));
   return true;
 }
 
-/** 结构参数里引用了这台电脑上没有的导入结构（user:）：去掉这一项（回到默认值）并提示一次 */
-async function dropMissingStructures(defs: readonly ParamDef[], params: Readonly<Record<string, ParamValue>>): Promise<Record<string, ParamValue>> {
+/** 只对引用了本机导入结构的模板查库。 */
+async function missingStructures(defs: readonly ParamDef[], params: Readonly<Record<string, ParamValue>>): Promise<Record<string, string>> {
   const keys = defs.filter((d) => d.type === 'structure' && typeof params[d.key] === 'string' && (params[d.key] as string).startsWith('user:')).map((d) => d.key);
-  if (keys.length === 0) return { ...params };
+  if (keys.length === 0) return {};
   const user = await window.allay.structures.list().then((l) => new Set(l.user.map((s) => s.id))).catch(() => null);
-  if (!user) return { ...params };
-  const out = { ...params };
-  for (const k of keys) if (!user.has(out[k] as string)) delete out[k];
-  return out;
+  if (!user) return {};
+  return Object.fromEntries(keys.filter((k) => !user.has(params[k] as string)).map((k) => [k, params[k] as string]));
 }
 
 export async function openProject(): Promise<boolean> {
@@ -175,14 +190,31 @@ export async function openAssociatedProject(token: string): Promise<boolean> {
 /** 上次没有正常退出时留下的工程：读出来当成没保存的工程装上；成功之后才删那份副本 */
 export async function restoreRecovery(): Promise<boolean> {
   if (!(await applyOpened(await window.allay.project.restoreRecovery(), true))) return false;
-  await flushRecovery();
-  await window.allay.project.discardRecovery();
+  if (await flushRecovery()) await window.allay.project.discardRecovery();
   return true;
 }
 
 export async function openRecent(id: string): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   return applyOpened(await window.allay.project.openRecent(id));
+}
+
+/** 有可能先保存了当前稿，因此在确认前先把选中的历史版本读出来。 */
+export async function openProjectVersion(handle: string, id: string): Promise<boolean> {
+  const initial = useProjectStore.getState();
+  if (handle !== initial.handle) return false;
+  const result = await window.allay.project.openVersion(handle, id);
+  if (!result.ok) return applyOpened(result);
+  if (!(await confirmDiscard())) return false;
+  const now = useProjectStore.getState();
+  if (initial.epoch !== now.epoch || initial.revision !== now.revision) {
+    notify('error', t('saveFlow.stale'));
+    return false;
+  }
+  return applyOpened(result, true, () => {
+    const current = useProjectStore.getState();
+    return initial.epoch === current.epoch && initial.revision === current.revision;
+  });
 }
 
 /**
@@ -200,12 +232,12 @@ export async function saveProject(as = false, grant?: string): Promise<{ handle:
   const r = as ? await window.allay.project.saveAs(data, grant) : await window.allay.project.save(handle, data, grant);
   if (r.canceled) return null;
   if (!r.ok) {
-    notify('error', t(`project.errors.${r.error}`));
+    notify('error', t(r.error === 'backup-failed' ? 'saveFlow.protected' : `project.errors.${r.error}`));
     return null;
   }
   const now = useProjectStore.getState();
   const current = now.epoch === epoch && now.revision === revision;
-  if (current) now.markSaved(r.name, r.handle);
+  if (current) now.markSaved(r.name, r.handle, r.mediaHints);
   notify('info', t('project.saved', { name: r.name }));
   return { handle: r.handle, current };
 }

@@ -6,18 +6,38 @@ import { previewEngine } from '../preview/previewEngine';
 import { useNoticeStore } from '../../stores/noticeStore';
 import { clearHistory, useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
-import { DEFAULT_TEMPLATE_ID, readTemplate } from '../../templates/catalog';
+import { useTransportStore } from '../../stores/transportStore';
+import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
+import { confirmDiscard } from '../project/actions';
 import { pickTemplate } from './pick';
 import { trialRun, type TrialResult } from './trial';
 
-/** 选一个已安装的模板：参数取默认值（text 按界面语言取一次） */
-export async function selectTemplate(id: string, version: string, locale: string, params: Readonly<Record<string, unknown>> = {}): Promise<boolean> {
+let latestChoice = 0;
+type Values = Readonly<Record<string, unknown>>;
+
+/** 在模板工程里换模板可撤销。离开动画或封面时，新工程不能继承原文件的保存位置和撤销记录。 */
+export async function selectTemplate(id: string, version: string, locale: string, params: Values | ((template: TemplateSource) => Values) = {}, mode: 'edit' | 'new' = 'edit'): Promise<boolean> {
+  const choice = ++latestChoice;
+  const before = useProjectStore.getState();
+  const current = () => {
+    const s = useProjectStore.getState();
+    return choice === latestChoice && before.epoch === s.epoch && before.revision === s.revision;
+  };
   // 从点下卡片起预览就算“忙”：模板库的封面先让路（preview/activity.ts）
   previewActivity.begin();
   try {
     const source = await readTemplate(id, version);
-    if (!source) return false;
-    useProjectStore.getState().setTemplate(source, params, locale);
+    if (!source || !current()) return false;
+    const values = typeof params === 'function' ? params(source) : params;
+    if (mode === 'new' || before.template?.animation) {
+      if (!(await confirmDiscard()) || !current()) return false;
+      useTransportStore.getState().setPlaying(false);
+      before.reset({ template: source, params: values, name: null, handle: null, locale });
+      clearHistory();
+      useTransportStore.getState().setTime(0);
+    } else {
+      before.setTemplate(source, values, locale);
+    }
     previewEngine.retry();
     return true;
   } finally {

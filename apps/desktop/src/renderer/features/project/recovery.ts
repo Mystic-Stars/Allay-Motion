@@ -1,5 +1,6 @@
 // 崩溃恢复的界面这一端（docs/decisions.md“关窗口不丢工作”）：有没保存的改动时，停手几秒把工程交给主进程写一份副本；
 // 保存了、或换成了别的工程，副本随之删掉。顺带告诉主进程“现在关窗口会不会丢东西”。
+import { create } from 'zustand';
 import { hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useExportTasks } from '../export/exportTasks';
 import { hasUnsavedPaint, usePaintSession } from '../animation/paintSession';
@@ -17,21 +18,43 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** 最早一处还没写进副本的改动是什么时候 */
 let waitingSince: number | null = null;
 let hasCopy = false;
+export const useRecoveryStatus = create<{ failed: boolean }>(() => ({ failed: false }));
+let lastWrite = Promise.resolve(true);
+let generation = 0;
+let retry: ReturnType<typeof useProjectStore.getState> | null = null;
 
-async function write(s = useProjectStore.getState()): Promise<void> {
+function write(s = useProjectStore.getState()): Promise<boolean> {
   clearTimeout(timer);
   waitingSince = null;
   // 没保存的内容被换成了一份还没改过的模板：副本留着换掉之前的那份，等眼前这份也改了再盖掉
-  if (s.leftWork && !hasOwnWork(s)) return;
+  if (s.leftWork && !hasOwnWork(s)) return lastWrite;
   const data = hasOwnWork(s) ? projectData(s) : null;
-  if (!data && !hasCopy) return;
+  if (!data && !hasCopy && !retry) return lastWrite;
+  const mine = ++generation;
+  retry = null;
   hasCopy = data !== null;
-  await window.allay.project.writeRecovery(data ? s.handle : null, data).catch((error: unknown) => console.warn('[recovery] write failed', error));
+  // 主进程串行写盘。旧请求的回执不能清除更新的错误，也不能重试已经换掉的工程。
+  const settle = (ok: boolean) => {
+    if (mine === generation) {
+      if (!ok) retry = s;
+      useRecoveryStatus.setState({ failed: !ok });
+    }
+    return ok;
+  };
+  lastWrite = window.allay.project.writeRecovery(data ? s.handle : null, data).then(() => settle(true), () => settle(false));
+  return lastWrite;
 }
 
-/** 还有没写进副本的改动时现在就写 */
-export function flushRecovery(): Promise<void> {
-  return waitingSince === null ? Promise.resolve() : write();
+/** 等待尚未收到回执的保存；上次失败时重试。仅在确实写入后才能清理上次的恢复点。 */
+export async function flushRecovery(): Promise<boolean> {
+  if (waitingSince !== null) void write();
+  else if (retry) void write(retry);
+  for (;;) {
+    const current = lastWrite;
+    const ok = await current;
+    if (waitingSince !== null) void write();
+    if (current === lastWrite) return ok;
+  }
 }
 
 function schedule(): void {
@@ -70,5 +93,9 @@ export function startRecovery(): () => void {
     clearTimeout(timer);
     waitingSince = null;
     hasCopy = false;
+    generation++;
+    retry = null;
+    lastWrite = Promise.resolve(true);
+    useRecoveryStatus.setState({ failed: false });
   };
 }

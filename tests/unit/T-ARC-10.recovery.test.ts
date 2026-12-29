@@ -84,6 +84,18 @@ describe('T-ARC-10 恢复文件', () => {
     expect(await (await boot()).svc.recoveryInfo()).not.toBeNull();
   });
 
+  it('T-ARC-10 新副本写不进去时返回失败，恢复点仍在，下次仍能恢复', async () => {
+    const a = await boot();
+    await a.svc.writeRecovery(null, data({ cols: 13 }));
+    const b = await boot();
+    // 用同名目录模拟不能替换目标，避免依赖权限或真的填满磁盘。
+    const target = join(dir, 'recovery', 'current.json');
+    mkdirSync(target);
+    await expect(b.svc.writeRecovery(null, data({ cols: 27 }))).rejects.toThrow('recovery-write-failed');
+    rmSync(target, { recursive: true });
+    expect(await (await boot()).svc.restoreRecovery()).toMatchObject({ ok: true, data: { params: { cols: 13 } } });
+  });
+
   it('还没回答要不要恢复时：新的改动、正常退出都不碰上次那份', async () => {
     const a = await boot();
     await a.svc.writeRecovery(null, data({ cols: 20 }));
@@ -104,6 +116,21 @@ describe('T-ARC-10 恢复文件', () => {
     expect(await a.svc.restoreRecovery()).toMatchObject({ ok: false });
     writeFileSync(join(dir, 'recovery', 'previous.json'), JSON.stringify({ formatVersion: 1, savedAt: new Date().toISOString(), path: null, project: { formatVersion: 1 } }));
     expect(await a.svc.recoveryInfo()).toBeNull();
+  });
+
+  it('T-ARC-10 上次暂不恢复，又连续崩溃时保留最近三份，损坏的当前副本不挤掉旧稿', async () => {
+    for (const cols of [16, 17, 18, 19]) {
+      const current = await boot();
+      await current.svc.writeRecovery(null, data({ cols }));
+    }
+    await boot();
+    writeFileSync(join(dir, 'recovery', 'current.json'), '{');
+    const { svc } = await boot();
+    for (const cols of [19, 18, 17]) {
+      expect(await svc.restoreRecovery()).toMatchObject({ ok: true, data: { params: { cols } } });
+      await svc.discardRecovery();
+    }
+    expect(await svc.recoveryInfo()).toBeNull();
   });
 });
 
@@ -178,5 +205,19 @@ describe('T-ARC-10 界面什么时候写', () => {
     await flushRecovery();
     vi.advanceTimersByTime(RECOVERY_MAX_MS);
     expect(writeRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it('T-ARC-10 已发出但尚未写完的请求也要等；失败不能当成已落盘，重试可恢复', async () => {
+    let fail!: () => void;
+    writeRecovery.mockImplementationOnce(() => new Promise<void>((_, reject) => {
+      fail = () => reject(new Error('recovery-write-failed'));
+    }));
+    edit();
+    vi.advanceTimersByTime(RECOVERY_IDLE_MS);
+    const pending = flushRecovery();
+    fail();
+    expect(await pending).toBe(false);
+    expect(await flushRecovery()).toBe(true);
+    expect(writeRecovery).toHaveBeenCalledTimes(2);
   });
 });

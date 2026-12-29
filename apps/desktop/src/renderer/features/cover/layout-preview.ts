@@ -3,6 +3,7 @@ import i18next from 'i18next';
 import { layoutDoc, personalParts, type CoverLayoutId } from '../../../shared/animation/cover-layouts';
 import { mergeCover, type CoverPlacement } from '../../../shared/animation/cover-merge';
 import { DOC_PARAM, type AnimationDoc } from '../../../shared/animation/schema';
+import { activeCoverDoc } from '../../../shared/animation/cover-versions';
 import type { ResourceState } from '../../../shared/resources';
 import { ScriptProblem } from '../../engine-host/anim-script';
 import { EngineHost } from '../../engine-host/EngineHost';
@@ -57,7 +58,7 @@ let running = false;
 async function paint(host: EngineHost, req: Request): Promise<ImageData> {
   const { id, locale, width, height, fps, large, vanilla } = req;
   const t = i18next.getFixedT(locale);
-  const doc = req.doc ?? layoutDoc(id, t(`cover.library.names.${id}`), req, t, { vanilla });
+  const doc = req.doc ? activeCoverDoc(req.doc) : layoutDoc(id, t(`cover.library.names.${id}`), req, t, { vanilla });
   const source = sourceFromDoc({ id: `cover.builtin.${id}`, version: '1.0.0' }, doc);
   const params = { [DOC_PARAM]: JSON.stringify(doc) };
   // openStill 会校验原工程脚本的授权和编译结果。取帧与导出一样，用工程帧率和封面时刻。

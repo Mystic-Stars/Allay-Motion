@@ -496,6 +496,9 @@ function CoverLine({ cover }: { cover: CoverResult | 'checking' | null }) {
   if (cover.kind === 'shader-failed') {
     return <div data-testid="export-cover" data-state="shader-failed"><ShaderIssue issue={cover.issue} /></div>;
   }
+  if (cover.kind === 'outside' || cover.kind === 'pass' || cover.kind === 'opaque') {
+    return <span data-testid="export-cover" data-state={cover.kind} className="text-xs text-fg-subtle">{t(`delivery.range.${cover.kind}`)}</span>;
+  }
   if (cover.kind === 'overlay') {
     return (
       <span data-testid="export-cover" data-state="overlay" className="text-xs text-fg-subtle">
@@ -503,6 +506,7 @@ function CoverLine({ cover }: { cover: CoverResult | 'checking' | null }) {
       </span>
     );
   }
+  if (cover.kind !== 'checked') return null;
   const ok = cover.minAlpha === 255;
   return (
     <span data-testid="export-cover" data-state={ok ? 'ok' : 'warn'} data-min-alpha={cover.minAlpha} role={ok ? undefined : 'alert'} className={cn('flex items-start gap-1.5 text-xs', ok ? 'text-fg-subtle' : 'text-warning')}>

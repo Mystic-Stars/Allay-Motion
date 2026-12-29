@@ -13,6 +13,8 @@ import { dropStep, squashStep, useProjectStore } from '../../stores/projectStore
 import { useTransportStore } from '../../stores/transportStore';
 import type { TemplateSource } from '../../templates/catalog';
 import { encodePng } from '../cover/png';
+import type { PaintDraft } from '../../../shared/editor-drafts';
+import { changedImages, paintedModelText, withPaintDraft, type PaintOrigin } from '../drafts/paintDraft';
 import { saveModel, useModelLibrary } from '../models/modelLibrary';
 import { previewEngine } from '../preview/previewEngine';
 import { askConfirm } from '../project/confirm';
@@ -65,6 +67,7 @@ export interface ModelEdit {
 
 export interface PaintState {
   layer: string;
+  origin: PaintOrigin;
   /** 哪个工程里的：换了工程就作废 */
   project: string;
   /** 画的是玩家的皮肤；null 是纹理 */
@@ -151,10 +154,8 @@ export function texturedContent(l: ResolvedLayer): string | null {
   const held = [...heldIds(l), ...worn];
   return held.length > 0 ? `held ${held.join(' ')}` : null;
 }
-const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => {
-  const of = (l: ResolvedLayer) => JSON.stringify(Object.entries(('textures' in l && l.textures) || {}).sort(([x], [y]) => (x < y ? -1 : 1)));
-  return texturedContent(a) !== null && texturedContent(a) === texturedContent(b) && of(a) === of(b);
-};
+const textureKey = (l: ResolvedLayer) => JSON.stringify(Object.entries(('textures' in l && l.textures) || {}).sort(([x], [y]) => (x < y ? -1 : 1)));
+const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => texturedContent(a) !== null && texturedContent(a) === texturedContent(b) && textureKey(a) === textureKey(b);
 
 /** 图层刚加上时预览还在装载：等它画出来 */
 async function sourceOf(layer: string, wait: boolean, at?: PaintAt): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
@@ -171,8 +172,9 @@ async function sourceOf(layer: string, wait: boolean, at?: PaintAt): Promise<Awa
  * point 是画面上右键的位置（左上角 0、右下角 1）：建筑只画那里的那种方块，不写时是用到的全部（最多 64 张）。
  * 图层不对、锁着、预览还没好时返回 false。created 是刚为它加了图层的工程（新建模型）
  */
-export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null, point?: [number, number]): Promise<boolean> {
+export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null, point?: [number, number], draft?: PaintDraft): Promise<boolean> {
   const open = get();
+  if (draft && (open || draft.project !== currentAnimation()?.source.ref.id)) return false;
   if (open?.saving) return false;
   if (open?.layer === layer && kind === (open.skin ? 'skin' : open.model ? 'model' : 'textures')) return true;
   if (open && !(await leavePaint())) return false;
@@ -186,7 +188,9 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   if (!skin && modelId === null && (kind !== 'textures' || texturedContent(target) === null)) return false;
   useTransportStore.getState().setPlaying(false);
   const project = cur.source.ref.id;
-  const [all, file] = await Promise.all([sourceOf(layer, created !== null, point && { t: useTransportStore.getState().time, point }), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
+  const time = draft?.time ?? useTransportStore.getState().time;
+  const at = draft?.at ?? (point && { t: time, point });
+  const [all, file] = await Promise.all([sourceOf(layer, created !== null || !!draft, at), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
   if (useProjectStore.getState().template?.ref.id !== project) return false;
   const source = all.filter((i) => (i.id === 'skin') === (skin !== null));
   if (source.length === 0 || (modelId !== null && !file)) {
@@ -205,15 +209,22 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
     return { id, width: SKIN_SIZE, height: SKIN_SIZE, base, pixels: base, sheet: SKIN_SHEET };
   });
   const sharers = layers.flatMap((l) => (!l.locked && (skin ? l.type === 'player' && sameSkin(l.skin, skin) : modelId !== null ? l.type === 'model' && l.model === modelId : sameTextures(l, target)) ? [l.id] : []));
+  const origin: PaintOrigin = {
+    key: JSON.stringify(skin ?? modelId ?? [texturedContent(target), textureKey(target)]),
+    name: [useProjectStore.getState().name ?? cur.doc.name, target.name].join(' · ').slice(0, 300),
+    time, ...(at ? { at } : {}),
+  };
+  const base: PaintState = {
+    layer, project, origin, skin, sharers, images, active: 0, undo: [], redo: [], tool: sheet ? 'select' : 'brush',
+    model: modelId === null ? null : { id: modelId, text, shape, base: shape, selected: 0, bone: shape?.boxes[0]!.bone ?? -1, created },
+    color: '#3CB7F4', size: 1, outer: false, showOuter: true, yaw: 0, pitch: 0, all: false, saving: false,
+  };
+  const session = draft ? await withPaintDraft(base, draft) : base;
+  if (!session || get() || (draft && currentAnimation()?.source !== cur.source)) return false;
+  if (draft) useTransportStore.getState().setTime(time);
   const ui = useAnimationUi.getState();
   if (ui.layer !== layer) ui.selectLayers([layer]);
-  usePaintSession.setState({
-    session: {
-      layer, project, skin, sharers, images, active: 0, undo: [], redo: [], tool: sheet ? 'select' : 'brush',
-      model: modelId === null ? null : { id: modelId, text, shape, base: shape, selected: 0, bone: shape?.boxes[0]!.bone ?? -1, created },
-      color: '#3CB7F4', size: 1, outer: false, showOuter: true, yaw: 0, pitch: 0, all: false, saving: false,
-    },
-  });
+  usePaintSession.setState({ session });
   show();
   return true;
 }
@@ -415,18 +426,7 @@ async function saveAsModel(s: PaintState, model: ModelEdit): Promise<Parameters<
   const from = useModelLibrary.getState().list.find((m) => m.id === model.id)?.name ?? i18next.t('anim.layerTypes.model');
   const suffix = i18next.t('anim.skinPaint.nameSuffix');
   const name = model.created || from.endsWith(suffix) ? from : `${from.slice(0, 180)}${suffix}`;
-  const sheet = sheetOf(s);
-  let text: string;
-  if (sheet) text = writeBoxes(sheet, name, pngUrl(await encode(s.images[0]!)));
-  else {
-    const { sources } = parseBbmodel(model.text);
-    const raw = JSON.parse(model.text.replace(/^\uFEFF/, '')) as { textures: Record<string, unknown>[] };
-    for (const i of s.images) {
-      const texture = raw.textures[sources[Number(i.id.slice(MODEL_TEXTURE_PREFIX.length))] ?? -1];
-      if (texture && !samePixels(i.pixels, i.base)) texture.source = pngUrl(await encode(i));
-    }
-    text = JSON.stringify(raw);
-  }
+  const text = await paintedModelText(name, model.text, changedImages(s), sheetOf(s));
   const id = await saveModel(name, text);
   // 骨骼改了名：做好的骨骼图层跟着改，不然会失效
   const renamed = Object.fromEntries((model.base?.bones ?? []).flatMap((old) => {
@@ -473,7 +473,7 @@ export async function finishPaint(): Promise<boolean> {
 
 // 换了工程、图层被删掉时编辑作废
 useProjectStore.subscribe((s, prev) => {
-  if (s.template === prev.template) return;
+  if (s.template === prev.template && s.epoch === prev.epoch) return;
   const session = get();
-  if (session && (s.template?.ref.id !== session.project || !s.template.animation?.doc.layers.some((l) => l.id === session.layer))) close();
+  if (session && (s.epoch !== prev.epoch || s.template?.ref.id !== session.project || !s.template.animation?.doc.layers.some((l) => l.id === session.layer))) close();
 });
