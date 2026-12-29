@@ -9,7 +9,7 @@ export interface CueVoice {
 }
 
 export interface ScheduleOptions {
-  /** 时间轴上的起点（秒）：只调度 at ≥ from 的 cue（5.5“播放从 t 开始就调度所有 at ≥ t 的 cue”） */
+  /** 时间轴上的起点（秒）。长音频和剪过的片段从对应的源采样继续播。 */
   from: number;
   /** from 对应的上下文时刻（ctx.currentTime 的刻度） */
   startAt: number;
@@ -17,6 +17,8 @@ export interface ScheduleOptions {
   until?: number;
   /** 空间音效开关（2026-11 反馈）：开着时带 spatial 的 cue 按 spatialFactors 衰减和定位 */
   spatial?: boolean;
+  /** 区间导出和显式拖听要保留切点前开始的短音效尾音。正常预览仍按触发点播短音效。 */
+  includeTails?: boolean;
 }
 
 /** 原版 sounds.json 不写 attenuation_distance 时的衰减距离（格） */
@@ -53,28 +55,75 @@ export function voiceParams(cue: AudioCue, spatial?: { channels: number; enabled
   };
 }
 
+/** 播放时长用时间轴秒数。素材的入点始终是源秒数，变速作用在剩余部分。 */
+export function clipDuration(cue: AudioCue, sourceSeconds: number): number {
+  const available = Math.max(0, sourceSeconds - (cue.offset ?? 0)) / voiceParams(cue).rate;
+  return Math.min(available, cue.duration ?? available);
+}
+
+/** 两端淡化如果相交，按比例缩短到刚好相接。波形显示、从中间开始和离线混音都走同一条包络。 */
+export function fadeTimes(cue: Pick<AudioCue, 'fadeIn' | 'fadeOut'>, duration: number) {
+  const left = cue.fadeIn ?? 0;
+  const right = cue.fadeOut ?? 0;
+  const scale = left + right > duration ? duration / (left + right) : 1;
+  return { inEnd: left * scale, outStart: duration - right * scale, duration };
+}
+
+export function levelAt(fades: ReturnType<typeof fadeTimes>, elapsed: number): number {
+  if (elapsed < 0 || elapsed > fades.duration) return 0;
+  if (elapsed < fades.inEnd) return elapsed / fades.inEnd;
+  if (elapsed > fades.outStart) return (fades.duration - elapsed) / (fades.duration - fades.outStart);
+  return 1;
+}
+
+/** 完全在区间外的声音不调度。原来没有裁切、没有包络的短触发音效不在普通预览跳转时补播。 */
+export function voiceWindow(voice: CueVoice, opts: ScheduleOptions) {
+  const { cue, buffer } = voice;
+  if (!Number.isFinite(cue.at) || cue.at < 0) return null;
+  const duration = clipDuration(cue, buffer.duration);
+  if (cue.at < opts.from && !opts.includeTails && duration <= 1
+    && cue.offset === undefined && cue.duration === undefined && cue.fadeIn === undefined && cue.fadeOut === undefined) return null;
+  const start = Math.max(cue.at, opts.from);
+  const end = Math.min(cue.at + duration, opts.until ?? Infinity);
+  if (!(end > start)) return null;
+  const elapsed = start - cue.at;
+  const offset = (cue.offset ?? 0) + elapsed * voiceParams(cue).rate;
+  return { elapsed, offset, duration, start, end };
+}
+
 /**
  * 把 cue 排进上下文：AudioBufferSourceNode（playbackRate = rate）→ GainNode → StereoPannerNode → destination，
  * 在 at 秒开始（5.5）。返回建好的音源，调用方停止时用。
  */
 export function scheduleCues(ctx: BaseAudioContext, destination: AudioNode, voices: readonly CueVoice[], opts: ScheduleOptions): AudioBufferSourceNode[] {
   const sources: AudioBufferSourceNode[] = [];
-  for (const { cue, buffer } of voices) {
-    if (!(cue.at >= opts.from)) continue;
-    if (opts.until !== undefined && cue.at >= opts.until) continue;
+  for (const voice of voices) {
+    const { cue, buffer } = voice;
+    const window = voiceWindow(voice, opts);
+    if (!window) continue;
     const p = voiceParams(cue, { channels: buffer.numberOfChannels, enabled: opts.spatial === true });
     if (p.gain <= 0) continue;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = p.rate;
     const gain = ctx.createGain();
-    gain.gain.value = p.gain;
+    const when = Math.max(0, opts.startAt + (window.start - opts.from));
+    const fades = fadeTimes(cue, window.duration);
+    const level = levelAt(fades, window.elapsed);
+    gain.gain.value = p.gain * level;
+    if (fades.inEnd > 0 || fades.outStart < window.duration) {
+      gain.gain.setValueAtTime(p.gain * level, when);
+      if (window.elapsed < fades.inEnd) gain.gain.linearRampToValueAtTime(p.gain, when + (fades.inEnd - window.elapsed));
+      if (fades.outStart < window.duration) {
+        if (window.elapsed < fades.outStart && fades.outStart > fades.inEnd) gain.gain.setValueAtTime(p.gain, when + (fades.outStart - window.elapsed));
+        gain.gain.linearRampToValueAtTime(0, when + (window.duration - window.elapsed));
+      }
+    }
     const pan = ctx.createStereoPanner();
     pan.pan.value = p.pan;
     source.connect(gain).connect(pan).connect(destination);
-    const when = opts.startAt + (cue.at - opts.from);
-    source.start(Math.max(0, when));
-    if (opts.until !== undefined) source.stop(Math.max(0, opts.startAt + (opts.until - opts.from)));
+    source.start(when, window.offset);
+    source.stop(when + (window.end - window.start));
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
