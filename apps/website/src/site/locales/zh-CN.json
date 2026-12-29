@@ -115,7 +115,7 @@
     "getDesktop": "获取桌面版",
     "dismiss": "关闭提示",
     "exportDoneTitle": "已完成 {{frames}} 帧逐帧渲染演练",
-    "exportDone": "试玩台已按「{{format}}」跑完渲染与{{mascot}}送达流程。安装桌面版即可调用内置 FFmpeg 直接写出透明通道成片文件。",
+    "exportDone": "试玩台已按「{{format}}」跑完渲染与{{mascot}}送达流程。桌面版可以使用内置 FFmpeg 把结果保存到本机。",
     "keepTrying": "继续试玩"
   },
   "host": {
@@ -163,19 +163,21 @@
       "same": "逐帧一致"
     },
     "formats": {
-      "title": "主流剪辑格式齐全",
-      "body": "透明通道直出给专业非编软件，同时提供绿幕 MP4 兼容移动端与轻量剪辑工具。",
+      "title": "为叠加和成片选择格式",
+      "body": "叠加素材可保留透明通道或使用绿幕。需要直接播放时，选择成片 MP4。导入效果取决于剪辑软件的格式支持。",
       "names": {
         "prores": "ProRes 4444（透明通道）",
         "png": "PNG 透明图像序列",
         "webm": "WebM VP9（透明通道）",
-        "greenscreen": "绿幕 MP4（H.264）"
+        "greenscreen": "绿幕 MP4（H.264）",
+        "opaque": "成片 MP4（H.264）"
       },
       "apps": {
-        "prores": "Premiere Pro · DaVinci Resolve · Final Cut Pro · After Effects",
-        "png": "任意支持序列帧的剪辑与合成软件",
-        "webm": "OBS Studio · Premiere Pro · DaVinci Resolve · 网页叠层",
-        "greenscreen": "剪映 · CapCut · 必剪及所有不认透明轨道的编辑器"
+        "prores": "供支持 ProRes 4444 透明通道的剪辑软件合成",
+        "png": "按图片序列导入，有声音时另附 WAV",
+        "webm": "网页或直播叠层，需要支持 VP9 透明通道",
+        "greenscreen": "在支持色度抠像的剪辑软件中去掉纯色背景",
+        "opaque": "透明区域铺黑，供支持 H.264 的播放器直接播放"
       }
     },
     "stack": {

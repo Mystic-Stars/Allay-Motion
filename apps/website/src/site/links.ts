@@ -26,12 +26,13 @@ export const SECTION = {
   end: 'end',
 } as const;
 
-/** 桌面端支持的四种导出预设（供分镜导出示意与特性卡展示） */
+/** 桌面端支持的导出预设（供分镜导出示意与特性卡展示） */
 export const SITE_EXPORT_FORMATS = [
   { id: 'prores4444', key: 'prores', ext: '.mov' },
-  { id: 'png-sequence', key: 'png', ext: '.zip' },
+  { id: 'png-sequence', key: 'png', ext: '.png' },
   { id: 'webm-vp9', key: 'webm', ext: '.webm' },
   { id: 'greenscreen-mp4', key: 'greenscreen', ext: '.mp4' },
+  { id: 'opaque-mp4', key: 'opaque', ext: '.mp4' },
 ] as const;
 
 /** 8 个精选模板对应的代表性原版贴图 ID（public/mc/ 内均已包含） */

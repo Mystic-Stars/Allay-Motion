@@ -7,11 +7,10 @@ import { Button, buttonVariants } from '@allay/ui/components/button';
 import { ArrowSquareOut, Monitor, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EXPORT_PRESETS } from '../../../../desktop/src/shared/export';
 import { FromSimulatorSchema, readMessage, type DesktopOnlyFeature, type ToSimulator } from '../../host/bridge';
 import { mcTextureUrl } from '../../host/mc-pack';
 import { showcaseEntries } from '../../host/templates';
-import { REPO_URL, SECTION, TEMPLATE_ICON_IDS } from '../links';
+import { REPO_URL, SECTION, SITE_EXPORT_FORMATS, TEMPLATE_ICON_IDS } from '../links';
 import { useReveal } from '../motion/interactions';
 import { setLanguage, setTheme, usePrefs } from '../prefs';
 import { LiveViewer } from './LiveViewer';
@@ -36,13 +35,6 @@ export const OPEN_TEMPLATE_EVENT = 'site:open-template';
 export function requestOpenTemplate(id: string, version: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_TEMPLATE_EVENT, { detail: { id, version } }));
 }
-
-const PRESET_KEY: Record<(typeof EXPORT_PRESETS)[number], string> = {
-  prores4444: 'prores',
-  'png-sequence': 'png',
-  'webm-vp9': 'webm',
-  'greenscreen-mp4': 'greenscreen',
-};
 
 type Notice = { kind: 'desktop-only'; feature: DesktopOnlyFeature } | { kind: 'export'; frames: number; preset: string };
 
@@ -192,7 +184,7 @@ function SimulatorWindow() {
   };
 
   const presetName = (p: string) => {
-    const key = (PRESET_KEY as Record<string, string | undefined>)[p];
+    const key = SITE_EXPORT_FORMATS.find((f) => f.id === p)?.key;
     return key ? t(`site.features.formats.names.${key}`) : p;
   };
 
