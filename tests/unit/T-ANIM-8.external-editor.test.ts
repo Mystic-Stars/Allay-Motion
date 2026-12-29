@@ -1,6 +1,6 @@
 // T-ANIM-8：外部编辑器（docs/animation-editor.md 6.12）——文件写在应用自己的目录里、名字由键决定，
 // 外部改了推回来、自己写的不回推，三种打开方式（指定程序时按参数数组启动）。
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -68,6 +68,18 @@ describe('T-ANIM-8 外部编辑器', () => {
     expect(chosen).toEqual({ kind: 'custom', programName: 'Code.exe', canceled: false });
     expect(await svc.openExternal(KEY, '{}')).toEqual({ ok: true });
     expect(launched).toEqual([['C:\\Tools\\Code.exe', svc.fileOf(KEY)]]);
+  });
+
+  it('使用真实目录原子替换文件后，原有监视仍能识别内容且不会重复回推', async () => {
+    await svc.openExternal(KEY, 'one');
+    const canonical = realpathSync.native(svc.fileOf(KEY));
+    writeFileSync(canonical + '.tmp', 'replaced');
+    renameSync(canonical + '.tmp', canonical);
+    await waitFor(() => changes.length === 1);
+    await svc.syncFile(KEY, 'from app');
+    expect(readFileSync(canonical, 'utf8')).toBe('from app');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(changes).toEqual([{ key: KEY, text: 'replaced' }]);
   });
 
   it('外部改了文件推回来；应用自己写的（syncFile）不回推', async () => {

@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { replaceByRename } from './atomic-write';
 import { AnimationFileKeySchema, type AnimationFileChange, type CodeEditorKind, type EditorInfo, type OpenExternalResult } from '../shared/code-window';
@@ -92,7 +92,7 @@ export class ExternalEditorService {
     let file: string;
     try {
       file = await this.write(key, text);
-      this.watchFile(key, file);
+      await this.watchFile(key, file);
     } catch (error) {
       this.opts.log.warn('editor', 'could not write animation file', { error: String(error) });
       return { ok: false, error: 'io' };
@@ -140,11 +140,13 @@ export class ExternalEditorService {
     return file;
   }
 
-  private watchFile(key: string, file: string): void {
+  private async watchFile(key: string, file: string): Promise<void> {
+    // Windows 的文件事件会展开 8.3 短名。libuv 也要用同一长目录计算相对文件名。
+    const directory = await realpath(this.dir);
     if (this.watchers.has(key)) return;
     // 监视目录（编辑器的原子保存会换掉文件本身），只看这个文件名
     const name = basename(file);
-    const w = watch(this.dir, { persistent: false }, (_type, filename) => {
+    const w = watch(directory, { persistent: false }, (_type, filename) => {
       if (filename !== null && filename.toString() !== name) return;
       clearTimeout(this.timers.get(key));
       this.timers.set(key, setTimeout(() => void this.check(key, file), DEBOUNCE_MS));

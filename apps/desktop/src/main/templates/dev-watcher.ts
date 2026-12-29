@@ -151,7 +151,10 @@ export class TemplateWatcher {
       const h = await hashTemplateDir(join(this.opts.root, id, version));
       if (h) this.hashes.set(key(id, version), h);
     }
-    const w = watch(this.opts.root, { recursive: true, persistent: false }, (_type, filename) => this.onRaw(filename));
+    // 监视根目录与系统事件使用同一长路径，避免 Windows 8.3 短名触发 libuv 的路径断言。
+    const directory = await realpath(this.opts.root);
+    if (this.watcher || this.closed) return;
+    const w = watch(directory, { recursive: true, persistent: false }, (_type, filename) => this.onRaw(filename));
     w.on('error', (error) => this.opts.log.warn('templates', 'template folder watcher failed', { error: error instanceof Error ? error.message : String(error) }));
     this.watcher = w;
   }

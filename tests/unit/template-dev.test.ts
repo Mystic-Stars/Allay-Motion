@@ -39,6 +39,26 @@ function writeTemplate(root: string, id: string, version: string, code = BASE_CO
   return dir;
 }
 
+it('H10 直接监视系统临时目录下的模板，长路径的修改能触发同一模板的事件', async () => {
+  // Windows 运行器的 tmpdir() 可能包含 8.3 短名，这里保留传给服务的原始拼写。
+  const root = mkdtempSync(join(tmpdir(), 'allay-watch-path-'));
+  const watcher = new TemplateWatcher({ root, log, debounceMs: DEBOUNCE });
+  try {
+    const dir = writeTemplate(root, 'user.test.a', '1.0.0');
+    const events: TemplateChangeEvent[] = [];
+    watcher.onChange((e) => events.push(e));
+    await watcher.start();
+    const canonical = realpathSync.native(dir);
+    writeFileSync(join(canonical, 'template.js'), `${BASE_CODE}\n// edited\n`);
+    const change = await waitFor(() => events[0]);
+    expect(change).toMatchObject({ id: 'user.test.a', version: '1.0.0', change: 'changed', hash: await hashTemplateDir(canonical) });
+    expect(await watcher.resolveDir('user.test.a', '1.0.0')).toBe(canonical);
+  } finally {
+    watcher.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 describe('H10 模板目录的监视服务', () => {
   let base: string;
   let root: string;
