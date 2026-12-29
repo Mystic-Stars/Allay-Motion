@@ -1070,6 +1070,7 @@
       "short": "Code",
       "hint": "Applies when you pause · Ctrl+S applies now",
       "close": "Close animation code",
+      "tooLong": "“{{tab}}” allows up to {{limit}} characters. This edit was too long, so your previous text was kept.",
       "invalid": "The code has a problem; the preview keeps the last working version:",
       "tabs": {
         "doc": "Whole animation",

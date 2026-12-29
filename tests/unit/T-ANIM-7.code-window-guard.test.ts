@@ -2,6 +2,8 @@
 // 只认应用登记的那个 webContents（不按 URL 放行），只放行 codeWindow:send 一个通道，主窗口不能冒充；消息按 schema 校验。
 import { describe, expect, it } from 'vitest';
 import { CODE_WINDOW_CHANNELS, checkSenderFor } from '../../apps/desktop/src/main/ipc-guard';
+import { MAX_ANIMATION_CHARS } from '../../apps/desktop/src/shared/animation/schema';
+import { MAX_SCRIPT_CHARS } from '../../apps/desktop/src/shared/animation/script';
 import { CodeWindowUpSchema } from '../../apps/desktop/src/shared/code-window';
 
 describe('T-ANIM-7 代码窗口的来源校验', () => {
@@ -46,5 +48,13 @@ describe('T-ANIM-7 代码窗口的来源校验', () => {
     expect(CodeWindowUpSchema.safeParse({ type: 'edit', text: 1 }).success).toBe(false);
     expect(CodeWindowUpSchema.safeParse({ type: 'eval', code: 'x' }).success).toBe(false);
     expect(CodeWindowUpSchema.safeParse({ type: 'seek', t: 999 }).success).toBe(false);
+  });
+
+  it('独立窗口按编辑目标限制长度，脚本和动画文档不能共用同一个上限', () => {
+    for (const [target, limit] of [['script', MAX_SCRIPT_CHARS], ['doc', MAX_ANIMATION_CHARS]] as const) {
+      const accepted = (size: number) => CodeWindowUpSchema.safeParse({ type: 'edit', target, text: 'x'.repeat(size), baseRevision: 0 }).success;
+      expect(accepted(limit)).toBe(true);
+      expect(accepted(limit + 1)).toBe(false);
+    }
   });
 });

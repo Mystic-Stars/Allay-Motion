@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { MAX_SCRIPT_CHARS } from '../../apps/desktop/src/shared/animation/script';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, ROOT, type Launched } from './helpers';
 
 // T-ANIM-185：代码面板的“脚本”页（docs/animation-editor.md 15.7）。从例子开始、边改边看、调参数、标记、撤销、代码窗口。
 
@@ -33,6 +35,55 @@ const write = async (page: Page, editor: ReturnType<Page['locator']>, code: stri
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(code);
 };
+
+test('T-ANIM-185 脚本超限：停靠面板、独立窗口和普通文本框都明确拒绝整次输入，原稿可保存', async () => {
+  dir = makeUserDataDir();
+  const file = join(dir, 'draft.allay');
+  launched = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file });
+  const { app, page } = launched;
+  await ready(page);
+  await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
+  await dispatch(page, 'animNew');
+  const kept = 'onFrame(() => {});';
+  await dispatch(page, 'animSetScript', { code: kept });
+  await dispatch(page, 'animOpenScript');
+  const before = await dispatch(page, 'animGet');
+  const tooLong = 'x'.repeat(MAX_SCRIPT_CHARS + 1);
+  if (existsSync(join(ROOT, 'packages/optional/code-editor/package.json'))) {
+    const editor = page.getByTestId('anim-script-editor').locator('.cm-content');
+    await expect(editor).toHaveText(kept);
+    await write(page, editor, tooLong);
+    await expect(page.getByTestId('notice')).toContainText(`${MAX_SCRIPT_CHARS} characters`);
+    await expect(editor).toHaveText(kept);
+    await page.keyboard.press('Control+s');
+    expect(await dispatch(page, 'animGet')).toEqual(before);
+
+    const opened = app.waitForEvent('window', { predicate: (p) => p.url().endsWith('/code.html') });
+    await dispatch(page, 'animOpenCodeWindow');
+    const win = await opened;
+    await win.getByTestId('code-window-tab-script').click();
+    const other = win.getByTestId('code-window-script').locator('.cm-content');
+    await expect(other).toHaveText(kept);
+    await write(win, other, tooLong);
+    await expect(win.getByTestId('code-window-input-limit')).toContainText(`${MAX_SCRIPT_CHARS} characters`);
+    await expect(other).toHaveText(kept);
+    await win.keyboard.press('Control+s');
+    await win.close();
+    expect(await dispatch(page, 'animGet')).toEqual(before);
+  }
+
+  // 关闭可选编辑器，直接操作文本框。切换语言也能区分这里的新提醒和此前的提醒。
+  await page.evaluate(() => window.allay.settings.set({ language: 'zh-CN', optionalModules: { 'code-editor': false } }));
+  const plain = page.getByTestId('anim-code-plain');
+  await expect(plain).toHaveValue(kept);
+  await plain.fill(tooLong);
+  await expect(page.getByTestId('notice')).toContainText(`${MAX_SCRIPT_CHARS} 个字符`);
+  await expect(plain).toHaveValue(kept);
+  expect(await dispatch(page, 'animGet')).toEqual(before);
+  await dispatch(page, 'saveProject');
+  await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+  expect(JSON.parse(readFileSync(file, 'utf8')).animation.script.code).toBe(kept);
+});
 
 test('T-ANIM-185 从例子开始写脚本：边改边看，参数在检查器里调，被控制的属性有标记，撤销回得去；代码窗口里也能改', async () => {
   test.setTimeout(120_000);

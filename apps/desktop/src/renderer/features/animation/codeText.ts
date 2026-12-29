@@ -3,9 +3,11 @@ import { createStore } from 'zustand/vanilla';
 import { parseAnimation } from '../../../shared/animation/schema';
 import { compileScript } from '../../../shared/animation/script';
 import { dispatch } from '../../app/registry';
+import { notify } from '../../stores/noticeStore';
 import { mergeLastStep, useProjectStore } from '../../stores/projectStore';
 import type { TemplateSource } from '../../templates/catalog';
 import { APPLY_MS, INVALID_MS, MERGE_MS } from './code-timing';
+import { rejectLongInput } from './codeInput';
 
 let burst: { template: TemplateSource; at: number } | null = null;
 
@@ -38,11 +40,12 @@ export function endCodeBurst(): void {
 
 /** 编辑器里是哪一份文本：怎么算写完整了，写完交到哪 */
 export interface CodeTarget {
+  tab?: 'doc' | 'script';
   valid(text: string): boolean;
   commit(text: string): void;
 }
 const DOC_TARGET: CodeTarget = { valid: (text) => parseAnimation(text).ok, commit: commitCode };
-export const SCRIPT_TARGET: CodeTarget = { valid: (text) => compileScript(text).ok, commit: commitScript };
+export const SCRIPT_TARGET: CodeTarget = { tab: 'script', valid: (text) => compileScript(text).ok, commit: commitScript };
 
 /** 停靠面板一次只挂载一个编辑器。输入一到就保护关窗，保存和换工程前可直接交回，不等防抖。 */
 const pendingEditor = createStore<CodeSync | null>(() => null);
@@ -80,6 +83,10 @@ export class CodeSync {
 
   /** 用户改了文本 */
   typed(text: string): void {
+    const issue = rejectLongInput(this.target.tab ?? 'doc', text, () => {
+      if (this.inCurrentProject()) this.show(this.shown);
+    });
+    if (issue) return notify('error', issue);
     this.shown = text;
     this.pending = text;
     this.epoch = useProjectStore.getState().epoch;
