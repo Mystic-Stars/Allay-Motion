@@ -41,6 +41,7 @@
     "licenses:gen": "tsx scripts/third-party.ts",
     "dist": "tsx scripts/ensure-electron-dist.ts && pnpm templates:build && tsx scripts/mascot-dist.ts && tsx scripts/dist-extras.ts && pnpm --filter @allay/desktop dist && vitest run --config vitest.dist.config.ts",
     "review:m1": "tsx scripts/review-m1.ts",
+    "review:export": "tsx scripts/review-export.ts",
     "review:m2b": "tsx scripts/review-m2b.ts",
     "review:m3": "tsx scripts/review-m3.ts",
     "review:m4": "tsx scripts/review-m4.ts",
