@@ -6,6 +6,7 @@ import type { ExportTaskSnapshot } from '../../apps/desktop/src/renderer/feature
 
 const engine = vi.hoisted(() => ({
   frames: 0,
+  backgrounds: [] as (string | undefined)[],
   cutTime: 0.5 as number | null,
   duration: 1,
   fail: false,
@@ -22,7 +23,8 @@ vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => {
       create: async () => ({
         load: async () => ({ duration: engine.duration, cutTime: engine.cutTime, audioCues: [], warnings: [] }),
         warnings: async () => [],
-        renderFrame: async (_i: number) => {
+        renderFrame: async (_i: number, _quality: unknown, opaque?: { key: string }) => {
+          engine.backgrounds.push(opaque?.key);
           if (engine.gate) await engine.gate();
           if (engine.fail) throw new Error('boom in update');
           engine.frames++;
@@ -75,6 +77,7 @@ function installFakeApi(): void {
 const disposers: (() => void)[] = [];
 beforeEach(() => {
   installFakeApi();
+  engine.backgrounds = [];
   Object.assign(engine, { frames: 0, cutTime: 0.5, duration: 1, fail: false, gate: null });
   for (const c of tasks.EXPORT_TASK_COMMANDS) disposers.push(registerCommand(c as never));
   usePreviewStore.setState({ status: { kind: 'ready', warnings: [] } } as never);
@@ -96,6 +99,18 @@ async function waitFor(fn: () => boolean): Promise<void> {
 }
 
 describe('导出任务的命令', () => {
+  it.each([
+    { preset: 'opaque-mp4', expected: '#000000' },
+    { preset: 'greenscreen-mp4', expected: '#167BC2' },
+    { preset: 'webm-vp9', expected: undefined },
+  ])('T-EXP-MP4 $preset 逐帧把正确底色交给引擎，透明预设仍可检查遮盖', async ({ preset, expected }) => {
+    const { taskId } = await dispatch('exportTask.start', { preset, key: '#167BC2' }) as { taskId: string };
+    await waitFor(() => tasks.getExportTask(taskId)?.status === 'done');
+    expect(engine.backgrounds).toEqual(Array(31).fill(expected));
+    expect(tasks.getExportTask(taskId)?.result?.cutMinAlpha).toBe(expected ? null : 255);
+    expect(calls.start[0]).toMatchObject({ preset });
+  });
+
   it('start 立即返回任务编号；get 能查到进度直到完成；结果里有路径、帧数、剪辑点', async () => {
     const out = (await dispatch('exportTask.start', { preset: 'prores4444', quality: 'draft' })) as { taskId: string };
     expect(out.taskId).toMatch(/^[0-9a-f-]{36}$/);

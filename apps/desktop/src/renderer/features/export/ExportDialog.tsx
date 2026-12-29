@@ -5,10 +5,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ScrubNumberField } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { CheckCircle, CircleNotch, CloudArrowDown, FolderOpen, Warning } from '@phosphor-icons/react';
-import { frameCount } from '@allay/engine/frames';
-import { RENDER_MODES, type RenderMode } from '@allay/template-sdk';
-import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle, CircleNotch, FolderOpen, Warning } from '@phosphor-icons/react';
+import { RENDER_MODES, type RenderPassRequest } from '@allay/template-sdk';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   EXPORT_FPS,
@@ -16,13 +15,12 @@ import {
   KEY_COLOR_CHOICES,
   KeyColorSchema,
   PRESET_EXTENSION,
-  estimateBytes,
   evenDimension,
   sanitizeFileName,
   type ExportPreset,
 } from '../../../shared/export';
-import { dispatch } from '../../app/registry';
-import { soundFileStates } from '../../audio/sound-library';
+import { spaceBudget } from '../../../shared/export-space';
+import { exportShotRanges } from '../../../shared/animation/shots';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
@@ -31,10 +29,20 @@ import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExp
 import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './ExportPages';
 import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
-import { coverCheck, QUALITY_SUBFRAMES, renderMode, traceable, type CoverResult, type QualityLevel } from './exportRunner';
-import { defaultFileName, useExportTasks } from './exportTasks';
+import { QUALITY_SUBFRAMES, renderMode, traceable, type QualityLevel } from './exportRunner';
+import { defaultFileName, ExportOptionsSchema, MAX_BATCH, useExportTasks, type ExportOptions } from './exportTasks';
+import { ExportRanges, resolveRange, type RangeDraft } from './ExportRanges';
+import { selectFrames, shotFrames } from './selection';
+import { BatchProgress, QueueEditor } from './ExportQueue';
+import { SavedQueue, useSavedQueue } from './SavedQueue';
+import { DeliveryReport } from './DeliveryReport';
+import { ResumeControls } from './ResumeControls';
+import { PassControls, passSuffix } from './PassControls';
+import { isPassAllowed } from './passOptions';
+import { useDelivery } from './useDelivery';
+import type { CutCheck } from './preflight';
 
-// 导出对话框（docs/06-ui-design.md 6.4，720×520）：设置页、进度页、完成页。
+// 导出对话框（docs/06-ui-design.md 6.4）：设置页、进度页、完成页。
 // 对话框只是导出任务的观察者：“导出”经 dispatch('exportTask.start') 启动任务，进度页和完成页读任务的状态，
 // “取消”经 dispatch('exportTask.cancel')（docs/code-editing-and-mcp-plan.md H7）。
 
@@ -53,7 +61,11 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
   // 对话框重新打开时，接上还在跑的任务
   const [taskId, setTaskId] = useState<string | null>(() => useExportTasks.getState().activeId);
-  const task = useExportTasks((s) => (taskId ? (s.tasks[taskId] ?? null) : null));
+  const batch = useExportTasks((s) => taskId && s.batch?.entries.some((item) => item.id === taskId) ? s.batch : null);
+  const active = batch?.entries[batch.index]?.id ?? taskId;
+  const task = useExportTasks((s) => (active ? (s.tasks[active] ?? null) : null));
+  const [initialQueue, setInitialQueue] = useState<ExportOptions[]>(() => useExportTasks.getState().variants ?? []);
+  const [lastOptions, setLastOptions] = useState<ExportOptions | null>(null);
   // 改过的文件名在“再导出一个”之后保留；没改过时跟着默认规则（分辨率、帧率变了就跟着变）
   const [name, setName] = useState<string | null>(null);
   const running = task !== null && (task.status === 'preparing' || task.status === 'rendering' || task.status === 'muxing');
@@ -61,7 +73,16 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
   useEffect(() => {
     // 导出是模态的：预览停下来
     useTransportStore.getState().setPlaying(false);
+    useExportTasks.setState({ variants: null });
   }, []);
+
+  const back = () => {
+    const retry = task?.status === 'failed' || task?.status === 'canceled';
+    const rest = batch && (retry || task?.queueWriteFailed || task?.queueStopped) ? batch.entries.slice(batch.index + Number(task?.status === 'done')) : [];
+    setInitialQueue(rest.map((entry) => entry.options));
+    setLastOptions(task?.settings ?? null);
+    setTaskId(null);
+  };
 
   const page = task === null ? 'settings' : running ? 'progress' : 'result';
 
@@ -76,21 +97,22 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
       <DialogContent
         showClose={!running}
         closeLabel={t('common.close')}
-        className="h-[520px] w-[720px] gap-0 p-0"
+        className="h-[612px] w-[808px] gap-0 p-0"
         data-testid="export-dialog"
         data-page={page}
       >
         <div className="flex h-12 shrink-0 items-center border-b border-divider px-5">
           <DialogTitle className="text-base">{page === 'result' && task?.status === 'done' ? t('export.doneTitle') : t('export.title')}</DialogTitle>
         </div>
-        {page === 'settings' && <SettingsPage onClose={onClose} onStarted={setTaskId} name={name} setName={setName} />}
+        {page === 'settings' && <SettingsPage onClose={onClose} onStarted={setTaskId} name={name} setName={setName} initialQueue={initialQueue} lastOptions={lastOptions} />}
         {page !== 'settings' && task && (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* 进度页和结果页共用同一个悦灵进度条（不重新挂载，7.6 B） */}
             <div className="shrink-0 px-12 pt-10">
               <ExportAllay task={task} />
             </div>
-            {page === 'progress' ? <ExportProgressPage task={task} /> : <ExportResultPage task={task} onAgain={() => setTaskId(null)} onClose={onClose} />}
+            {batch && <BatchProgress />}
+            {page === 'progress' ? <ExportProgressPage task={task} /> : <ExportResultPage task={task} onAgain={back} onClose={onClose} />}
           </div>
         )}
       </DialogContent>
@@ -100,7 +122,14 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
 
 // ---------------------------------------------------------------- 设置页
 
-function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; onStarted(id: string): void; name: string | null; setName(v: string | null): void }) {
+function toDraft(range?: ExportOptions['range']): RangeDraft {
+  return range ? { kind: 'custom', first: String(range.first), last: String(range.last) } : { kind: 'all', first: '0', last: '' };
+}
+
+function SettingsPage({ onClose, onStarted, name, setName, initialQueue, lastOptions }: {
+  onClose(): void; onStarted(id: string): void; name: string | null; setName(v: string | null): void;
+  initialQueue: ExportOptions[]; lastOptions: ExportOptions | null;
+}) {
   const { t } = useTranslation();
   const info = useEnsureExportInfo();
   const probing = useExportInfo((s) => s.probing);
@@ -110,7 +139,14 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
   const timelineDuration = useTransportStore((s) => s.duration);
   const duration = ready && timelineDuration > 0 ? timelineDuration : null;
-  const [error, setError] = useState<string | null>(null);
+  const [queue, setQueue] = useState(initialQueue);
+  const storage = useSavedQueue(queue);
+  const [resume, setResume] = useState(lastOptions?.resume ?? false);
+  const [passChoice, setPass] = useState<RenderPassRequest | undefined>(lastOptions?.pass);
+  const [selection, setSelection] = useState<RangeDraft>(() => toDraft(lastOptions?.range));
+  const area = useTransportStore((s) => s.range);
+  const time = useTransportStore((s) => s.time);
+  const settingsPanel = useRef<HTMLDivElement>(null);
 
   // 从“导出”分体按钮的下拉里选了格式时，预先选中它（并记进工程）
   useEffect(() => {
@@ -123,43 +159,76 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
   const set = (patch: Partial<typeof saved>) => useProjectStore.getState().setExportSettings(patch);
   const state = (p: ExportPreset) => presetState(info, probing, p);
 
-  const fileName = name ?? defaultFileName();
-  const [folder, setFolder] = useState<string | null>(null);
-  useEffect(() => void window.allay.export.outputFolder().then(setFolder), []);
-
   const shader = useProjectStore((s) => s.shader);
   const trace = traceable(template, shader);
-  const render = renderMode(saved.render, shader, template);
-  const frames = duration === null ? null : frameCount(duration, output.fps);
-  const estimate = frames === null ? null : estimateBytes(preset, output.width, output.height, frames);
-  const cover = useCoverCheck(saved.quality, saved.shutterAngle, render);
-  const frameMs = cover && cover !== 'checking' && cover.kind !== 'shader-failed' ? cover.frameMs : null;
-
-  const presetOk = state(preset) === 'ok';
-  const canStart = presetOk && template !== null && info !== null && info.available && !(cover && cover !== 'checking' && cover.kind === 'shader-failed');
-
-  const start = async () => {
-    setError(null);
-    try {
-      const out = (await dispatch('exportTask.start', {
-        preset,
-        quality: saved.quality,
-        shutterAngle: saved.shutterAngle,
-        render,
-        key: saved.key,
-        fileName: sanitizeFileName(fileName),
-      })) as { taskId: string };
-      onStarted(out.taskId);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+  const doc = template?.animation?.doc;
+  const pass = doc && preset === 'png-sequence' ? passChoice : undefined;
+  useEffect(() => {
+    if (!doc || preset !== 'png-sequence') setPass(undefined);
+  }, [doc, preset]);
+  const render = pass ? 'realtime' : renderMode(saved.render, shader, template);
+  const shots = useMemo(() => doc && duration ? shotFrames(exportShotRanges(doc), duration, output.fps) : [], [doc, duration, output.fps]);
+  const context = useMemo(() => ({ area: doc ? area : null, time, fps: output.fps, duration: duration ?? 0, shots }), [doc, area, time, output.fps, duration, shots]);
+  const range = useMemo(() => resolveRange(selection, context), [selection, context]);
+  const segment = duration !== null ? selectFrames(duration, output.fps, null, range) : null;
+  const valid = !!segment && (!!range || selection.kind === 'all');
+  const suffix = passSuffix(pass);
+  const fileName = name ?? defaultFileName() + suffix + (range && valid ? '_' + range.first + '-' + range.last : '');
+  // 文件名不影响预检，输入一串文字时不反复重建 Worker。
+  const draft = useMemo<ExportOptions>(() => ({ ...saved, output: { ...output, fps: output.fps as (typeof EXPORT_FPS)[number] },
+    render, range, resume, pass }), [saved, output, render, range, resume, pass]);
+  const canAdd = ready && valid && state(preset) === 'ok' && ExportOptionsSchema.safeParse(draft).success && isPassAllowed(doc, pass, shader?.enabled);
+  const queueValid = queue.every((q) => !!q.preset && state(q.preset) === 'ok' && isPassAllowed(doc, q.pass, shader?.enabled));
+  const enabled = !!(ready && template && info?.available && (queue.length ? queueValid : canAdd));
+  const delivery = useDelivery(draft, queue, enabled);
+  const { checks, requests, report, space, risk, canStart, needsReview, error } = delivery;
+  const folder = space?.folder;
+  const frames = requests.length ? requests.reduce((sum, r) => sum + r.totalFrames, 0) : segment?.total ?? null;
+  const maxBytes = requests.length ? requests.reduce((sum, r) => sum + spaceBudget(r).estimate, 0)
+    : frames === null ? null : spaceBudget({ ...output, preset, totalFrames: frames }).estimate;
+  const timing = checks?.map((check) => {
+    const cover = check.cover;
+    return cover && cover.kind !== 'shader-failed' && cover.frameMs !== null ? check.space.totalFrames * cover.frameMs : 0;
+  }).reduce((a, b) => a + b, 0);
+  const addItems = (items: ExportOptions[]) => {
+    setQueue((prev) => [...prev, ...items]);
+    settingsPanel.current?.scrollTo({ top: 0 });
+  };
+  const addShots = (first: number, end: number) => {
+    addItems(shots.slice(first, end).map((shot, i) => ({ ...draft, range: shot.range,
+      fileName: sanitizeFileName(String(first + i + 1).padStart(Math.max(2, String(shots.length).length), '0') + '_' + shot.name + '_' + (name ?? defaultFileName()) + suffix) })));
+  };
+  const applyToVariants = () => {
+    // 只更新数据变体的输出设置，普通队列中特意配置的范围和多种规格不变。
+    setQueue((items) => items.map((item) => item.params ? { ...item, ...saved, output: draft.output, render, resume } : item));
+    settingsPanel.current?.scrollTo({ top: 0 });
+  };
+  const restore = (options: ExportOptions) => {
+    const { output, fileName, preset, quality, render, key, shutterAngle, range } = options;
+    if (output) useProjectStore.getState().setOutput(output);
+    if (preset && quality && key && shutterAngle !== undefined) set({ preset, quality, render, key, shutterAngle });
+    setName(fileName ?? null);
+    setSelection(toDraft(range));
+    setResume(true);
+    setPass(options.pass);
+  };
+  const review = () => settingsPanel.current?.querySelector('[data-testid="delivery-preflight"]')?.scrollIntoView({ block: 'nearest' });
+  const buttonLabel = needsReview ? t('delivery.check.review')
+    : report.fallbacks.length ? t(report.sounds.length ? 'delivery.check.withoutBoth' : 'delivery.check.incompletePicture')
+    : report.sounds.length ? t('delivery.check.without', { count: report.sounds.length })
+    : queue.length ? t('delivery.queue.begin') : t('export.start');
+  const invalid = enabled && report.blocked;
+  const failure = error || (delivery.state?.failed ? t('delivery.check.failed') : (queue.length && !queueValid) || invalid ? t('delivery.queue.invalid') : null);
+  const progress = () => {
+    if (!canStart) return;
+    void delivery.start(fileName, onStarted, storage.cursor);
   };
 
   return (
     <>
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" inert={delivery.busy}>
         {/* 左列：格式卡片 */}
-        <fieldset className="flex w-[300px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-divider p-4" data-testid="export-presets">
+        <fieldset className="flex w-[304px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-divider p-4" data-testid="export-presets">
           <legend className="sr-only">{t('export.format')}</legend>
           {info && !info.available && (
             <p role="alert" className="text-xs text-danger">
@@ -188,7 +257,12 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm font-semibold">{t(`export.presets.${k}`)}</span>
                   <span className="text-xs text-fg-muted">{t(`export.presetDesc.${k}`)}</span>
-                  <span className="text-xs text-fg-subtle">{t('export.worksWith', { apps: t(`export.presetFor.${k}`) })}</span>
+                  {p === preset && <span className="text-xs text-fg-subtle">{t('export.worksWith', { apps: t(`export.presetFor.${k}`) })}</span>}
+                  {(p === 'prores4444' || p === 'webm-vp9') && (
+                    <span className={p === 'webm-vp9' ? 'text-xs text-warning' : 'text-xs text-fg-muted'} data-testid={'delivery-tested-' + k}>
+                      {t(`delivery.tested.${k}`)}
+                    </span>
+                  )}
                   {st !== 'ok' && (
                     <span className="flex items-center gap-1 text-xs text-warning" data-testid={`export-preset-${p}-reason`}>
                       {st === 'checking' ? <CircleNotch size={ICON.xs} className="animate-spin" /> : <Warning size={ICON.xs} />}
@@ -199,10 +273,15 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               </label>
             );
           })}
+          <p className="text-xs leading-relaxed text-fg-subtle" data-testid="export-compatibility">{t('delivery.compatibility')}</p>
         </fieldset>
 
         {/* 右列：输出设置 */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="export-settings">
+        <div ref={settingsPanel} className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="export-settings">
+          <QueueEditor items={queue} onChange={setQueue} checks={checks} />
+          {queue.some((entry) => !!entry.params) && <Button variant="secondary" disabled={!canAdd} data-testid="export-queue-apply-variants"
+            onClick={applyToVariants}>{t('delivery.queue.applyVariants')}</Button>}
+          <SavedQueue store={storage} items={queue} onChange={setQueue} />
           <ResolutionRow />
           <Row label={t('export.fps')}>
             <Select value={String(output.fps)} onValueChange={(v) => useProjectStore.getState().setOutput({ ...output, fps: Number(v) })}>
@@ -218,6 +297,17 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               </SelectContent>
             </Select>
           </Row>
+          {duration !== null && (
+            <Row label={t('delivery.range.label')}>
+              <ExportRanges context={context} value={selection} onChange={setSelection} valid={valid} onShots={addShots}
+                canAddShots={canAdd} remaining={MAX_BATCH - queue.length} />
+            </Row>
+          )}
+          {doc && preset === 'png-sequence' && (
+            <PassControls doc={doc} value={pass} onChange={setPass} shaderEnabled={shader?.enabled}
+              capacity={MAX_BATCH - queue.length} disabled={!canAdd || delivery.locked}
+              onSplit={(items) => addItems(items.map(({ pass, prefix }) => ({ ...draft, pass, fileName: sanitizeFileName(prefix + '_' + fileName) })))} />
+          )}
           <Row label={t('export.quality')} hint={t(`export.qualities.${saved.quality}`)}>
             <ToggleGroup value={[saved.quality]} onValueChange={(v) => v[0] && set({ quality: v[0] as QualityLevel })} aria-label={t('export.quality')} className="w-full" data-testid="export-quality">
               {QUALITIES.map((q) => (
@@ -227,7 +317,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               ))}
             </ToggleGroup>
           </Row>
-          {(shader?.enabled || trace) && (
+          {!pass && (shader?.enabled || trace) && (
             <Row label={t('export.render')} hint={t(`export.renderHints.${trace && render === 'high' ? 'traced' : render}`)}>
               <ToggleGroup value={[render]} onValueChange={(v) => v[0] && set({ render: v[0] === 'high' ? 'high' : undefined })} aria-label={t('export.render')} className="w-full" data-testid="export-render">
                 {RENDER_MODES.map((mode) => (
@@ -251,11 +341,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
                 variant="secondary"
                 className="shrink-0 gap-1.5"
                 data-testid="export-choose-folder"
-                onClick={() =>
-                  void window.allay.export.chooseFolder().then((r) => {
-                    if (!r.canceled) setFolder(r.folder);
-                  })
-                }
+                onClick={() => void delivery.choose()}
               >
                 <FolderOpen size={ICON.sm} />
                 {t('export.chooseFolder')}
@@ -268,27 +354,42 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               <span className="num shrink-0 text-xs text-fg-subtle">{preset === 'png-sequence' ? '/' : `.${PRESET_EXTENSION[preset]}`}</span>
             </div>
           </Row>
-          <CoverLine cover={cover} />
-          <SoundsLine />
+          <ResumeControls enabled={resume} onChange={setResume} onRestore={restore} />
+          <div className="flex shrink-0 flex-col gap-1.5 border-t border-divider pt-3">
+            {!checks && enabled && !delivery.state?.failed && <CoverLine cover="checking" />}
+            {checks?.map((check, i) => (
+              <div key={i} className="flex gap-1.5">
+                {checks.length > 1 && <span className="num text-xs text-fg-subtle">{i + 1}.</span>}
+                <CoverLine cover={check.cover} />
+              </div>
+            ))}
+            <DeliveryReport report={report} space={space} risk={risk} onRefresh={delivery.refreshChecks} onFetching={delivery.setFetching} />
+          </div>
         </div>
       </div>
 
-      <div className="flex h-14 shrink-0 items-center gap-3 border-t border-divider px-5">
-        <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle" data-testid="export-estimate">
-          {estimate !== null && frames !== null ? t('export.estimate', { max: formatEstimate(estimate.max), frames }) : ''}
-          {(shader?.enabled || (trace && render === 'high')) && cover === 'checking' && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
-          {frameMs !== null && frames !== null && <span data-testid="export-duration" data-state="ready"> · {t('export.duration', { time: formatEta((frameMs * frames) / 1000) })}</span>}
-        </span>
-        {error && (
-          <span role="alert" className="truncate text-xs text-danger">
-            {error}
+      <div className="flex min-h-16 shrink-0 items-center gap-2 border-t border-divider px-4 py-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="num truncate text-xs text-fg-muted" data-testid="export-estimate">
+            {maxBytes !== null && frames !== null ? t('export.estimate', { max: formatEstimate(maxBytes), frames }) : ''}
+            {!checks && enabled && (shader?.enabled || (trace && render === 'high')) && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
+            {!!timing && <span data-testid="export-duration" data-state="ready"> · {t('export.duration', { time: formatEta(timing / 1000) })}</span>}
           </span>
-        )}
+          {failure ? <button className="text-left text-xs text-danger" onClick={delivery.refreshChecks} data-testid="export-check-error">{failure}</button>
+            : risk?.endsWith('full') ? <button className="text-left text-xs text-danger" onClick={review}>{t(`delivery.space.${risk}`)}</button>
+            : enabled && !checks ? <span className="text-xs text-fg-subtle" data-testid="export-checking">{t('delivery.check.checking', { n: (delivery.state?.index ?? 0) + 1, total: queue.length || 1 })}</span>
+            : needsReview || report.sounds.length || report.fallbacks.length ? <button className="text-left text-xs text-warning" data-testid="export-show-issues" onClick={review}>{t('delivery.check.details')}</button>
+            : !!queue.length && <span className="text-xs text-fg-subtle">{t('delivery.queue.count', { n: queue.length })}</span>}
+        </div>
+        <Button variant="secondary" size="lg" disabled={delivery.locked || !canAdd || queue.length >= MAX_BATCH}
+          data-testid="export-queue-add" onClick={() => addItems([{ ...draft, fileName: sanitizeFileName(fileName) }])}>
+          {t('delivery.queue.add')}
+        </Button>
         <Button variant="secondary" size="lg" onClick={onClose} data-testid="export-dismiss">
           {t('export.cancel')}
         </Button>
-        <Button size="lg" data-testid="export-start" disabled={!canStart} onClick={() => void start()}>
-          {t('export.start')}
+        <Button size="lg" data-testid="export-start" disabled={!canStart || storage.writing} onClick={progress}>
+          {buttonLabel}
         </Button>
       </div>
     </>
@@ -297,7 +398,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-start gap-x-3 gap-y-1">
+    <div className="grid shrink-0 grid-cols-[88px_minmax(0,1fr)] items-start gap-x-3 gap-y-1">
       <span className="pt-1.5 text-xs text-fg-muted">{label}</span>
       <div className="flex min-w-0 flex-col gap-1">
         {children}
@@ -410,79 +511,7 @@ function KeyColorRow({ value, onChange }: { value: string; onChange(v: string): 
   );
 }
 
-/** 遮盖检查（5.8）：设置变了以后重新检查，旧的检查作废 */
-function useCoverCheck(quality: QualityLevel, shutterAngle: number, render: RenderMode): CoverResult | 'checking' | null {
-  const template = useProjectStore((s) => s.template);
-  const params = useProjectStore((s) => s.params);
-  const shader = useProjectStore((s) => s.shader);
-  const output = useProjectStore((s) => s.output);
-  const ready = usePreviewStore((s) => s.status.kind === 'ready');
-  const [result, setResult] = useState<CoverResult | 'checking' | null>(null);
-  const key = useMemo(() => ({ template, params, output, shader, quality, shutterAngle, render }), [template, params, output, shader, quality, shutterAngle, render]);
-  useEffect(() => {
-    if (!key.template || !ready) {
-      setResult(null);
-      return;
-    }
-    const ctrl = new AbortController();
-    setResult('checking');
-    const timer = setTimeout(() => {
-      void coverCheck({ shader: key.shader, template: key.template!, params: key.params, output: key.output, quality: key.quality, shutterAngle: key.shutterAngle, render: key.render }, ctrl.signal).then((r) => {
-        if (!ctrl.signal.aborted) setResult(r);
-      });
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [key, ready]);
-  return result;
-}
-
-/**
- * 导出前检查要用的音效（M6b）：预览装载结果里引擎选定的变体（与导出的相同）还在下载缓存的索引里、没取回时，
- * 提示数量并给“取回音效”（用户操作，联网只经 fetchObject）。不取回也能导出：这些音效静音。导出过程中不联网。
- */
-function SoundsLine() {
-  const { t } = useTranslation();
-  const cues = usePreviewStore((s) => s.audioCues);
-  const files = useMemo(() => [...new Set(cues.flatMap((c) => (c.variant ? [c.variant.file] : [])))], [cues]);
-  const [remote, setRemote] = useState<string[]>([]);
-  const [state, setState] = useState<'idle' | 'fetching' | 'failed'>('idle');
-  useEffect(() => {
-    let alive = true;
-    void soundFileStates(files, false).then((st) => alive && setRemote(files.filter((f) => st[f] === 'remote')));
-    return () => {
-      alive = false;
-    };
-  }, [files]);
-  if (remote.length === 0) return null;
-  const fetchAll = async () => {
-    setState('fetching');
-    const st = await soundFileStates(remote, true);
-    const still = remote.filter((f) => st[f] !== 'local');
-    setRemote(still);
-    setState(still.length > 0 ? 'failed' : 'idle');
-  };
-  return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-control px-3 py-2" data-testid="export-sounds-remote" data-count={remote.length}>
-      <span className="flex items-start gap-1.5 text-xs text-fg-muted">
-        <CloudArrowDown size={ICON.xs} className="mt-px shrink-0" />
-        {t('export.soundsRemote', { count: remote.length })}
-      </span>
-      {state === 'failed' && (
-        <span role="alert" className="text-xs text-warning" data-testid="export-sounds-failed">
-          {t('audio.fetchFailed')}
-        </span>
-      )}
-      <Button variant="secondary" className="self-start" disabled={state === 'fetching'} onClick={() => void fetchAll()} data-testid="export-sounds-fetch">
-        {t(state === 'fetching' ? 'export.soundsFetching' : 'export.soundsFetch')}
-      </Button>
-    </div>
-  );
-}
-
-function CoverLine({ cover }: { cover: CoverResult | 'checking' | null }) {
+function CoverLine({ cover }: { cover: CutCheck | 'checking' }) {
   const { t } = useTranslation();
   if (cover === null) return <span data-testid="export-cover" data-state="unknown" hidden />;
   if (cover === 'checking') {
