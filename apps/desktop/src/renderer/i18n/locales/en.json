@@ -793,7 +793,7 @@
       "title": "License",
       "body": "This software is licensed under GPL-3.0-only. To use it in ways the GPL does not allow (for example in closed-source products), contact the copyright holder for a commercial license through the repository’s Issues: {{url}}. Videos you export with it are yours and are not covered by this license."
     },
-    "languageHint": "“Follow system” picks Simplified Chinese or English from your Windows display language.",
+    "languageHint": "“Follow system” picks Simplified Chinese or English based on your system language.",
     "startInEditor": "Go straight to the editor on launch",
     "startInEditorHint": "When on, the app no longer shows the New page first.",
     "shortcuts": {
@@ -1497,7 +1497,7 @@
       "language": {
         "name": "Language",
         "title": "Choose the interface language",
-        "body": "Applies right away. “Follow system” follows your Windows display language."
+        "body": "Changes take effect right away. Choose “Follow system” to use your system language."
       },
       "done": {
         "name": "Done",
@@ -1526,7 +1526,7 @@
     },
     "language": {
       "systemDetail": "Follow system ({{language}})",
-      "systemNow": "Uses your Windows display language — {{language}} right now",
+      "systemNow": "Based on your system language, currently {{language}}",
       "desc": "Interface, menus and messages in English"
     },
     "skipAll": "Skip setup",

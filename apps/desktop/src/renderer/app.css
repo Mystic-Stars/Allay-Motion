@@ -27,6 +27,12 @@
   --fg-muted: color-mix(in srgb, var(--supporter-soft-label) 70%, var(--foreground));
 }
 
+/* 主界面和首次设置共用系统按钮实际占用的宽度。macOS 在左，Windows 在右。 */
+:root {
+  --titlebar-inset-left: env(titlebar-area-x, 0px);
+  --titlebar-inset-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
 /* 窗口拖动区（6.4 顶栏：空白处可拖动，所有可交互元素标 no-drag） */
 .app-drag {
   -webkit-app-region: drag;

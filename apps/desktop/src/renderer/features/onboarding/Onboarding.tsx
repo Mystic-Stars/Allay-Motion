@@ -4,7 +4,7 @@ import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { ResourceThumb } from '@allay/ui/editor';
 import { ArrowLeft, ArrowRight, Check, CheckCircle, CircleNotch, Clock, CloudArrowDown, FolderOpen, FolderSimple, GameController, type Icon } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FoldersInfo, FolderInfo, FolderKind } from '../../../shared/folders';
 import { resolveLanguage, systemLocale } from '../../i18n';
@@ -352,6 +352,21 @@ export function Onboarding() {
   const root = useRef<HTMLDivElement>(null);
   const idx = ONBOARDING_STEPS.indexOf(step);
 
+  // 工作区比最小窗口还小时，保留整页遮罩，把引导的按钮收进可见范围。换显示器时重新取工作区。
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.paddingRight = screen.availWidth > 0 ? `max(0px, 100vw - ${screen.availWidth}px)` : '';
+      el.style.paddingBottom = screen.availHeight > 0 ? `max(0px, 100vh - ${screen.availHeight}px)` : '';
+    };
+    fit();
+    const display = window.screen;
+    if (!(display instanceof EventTarget)) return;
+    display.addEventListener('change', fit);
+    return () => display.removeEventListener('change', fit);
+  }, []);
+
   // 文件夹的摘要：进到“完成”时再查一次
   useEffect(() => {
     if (step === 'done' || step === 'folders') void window.allay.folders.get().then(setFolders);
@@ -428,8 +443,11 @@ export function Onboarding() {
       data-step={step}
       className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground"
     >
-      {/* 顶栏：和主界面同高，坐在底色上；空白处可以拖动窗口，右侧给系统的窗口按钮留位置 */}
-      <header className="app-drag flex h-11 shrink-0 items-center gap-2 pr-[150px] pl-3.5">
+      {/* 和主界面共用窗口按钮边距，空白处可以拖动窗口。 */}
+      <header
+        className="app-drag flex h-11 shrink-0 items-center gap-2"
+        style={{ paddingLeft: 'calc(var(--titlebar-inset-left) + 14px)', paddingRight: 'calc(var(--titlebar-inset-right) + 12px)' }}
+      >
         <AllayHead size={22} label={t('brand.name')} />
         <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
         <span className="ml-3 text-xs text-fg-subtle">{t('onboarding.eyebrow')}</span>

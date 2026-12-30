@@ -31,6 +31,45 @@ async function htmlAttr(page: Page, name: 'lang' | 'data-theme'): Promise<string
   return page.evaluate((n) => document.documentElement.getAttribute(n), name);
 }
 
+test('T-UX-5 首次设置给两侧的系统窗口按钮留位置，小屏也能看到跳过和继续', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir, {}, { firstRun: true, waitFor: '[data-testid="onboarding"]' });
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1120, 700));
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1120);
+    const ob = page.getByTestId('onboarding');
+    // 窗口按钮由系统绘制。复现 Mac 构建机的 1024 宽工作区，再切回右侧有按钮的较大屏幕。
+    for (const layout of [{ left: 70, right: 0, width: 1024, height: 660 }, { left: 0, right: 146, width: 1440, height: 900 }]) {
+      const bounds = await ob.evaluate((root, { left, right, width, height }) => {
+        if (!(screen instanceof EventTarget)) throw new Error('当前环境无法模拟显示器工作区变化');
+        root.style.setProperty('--titlebar-inset-left', `${left}px`);
+        root.style.setProperty('--titlebar-inset-right', `${right}px`);
+        Object.defineProperty(screen, 'availWidth', { configurable: true, value: width });
+        Object.defineProperty(screen, 'availHeight', { configurable: true, value: height });
+        screen.dispatchEvent(new Event('change'));
+        const logo = root.querySelector('header > :first-child')!.getBoundingClientRect();
+        const skip = root.querySelector('[data-testid="onboarding-skip-all"]')!.getBoundingClientRect();
+        const next = root.querySelector('[data-testid="onboarding-next"]')!.getBoundingClientRect();
+        return { x: logo.left, skip: skip.right, next: next.right, bottom: next.bottom };
+      }, layout);
+      expect(bounds.x).toBeGreaterThanOrEqual(layout.left + 8);
+      expect(bounds.skip).toBeLessThanOrEqual(Math.min(1120 - layout.right, layout.width));
+      expect(bounds.next).toBeLessThanOrEqual(Math.min(1120, layout.width));
+      expect(bounds.bottom).toBeLessThanOrEqual(Math.min(700, layout.height));
+      if (layout.width > 1120) {
+        // 换回较大的屏幕后，引导也应重新用上之前让出的区域。
+        expect(bounds.next).toBeGreaterThan(1024);
+        expect(bounds.bottom).toBeGreaterThan(660);
+      }
+    }
+    await page.getByTestId('onboarding-next').click();
+    await expect(ob).toHaveAttribute('data-step', 'appearance');
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-UX-5 首次启动引导：完整流程、返回、跳过，完成后不再出现，设置里可以重新运行', async () => {
   const dir = makeUserDataDir();
   const picked = join(dir, 'picked-folder');
@@ -49,8 +88,10 @@ test('T-UX-5 首次启动引导：完整流程、返回、跳过，完成后不�
     await page.getByTestId('onboarding-language-en').click();
     await expect.poll(() => htmlAttr(page, 'lang')).toBe('en');
     await expect(page.getByTestId('onboarding-next')).toHaveText(/Continue/);
+    await expect(ob).not.toContainText('Windows');
     await page.getByTestId('onboarding-language-zh-CN').click();
     await expect.poll(() => htmlAttr(page, 'lang')).toBe('zh-CN');
+    await expect(ob).not.toContainText('Windows');
     await page.getByTestId('onboarding-next').click();
 
     // 2 外观：主题立即生效；返回再前进

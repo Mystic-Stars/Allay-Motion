@@ -141,7 +141,7 @@ export function TopBar() {
        * 系统窗口按钮（title bar overlay）占用的宽度算在组里：Windows 在右边；macOS 的红绿灯在左边（titlebar-area-x），
        * Windows 上 titlebar-area-x 是 0，左边距就是原来的 8px
        */}
-      <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
+      <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(var(--titlebar-inset-left) + 8px)' }}>
         <div className="relative flex items-center gap-2 pr-3">
           {grants.length > 0 && icon !== 'default' ? (
             <button type="button" className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} aria-label={t('settings.pages.about')}>
@@ -194,7 +194,7 @@ export function TopBar() {
 
       <div
         className="flex h-full items-center justify-end gap-1"
-        style={{ paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 6px)' }}
+        style={{ paddingRight: 'calc(var(--titlebar-inset-right) + 6px)' }}
       >
         <ResourceButton />
         {!start && (
