@@ -9,7 +9,7 @@ let next = 0;
 /** 端到端测试和网站没有这个接口 */
 export const hasGlHost = () => typeof window !== 'undefined' && typeof window.allay?.gl?.connect === 'function';
 
-export async function openShaderPort({ packId, options }: ShaderProgram): Promise<MessagePort> {
+export async function openShaderPort({ packId, options, dimension }: ShaderProgram): Promise<MessagePort> {
   const id = ++next;
   const abort = new AbortController();
   const port = new Promise<MessagePort>((resolve) => {
@@ -18,7 +18,7 @@ export async function openShaderPort({ packId, options }: ShaderProgram): Promis
     }, { signal: abort.signal });
   });
   try {
-    const result = resultSchema.parse(await window.allay.gl.connect(id, packId, options));
+    const result = resultSchema.parse(await (dimension ? window.allay.gl.connect(id, packId, options, dimension) : window.allay.gl.connect(id, packId, options)));
     if (!result.ok) throw new Error(result.reason);
     return await port;
   } finally { abort.abort(); }

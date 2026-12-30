@@ -273,27 +273,30 @@ test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个�
   expect(denied).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
 
   // 主窗口 → 代码窗口：加一个色块，代码里立刻有它
+  const documentEditor = code.getByRole('textbox', { name: /^(动画代码|Animation code)$/ });
+  await expect(code.getByTestId('code-window-tab-doc')).toHaveAttribute('aria-selected', 'true');
+  await expect(code.getByTestId('code-window-script')).toBeHidden();
   await dispatch(page, 'animAddLayer', { type: 'rect' });
-  await expect(code.locator('.cm-content')).toContainText('"type": "rect"', { timeout: 10_000 });
+  await expect(documentEditor).toContainText('"type": "rect"', { timeout: 10_000 });
 
   // 代码窗口 → 主窗口：改时长
   const { text } = await animText(page);
-  await code.locator('.cm-content').click();
+  await documentEditor.click();
   await code.keyboard.press('Control+a');
   await code.keyboard.insertText(text.replace(/"duration": 2,/, '"duration": 3,'));
   await page.waitForFunction(() => window.__allayTest!.transport().duration === 3, undefined, { timeout: 10_000 });
   // 撤销走主窗口的历史：在代码窗口里按 Ctrl+Z，时长回到 2
   await code.keyboard.press('Control+z');
   await page.waitForFunction(() => window.__allayTest!.transport().duration === 2, undefined, { timeout: 10_000 });
-  await expect(code.locator('.cm-content')).toContainText('"duration": 2,', { timeout: 10_000 });
+  await expect(documentEditor).toContainText('"duration": 2,', { timeout: 10_000 });
 
   // 实时预览：播放头在 0.3 s 时标出方块 y 的区间
   await code.getByTestId('code-window-live').click();
   await page.evaluate(() => window.__allayTest!.setTime(0.3));
   await expect(code.getByTestId('code-window-live-label')).toContainText('· y · backOut', { timeout: 10_000 });
-  await expect(code.locator('.cm-live-segment').first()).toBeVisible();
+  await expect(documentEditor.locator('.cm-live-segment').first()).toBeVisible();
   // 点代码里 1.2 s 的那个关键帧：主窗口跳过去
-  await code.locator('.cm-line', { hasText: '"t": 1.2' }).first().click();
+  await documentEditor.locator('.cm-line', { hasText: '"t": 1.2' }).first().click();
   await page.waitForFunction(() => Math.abs(window.__allayTest!.transport().time - 1.2) < 1e-6, undefined, { timeout: 10_000 });
 
   await closeCodeWindow(app, page);

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { otfToHex, parseUnifontOtf, UNIFONT_FULL_WIDTH } from '../../packages/assets/src/index';
+import { otfToHex, parseUnifontOtf, parseUnifontOtfChunked, UNIFONT_FULL_WIDTH } from '../../packages/assets/src/index';
 import {
   DEFAULT_FONT_ID,
   EMBEDDED_DEFAULT_FONT_ID,
@@ -91,6 +91,26 @@ describe('T-FNT-5 内嵌 Unifont 的 OTF 还原成点阵', () => {
     // A 的墨迹 6 列：floor(6 / 2) + 1 = 4 个字体像素
     expect(adv(0x41)).toBe(8);
     expect(UNIFONT_FULL_WIDTH.every((o) => o.from <= o.to)).toBe(true);
+  });
+
+  it('T-DEV-2 后台封面首次解析字库时每 128 个字形让出主线程，字形表与原来的同步采样逐字节相同', async () => {
+    const { createHash } = await import('node:crypto');
+    const original = unifont();
+    let pauses = 0;
+    const t = await parseUnifontOtfChunked(fontBytes(), async () => { pauses++; });
+    // 不用机器速度做断言。最后将文本整理成字形表之前还有一次让出。
+    expect(pauses).toBe(Math.floor(t.codepoints.length / 128) + 1);
+    expect(t.version).toBe('Version 18.0.01');
+    expect([t.ascent, t.descent, t.oversample]).toEqual([original.ascent, original.descent, original.oversample]);
+    // 保留重写扫描线之前的整表摘要，避免两条路径一起变错。
+    const hash = createHash('sha256');
+    for (const key of ['codepoints', 'metrics', 'offsets', 'bits'] as const) {
+      const a = t[key];
+      const b = original[key];
+      expect(Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength)), key).toBe(true);
+      hash.update(a);
+    }
+    expect(hash.digest('hex')).toBe('39cf543e888da8afb942992954e8b692334dcc9e21351d35bbcd9af436d6e0aa');
   });
 
   it('确定性：同一个文件解析两次逐字节相同', () => {

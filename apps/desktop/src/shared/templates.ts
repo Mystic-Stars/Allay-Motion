@@ -141,6 +141,8 @@ export interface PresetEntry {
   template: { id: string; version: string };
   params: ParamValues;
   createdAt: string;
+  /** 旧版预设只记了上次运行的临时图片引用，仍可套用其余参数。 */
+  missingImages?: string[];
   /** 模板 manifest 自带的预设（渲染进程从 manifest.presets 生成，不在 userData/presets 里，不能导出） */
   builtin?: true;
 }
@@ -200,6 +202,7 @@ export type WriteSourceResult =
 /** templates.createFromAnimation 的入参：动画文档的原文（主进程自己解析、校验、生成代码） */
 export const CreateFromAnimationSchema = z.strictObject({
   text: z.string().min(1).max(MAX_ANIMATION_CHARS),
+  assetSource: z.strictObject({ id: TemplateIdArgSchema, version: TemplateVersionArgSchema }).optional(),
 });
 
 export type CreateFromAnimationResult = { ok: true; entry: TemplateEntry } | { ok: false; error: 'invalid' | 'io'; detail?: string };

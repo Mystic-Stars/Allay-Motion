@@ -2,6 +2,7 @@
 // 方位角、俯视角定镜头；结构按看得见的方块算投影后的包围盒，缩放、位置都以包围盒中心为准。没有结构时退回画一件物品。
 // 只用公开类型面里的接口（复制出去的模板按 jsconfig 做 checkJs）。在 setup 里建，update 里只改 pivot 的缩放、位置。
 import type { SetupContext, StructureMesh } from '@allay/template-sdk';
+import { optionalStructure } from './optional-structure';
 
 type Three = SetupContext['THREE'];
 type Object3D = InstanceType<Three['Object3D']>;
@@ -70,7 +71,7 @@ export async function isoStructure(ctx: SetupContext, opts: IsoStructureOptions)
     if (b > y1) y1 = b;
   };
 
-  const structure = opts.structure ? await ctx.resources.structure(opts.structure, { optional: true, cutaway: opts.visible !== undefined }) : null;
+  const structure = opts.structure ? await optionalStructure(ctx, opts.structure, opts.visible !== undefined) : null;
   let mesh: StructureMesh | null = null;
   if (structure) {
     mesh = structure.mesh();

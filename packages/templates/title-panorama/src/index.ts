@@ -2,6 +2,7 @@
 // 右上方斜着的黄色标语一胀一缩，下面一排按钮。默认不用游戏标志（开关 showLogo）。只用公开的模板接口；版式在 layout.ts。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { fitScale } from '../../_lib/src/gui';
+import { videoPlane } from '../../_lib/src/channel-image';
 import { bool, createGui, fontOf, num, str, type Quads } from '../../_lib/src/gui-kit';
 import { eased, progress, overlayWindows } from '../../_lib/src/timing';
 import { createButton, loadButtonSkin } from '../../_lib/src/ui-button';
@@ -51,13 +52,19 @@ const template: TemplateModule = {
     const guiH = Math.floor(stage.height / unit);
     const cx = Math.floor(guiW / 2);
 
-    // 背景：全景图（六张面要齐）加上面的压暗图；没有全景图时是纯色
-    const faces = await loadPanoramaFaces(ctx);
+    // 视频直接铺在界面背后，不走全景的立方体投影。没有视频时保留原版全景和纯色回退。
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    const recording = video && videoPlane(ctx, video, stage.width, stage.height);
+    const faces = recording ? null : await loadPanoramaFaces(ctx);
     let pano: Panorama | null = null;
     let plainBg: Quads | null = null;
     const bgGui = createGui(ctx, unit);
     bgGui.root.position.set(-stage.width / 2, stage.height / 2, -2);
-    if (faces) {
+    if (recording) {
+      recording.object.position.z = -2;
+      recording.object.renderOrder = -2;
+      ctx.scene.add(recording.object);
+    } else if (faces) {
       pano = panorama(ctx, faces, stage.width, stage.height, -2);
       pano.object.renderOrder = -2;
       ctx.scene.add(pano.object);
@@ -176,6 +183,7 @@ const template: TemplateModule = {
         const out = 1 - eased(t, win.out, (x) => x);
         const bg = intro.panorama * out;
         const ui = intro.widgets * out;
+        recording?.update(t, bg);
         pano?.setYaw(-panSpeed * t);
         pano?.setOpacity(bg);
         plainBg?.setOpacity(bg);
@@ -186,6 +194,7 @@ const template: TemplateModule = {
         hovered?.setState(t >= hoverAt ? 'hover' : 'normal');
       },
       dispose() {
+        recording?.dispose();
         pano?.dispose();
         plainBg?.dispose();
         logoQuads?.dispose();

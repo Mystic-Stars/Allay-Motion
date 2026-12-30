@@ -1,3 +1,5 @@
+/* global motionCycleTime, motionChannels, mixMotionValue */
+/* global cameraCutIndex */
 // 动画文档的解释器（docs/animation-editor.md 第 4 节）。这个文件以文本原样嵌进生成的 template.js（compile.ts），
 // 在引擎 Worker 里和任何模板一样运行：只用 ctx 给的公开接口，不 import，不读真实时间，不用 Math.random（硬性规则 2、3、5）。
 // update(t) 不分配内存：所有对象在 setup 里建好，每帧只按 t 插值、写矩阵和不透明度。
@@ -14,6 +16,12 @@ function resolveAnimation(doc, values) {
   const isRef = (x) => typeof x === 'object' && x !== null && !Array.isArray(x) && typeof x.$param === 'string';
   const valueOf = (p) => {
     const v = values[p.key];
+    if (p.type === 'video') {
+      // null 是显式清空，不能落回非空的默认视频。与 VideoValueSchema 同步。
+      if (v === null) return null;
+      return typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 4 && typeof v.id === 'string' &&
+        /^[0-9a-f]{64}$/.test(v.id) && typeof v.loop === 'boolean' && Number.isFinite(v.offset) && Number.isFinite(v.speed) ? v : p.default;
+    }
     if (v === undefined || v === null) return p.default;
     if (p.type === 'number' || p.type === 'duration') return typeof v === 'number' && Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.default;
     if (p.type === 'font') return typeof v === 'object' && !Array.isArray(v) && typeof v.family === 'string' ? v : p.default;
@@ -35,7 +43,7 @@ function resolveAnimation(doc, values) {
     if (Array.isArray(x)) return x.map(sub);
     if (typeof x === 'object' && x !== null) {
       const o = {};
-      for (const k of Object.keys(x)) if (k !== 'params') o[k] = sub(x[k]);
+      for (const k of Object.keys(x)) if (x !== doc || k !== 'params') o[k] = sub(x[k]);
       return o;
     }
     return x;
@@ -48,7 +56,11 @@ function resolveAnimation(doc, values) {
   }
   if (scale !== 1) {
     if (out.cutTime !== null && out.cutTime !== undefined) out.cutTime *= scale;
-    for (const s of out.sounds || []) s.at *= scale;
+    for (const s of out.sounds || []) {
+      s.at *= scale;
+      for (const k of ['duration', 'fadeIn', 'fadeOut']) if (typeof s[k] === 'number') s[k] *= scale;
+      for (const key of s.gainKeys || []) key.t *= scale;
+    }
     const stretch = (camera) => {
       if (!camera || !camera.motion) return;
       for (const key of camera.motion.keys) key.t *= scale;
@@ -58,6 +70,10 @@ function resolveAnimation(doc, values) {
     stretch(out.camera);
     for (const l of out.layers || []) {
       stretch(l.camera);
+      if (l.shots) {
+        for (const c of l.shots.cameras) stretch(c.camera);
+        for (const cut of l.shots.cuts) cut.t *= scale;
+      }
       if (typeof l.from === 'number') l.from *= scale;
       if (typeof l.to === 'number') l.to *= scale;
       if (typeof l.offset === 'number') l.offset *= scale;
@@ -66,6 +82,10 @@ function resolveAnimation(doc, values) {
       for (const o of l.overlays || []) {
         o.at *= scale;
         o.length *= scale;
+        for (const p in o.tracks) for (const k of o.tracks[p]) k.t *= scale;
+      }
+      for (const o of l.motionClips || []) {
+        for (const p of ['at', 'length', 'fadeIn', 'hold', 'fadeOut']) o[p] *= scale;
         for (const p in o.tracks) for (const k of o.tracks[p]) k.t *= scale;
       }
       if (l.remap && Array.isArray(l.remap.keys)) for (const k of l.remap.keys) [k.t, k.v] = [k.t * scale, k.v * scale];
@@ -118,6 +138,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** 轨道自己的值，不管链接 */
   function sampleOwn(tr, t) {
+    const value = sampleBase(tr, t);
+    return tr.motions ? mixMotionValue(tr.motions, value, t) : value;
+  }
+  function sampleBase(tr, t) {
     const n = tr.times.length;
     let add = 0;
     if (tr.loop) {
@@ -255,7 +279,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const unitM = new THREE.Matrix4();
   const disposables = [];
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
-  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone' && l.type !== 'cell');
+  let anySolo = doc.layers.some((l) => l.solo === true && !l.referenceOnly && l.type !== 'bone' && l.type !== 'cell');
 
   /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
   function paintable(def, object) {
@@ -1127,9 +1151,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
     const cellDefs = doc.layers.filter((d) => d.type === 'cell' && d.parent === def.id);
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}), ...(cellDefs.length > 0 ? { movable: cellDefs.map((d) => ({ at: d.at, ...(cellState(d) ? { states: [cellState(d)] } : {}) })) } : {}) }) : null;
+    let overBudget = false;
+    const handle = def.structure ? await ctx.resources.structure(def.structure, {
+      optional: true,
+      onBudgetExceeded: (kind, limit) => {
+        overBudget = true;
+        ctx.warn(`structure ${def.structure} exceeds ${kind} limit ${limit} on layer ${def.id}`);
+      },
+      shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures,
+      ...(def.shatter ? { cutaway: true } : {}),
+      ...(cellDefs.length > 0 ? { movable: cellDefs.map((d) => ({ at: d.at, ...(cellState(d) ? { states: [cellState(d)] } : {}) })) } : {}),
+    }) : null;
     if (!handle) {
-      if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
+      if (def.structure && !overBudget) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
       return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: def.size };
     }
@@ -1438,13 +1472,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         own[prop] = compileTrack({ keys: o.tracks[prop] }, 0);
         touched.add(part);
       }
-      return { at: o.at, add: o.mode === 'add', weight: 'overlay' + o.slot, tracks: own, touched, w: 0 };
+      return { timing: o, add: o.mode === 'add', weight: 'overlay' + o.slot, tracks: own, touched, w: 0 };
     });
   }
   function overlaid(o, prop, v, t) {
     const tr = o.tracks[prop];
     if (!tr) return v;
-    const own = sampleOwn(tr, t - o.at);
+    const own = sampleOwn(tr, motionCycleTime(o.timing, t));
     return o.add ? v + own * o.w : v + (own - v) * o.w;
   }
   /** 行走自带的摆动给被换掉的部位让开多少 */
@@ -1498,7 +1532,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
-    const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined) || (scripted !== null && scripted.uses(def, name));
+    const has = (name) => def.props[name] !== undefined || tracks[name]?.motions !== undefined || (def.links !== undefined && def.links[name] !== undefined) || (scripted !== null && scripted.uses(def, name));
     const human = player || rig.hands;
     // 动作叠加层：弯肘、弯膝只在叠加层里写了也要加
     const overlays = overlaysOf(def);
@@ -1514,8 +1548,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
     }
     const limbs = (player || rig.reach) && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
-    const { blink, ...looks } = (player && def.expression) || {};
-    const face = player && def.expression ? {} : null;
+    // 插入表情动作时允许只驱动眼皮或嘴，不改原皮肤配置，也不凭空添眉毛。
+    const { blink, ...looks } = (player && def.expression) || { brows: false };
+    const face = player && (def.expression || FACE.some((p) => tracks[p].motions)) ? {} : null;
     const blinkSeed = blink ? (blink.seed !== undefined ? blink.seed : mix(0, ...[...def.id].map((c) => c.charCodeAt(0)))) : 0;
     const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
@@ -2335,6 +2370,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** 每个场景这一帧有多阴、闪得多亮；特效图层算完自己的时刻以后、画之前更新 */
   const moods = [];
+  // 光影的天气是整帧的。几个雨雪图层同时可见时取最强的，每个子帧先清零再算。
+  const packWeather = { weather: 'clear', strength: 0 };
+  if (ctx.setShaderScene && doc.layers.some((l) => l.type === 'fx' && (l.kind === 'rain' || l.kind === 'snow'))) ctx.setShaderScene({ climate: packWeather });
   const WEATHER_HEAD = `
     uniform vec3 uCentre, uBox, uOrigin, uFall;
     uniform float uTime, uAmount, uCount, uBlock, uSpeed, uPixel;
@@ -2478,6 +2516,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   async function fxDraw(def, index, destination, stage) {
     const self = () => layers[index];
     const holder = new THREE.Object3D();
+    holder.userData.allayPassFx = def.id;
     holder.matrixAutoUpdate = false;
     destination.add(holder);
     const start = typeof def.from === 'number' ? def.from : 0;
@@ -2745,7 +2784,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const covers = [];
       const lit = !!stage && stage.lit && def.lit !== false;
       const amountOf = () => (now.visible ? Math.min(1, Math.max(0, sample(self().tracks.amount, now.t))) : 0);
-      if (stage && v.overcast > 0) moods.push(() => (stage.mood.grey = Math.max(stage.mood.grey, v.overcast * amountOf() * now.opacity)));
+      if (stage) moods.push(() => {
+        const amount = Math.min(1, amountOf() * now.opacity);
+        stage.mood.grey = Math.max(stage.mood.grey, v.overcast * amount);
+        if (amount > packWeather.strength) {
+          packWeather.weather = snow ? 'snow' : 'rain';
+          packWeather.strength = amount;
+        }
+      });
       late.push(() => {
         const amount = amountOf();
         shared.uAmount.value = amount;
@@ -3753,8 +3799,43 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws, commit: () => undefined, unit: def.size };
   }
 
+  // 子模板先在自己的场景里按自己的时钟画，再把显示平面当普通图层变换。每一份都有独立的实例。
+  const templateClips = [];
+  async function templateDraw(def, index, destination) {
+    const empty = { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+    if (def.hidden) return empty;
+    if (!ctx.templates) throw new Error('template layers require a declared template dependency');
+    const child = await ctx.templates.create(def.template, def.params);
+    if (!child) return empty;
+    const holder = new THREE.Object3D();
+    const surface = child.composition;
+    surface.object.renderOrder = index;
+    surface.object.material.depthTest = false;
+    surface.object.userData.allayPassLayer = def.id;
+    surface.setBlend(def.blend || 'normal');
+    holder.matrixAutoUpdate = false;
+    holder.add(surface.object);
+    destination.add(holder);
+    const from = def.from ?? 0;
+    const to = def.to ?? duration;
+    const [a, b] = def.sourceRange || [0, 1];
+    const start = a * child.duration;
+    const rate = (b - a) * child.duration / Math.max(1e-9, to - from);
+    templateClips.push({ child, holder, from, to, start, rate, index });
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      if (!visible) return;
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      surface.setOpacity(opacity);
+      child.update(Math.min(child.duration, Math.max(0, start + (t - from) * rate)));
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: 1, content: [{ object: holder }] };
+  }
+
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
+    if (def.type === 'template') return templateDraw(def, index, destination);
     if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone' || def.type === 'cell') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.shatter) return shatterDraw(def, index, destination, stage, tracks);
     if (def.type === 'block') {
@@ -3810,6 +3891,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     const draws = [];
     const content = [];
+    // 无延迟的复制器可以共享同一份 GPU 贴图。
+    const videoCopies = def.type === 'image' && def.video ? new Map() : null;
     for (let i = 0; i < copies.length; i++) {
       const holder = new THREE.Object3D();
       holder.renderOrder = index;
@@ -3866,11 +3949,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (copies[i].char !== undefined) content.push({ object: holder, offset: copies[i].offset });
         else if (i === 0) content.push({ object: holder });
       } else if (def.type === 'image') {
-        // 图片（第三轮）：没选图片时不画
-        if (def.image) {
-          const tex = await ctx.resources.texture(def.image);
-          const sprite = ctx.sprite.create(tex, def.nineSlice ? { nineSlice: def.nineSlice, pixelSize: def.pixelSize } : { pixelSize: def.pixelSize });
-          sprite.setSize(def.width, def.height);
+        // 视频屏从入点开始，使用组内时间和每一份自己的延迟；底片不回退到会出现在成片里的静图。
+        const delay = copies[i].delay;
+        if (videoCopies && !videoCopies.has(delay)) videoCopies.set(delay, await ctx.resources.video(def.video, { referenceOnly: def.referenceOnly === true }));
+        const video = videoCopies && videoCopies.get(delay);
+        if (video && def.referenceOnly && def.solo) anySolo = true;
+        if (video || (def.image && !def.referenceOnly)) {
+          const tex = video ? video.texture : await ctx.resources.texture(def.image);
+          const sprite = ctx.sprite.create(tex, !video && def.nineSlice ? { nineSlice: def.nineSlice, pixelSize: def.pixelSize } : { pixelSize: def.pixelSize });
+          if (video) {
+            const height = Math.min(def.height, def.width / video.aspect);
+            sprite.setSize(video.aspect * height, height);
+            move = (t) => { if (holder.visible) video.sample(t - (def.from || 0)); };
+          } else sprite.setSize(def.width, def.height);
           blendObject(sprite.object, def.blend);
           holder.add(sprite.object);
           setOpacity = (o) => sprite.setOpacity(o);
@@ -3982,11 +4073,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return box !== null && definitions.get(box).scene3d === true;
   };
   for (const def of doc.layers) {
-    const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
+    const backdrop = def.type !== 'template' && (def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference');
     const flat = (isRole(def) || def.type === 'structure' || def.type === 'model') && !inStage(def);
     if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera: def.camera ? { fov: def.camera.fov } : camera, lighting: true } : { camera }));
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
+      comp.scene.userData.allayPassScene = def.id;
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
       stages.set(def.id, { mood: { grey: 0, flash: 0 }, scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
     }
@@ -4113,11 +4205,56 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const unitOf = (def) => (isRole(def) ? Math.max(1, Math.min(4000, def.size)) : def.size);
   /** 几个图层重合时谁在后面画：看图层顺序，不看谁先装好（packages/engine/src/draw-order.ts） */
   const ranked = (object, index) => object.traverse((o) => (o.userData.rank = index));
+  // 交互编辑的占位盒。只有编辑器临时参数里有这个字段，外部文档的严格校验拒绝它。
+  // 一个盒子 12 个三角形，各面用明度区分朝向。大小、时间、父级和复制器继续走正常的图层求值。
+  function proxyDraw(def, surface, copies, into, box) {
+    const [x, y, z, a, b, c] = box;
+    const geometry = new THREE.BoxGeometry(a - x, b - y, c - z);
+    geometry.translate((x + a) / 2, (y + b) / 2, (z + c) / 2);
+    const normals = geometry.attributes.normal;
+    const shades = new THREE.BufferAttribute(new Float32Array(normals.count * 3), 3);
+    const tint = new THREE.Color(isRole(def) ? 0xe6b174 : def.type === 'structure' ? 0x80b6ac : 0x82afe4);
+    for (let i = 0; i < normals.count; i++) {
+      const light = 0.62 + 0.29 * normals.getY(i) + 0.15 * normals.getZ(i) - 0.08 * normals.getX(i);
+      shades.setXYZ(i, tint.r * light, tint.g * light, tint.b * light);
+    }
+    geometry.setAttribute('color', shades);
+    disposables.push(geometry);
+    const content = [];
+    let any = false;
+    const draws = copies.map((_, i) => {
+      const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
+      disposables.push(material);
+      const holder = new THREE.Object3D();
+      holder.matrixAutoUpdate = false;
+      holder.add(new THREE.Mesh(geometry, material));
+      into.add(holder);
+      if (i === 0) content.push({ object: holder });
+      return { apply(visible, opacity, m) {
+        holder.visible = visible;
+        if (!visible) return;
+        any = true;
+        holder.matrix.copy(m);
+        holder.matrixWorldNeedsUpdate = true;
+        material.opacity = opacity;
+      } };
+    });
+    const commit = () => {
+      if (surface) surface.object.visible = any;
+      any = false;
+    };
+    return { draws, commit, content, unit: unitOf(def) };
+  }
   function installLazily(def, index, surface, stage, tracks, copies) {
     // 位置先占好：装好的先后不影响场景里的顺序
     const into = new THREE.Object3D();
     into.matrixAutoUpdate = false;
     (surface || stage).scene.add(into);
+    const box = def.editorProxyBox;
+    if (Array.isArray(box) && typeof ctx.params?.animationSource === 'string' && box.length === 6 &&
+        box.every((n) => Number.isFinite(n) && Math.abs(n) <= 100001) && box[3] > box[0] && box[4] > box[1] && box[5] > box[2]) {
+      return proxyDraw(def, surface, copies, into, box);
+    }
     let l = null;
     let loading = null;
     const load = () => (loading ||= (isRole(def) ? roleDraw(def, surface, stage, tracks, into)
@@ -4166,6 +4303,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const tracks = {};
     for (const p of PROPS) tracks[p] = compileTrack(def.props ? def.props[p] : undefined, DEFAULTS[p]);
     if (isRole(def)) for (const key of Object.keys(roleDefaults)) tracks[key] = compileTrack(def.props[key], roleDefaults[key]);
+    if (def.motionClips) {
+      const channels = motionChannels(def, (keys) => {
+        const own = compileTrack({ keys }, 0);
+        return (t) => sampleBase(own, t);
+      });
+      for (const [p, list] of channels) if (tracks[p]) tracks[p].motions = list;
+    }
     const copies = copiesOf(def);
     const plan = scripted && scripted.plans.get(def.id);
     if (plan) copies.forEach((c, i) => {
@@ -4188,7 +4332,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const built = isRole(def) || def.type === 'structure' || def.type === 'model' ? installLazily(def, index, surface, stage, tracks, copies)
         : def.type === 'fx' ? await fxDraw(drawing, index, surface ? surface.scene : destination, stage)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
-    if (stage) for (const o of stage.scene.children.slice(before)) ranked(o, index);
+    if (stage) for (const o of stage.scene.children.slice(before)) {
+      // 标在占位容器上：异步装好的角色、模型、结构以及复制器也都属于同一图层。
+      o.userData.allayPassLayer = def.id;
+      ranked(o, index);
+    }
     const layer = {
       def,
       surface,
@@ -4263,11 +4411,25 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   // 有自己镜头的三维场景：镜头用场景这一层的时刻，等图层都算完再摆（跟踪目标要用这一帧的位置）
   const owned = [];
+  const cameraCuts = new Set();
   for (const l of layers) {
-    if (!l.def.camera || !l.def.camera.motion) continue;
-    const own = ctx.createStageCamera({ fov: l.def.camera.fov });
-    l.surface.setCamera(own);
-    owned.push({ l, lens: own, target: byId.has(l.def.camera.motion.target) ? layers[byId.get(l.def.camera.motion.target)] : null });
+    const board = l.def.shots;
+    if (!l.def.camera || (!l.def.camera.motion && !board)) continue;
+    const slot = (camera) => {
+      const target = camera.motion && layers[byId.get(camera.motion.target)];
+      if (target) target.anchored = true;
+      return { camera, lens: ctx.createStageCamera({ fov: camera.fov }), target };
+    };
+    const main = slot(l.def.camera);
+    l.surface.setCamera(main.lens);
+    const slots = new Map([['main', main]]);
+    if (board) {
+      for (const c of board.cameras) slots.set(c.id, slot(c.camera));
+      let p = l.def;
+      while (p && !p.hidden) p = definitions.get(p.parent);
+      if (!p) for (const cut of board.cuts) if (cut.t > 0 && cut.t < duration) cameraCuts.add(cut.t);
+    }
+    owned.push({ l, main, cuts: board ? board.cuts.map((cut) => ({ t: cut.t, slot: slots.get(cut.camera) })) : null });
   }
   function aimLens(lens, camera, t, target, over) {
     const p = target && target.world.elements;
@@ -4310,7 +4472,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   };
   for (let i = 0; i < layers.length; i++) place(i, 0);
   if (target) target.anchored = true;
-  for (const o of owned) if (o.target) o.target.anchored = true;
   // 手脚的目标：看不见时位置也要算
   // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
   function localOf(l) {
@@ -4359,11 +4520,88 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   for (const l of layers) if (l.def.links) for (const prop of Object.keys(l.def.links)) placeLink(l, prop);
 
+  // 模板层经裁剪、变速、暂停、倒放后，一个子镜头可能经过多次。直接按两个全片时刻向下取值，
+  // 与 templateDraw 取样相同，避免反解时间曲线时漏掉回程或在片头片尾混入另一侧的画面。
+  const cutClips = templateClips.filter(({ index, child }) => {
+    if (!child.cameraCuts || !child.cameraCuts.length || (anySolo && !layers[index].solo)) return false;
+    for (let p = index; p >= 0; p = layers[p].parent) if (layers[p].def.hidden) return false;
+    return true;
+  });
+  function templateShot(clip, outer) {
+    const layer = layers[clip.index];
+    const local = clockOf(layer, outer);
+    const e = layer.timed ? 1e-9 : 0;
+    if (local < layer.from - e || local >= layer.to - e) return -1;
+    const time = clip.start + (local - clip.from) * clip.rate;
+    const cuts = clip.child.cameraCuts;
+    let lo = 0;
+    let hi = cuts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cuts[mid] <= time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  function sameShot(center, sample) {
+    for (const clip of cutClips) if (templateShot(clip, center) !== templateShot(clip, sample)) return false;
+    return true;
+  }
+
+  const audioTracks = doc.audioTracks || [];
+  const hasSolo = audioTracks.some((track) => track.solo);
   for (const s of doc.sounds || []) {
-    const opts = { gain: s.gain };
-    if (typeof s.rate === 'number') opts.rate = s.rate;
+    const track = audioTracks[(s.track || 1) - 1] || {};
+    const muted = s.muted || track.muted || (hasSolo && !track.solo);
+    // 静音时仍声明这个事件，其他同名音效的随机变体序号不变。
+    const opts = { gain: muted ? 0 : s.gain * (track.gain ?? 1) };
+    for (const k of ['rate', 'pan', 'offset', 'duration', 'fadeIn', 'fadeOut']) if (typeof s[k] === 'number') opts[k] = s[k];
+    if (s.gainKeys) opts.gainKeys = s.gainKeys;
     if (s.position) opts.position = { x: s.position.x, y: s.position.y, z: s.position.z };
     ctx.audio.cue(s.sound, s.at, opts);
+  }
+  // 主音轨的提示始终在前。子模板的声音随整体位置、变速、出入点和上层合成一起调整。
+  for (const clip of templateClips) {
+    const { child, from, to, start, rate, index } = clip;
+    const l = layers[index];
+    if (!child.cues.length || l.def.muted || hasSolo || (anySolo && !l.solo) || sources.has(l.def.id)) continue;
+    let shift = 0;
+    let first = from;
+    let last = to;
+    for (let p = l.parent; p >= 0; p = layers[p].parent) {
+      const parent = layers[p].def;
+      if (parent.hidden) { last = first; break; }
+      if (parent.composite) {
+        if (parent.remap) {
+          ctx.warn(`template layer ${l.def.id} has remapped time; its sound is muted`);
+          last = first;
+          break;
+        }
+        if (parent.length !== undefined) last = Math.min(last, parent.length);
+        const offset = parent.offset || 0;
+        shift += offset;
+        first += offset;
+        last += offset;
+      }
+      first = Math.max(first, parent.from || 0);
+      last = Math.min(last, parent.to ?? Infinity);
+      if (last <= first) break;
+    }
+    last = Math.min(last, duration);
+    for (const { sound, at, options } of child.cues) {
+      const when = from + shift + (at - start) / rate;
+      const visible = Math.max(0, first, when);
+      const skipped = visible - when;
+      const remaining = (options.duration ?? Infinity) / rate - skipped;
+      if (at < 0 || visible >= last - 1e-9 || remaining <= 1e-9) continue;
+      // 模板内的录音可能在裁剪入点前就已开始。引擎挑好声音变体后，宿主才知道该跳过多少个音源样本。
+      const opts = { ...options, rate: (options.rate ?? 1) * rate, duration: Math.min(last - visible, remaining) };
+      if (skipped > 0 || options.trimStart !== undefined) opts.trimStart = skipped + (options.trimStart ?? 0) / rate;
+      if (opts.fadeIn !== undefined) opts.fadeIn /= rate;
+      if (opts.fadeOut !== undefined) opts.fadeOut /= rate;
+      if (opts.gainKeys) opts.gainKeys = opts.gainKeys.map((key) => ({ t: key.t / rate - skipped, v: key.v }));
+      ctx.audio.cue(sound, visible, opts);
+    }
   }
 
   const local = new THREE.Matrix4();
@@ -4751,9 +4989,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
+    ...(cameraCuts.size && { cameraCuts: [...cameraCuts].sort((a, b) => a - b) }),
+    ...(cutClips.length && { sameShot }),
     pending() {
-      if (wanted.size === 0) return null;
-      const jobs = Array.from(wanted, (l) => l.load());
+      let jobs = wanted.size ? Array.from(wanted, (l) => l.load()) : null;
+      for (const clip of templateClips) {
+        if (!clip.holder.visible) continue;
+        const ready = clip.child.pending();
+        if (ready) (jobs ||= []).push(ready);
+      }
+      if (!jobs) return null;
       wanted.clear();
       // 全部有结果才返回，不留着还在装的去画下一遍
       return Promise.allSettled(jobs).then((done) => {
@@ -4852,6 +5097,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
       restorePoses();
       if (moods.length > 0) {
+        packWeather.weather = 'clear';
+        packWeather.strength = 0;
         for (const stage of stages.values()) stage.mood.grey = stage.mood.flash = 0;
         for (const update of moods) update();
         for (const { mood, lighting } of stages.values()) {
@@ -4860,7 +5107,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         }
       }
       for (const l of layers) if (l.aim) l.aim(l, l.time);
-      for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target, scripted ? scripted.cameras.get(o.l.def) : null);
+      for (const o of owned) if (!started || o.l.visible) {
+        // 机位选择用全片时刻，位姿仍用场景层时钟。脚本里的 layer.camera 继续只控制原来的主机位。
+        const current = o.cuts ? o.cuts[cameraCutIndex(o.cuts, outer, duration)].slot : o.main;
+        if (o.cuts) o.l.surface.setCamera(current.lens);
+        if (current.camera.motion) aimLens(current.lens, current.camera, o.l.time, current.target, scripted && current === o.main ? scripted.cameras.get(o.l.def) : null);
+      }
       for (const finish of late) finish();
       restorePoses();
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）

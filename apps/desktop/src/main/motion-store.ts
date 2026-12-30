@@ -7,10 +7,36 @@ import { MAX_MOTION_BYTES, MAX_MOTION_FILE_BYTES, MAX_MOTIONS, MOTION_EXT, Motio
 import type { Logger } from './logger';
 import { readBounded } from './resources/png-file';
 import { jsonText, writeJsonAtomic } from './settings-store';
+import { MOTION_PACK_LIMIT, MotionPackSchema, type ExportMotionPackResult, type ImportMotionPackResult, type MotionPack } from '../shared/motion-pack';
+
+/** 编排包不进入动作库，导入后先预览目标，再由界面决定是否提交。 */
+export async function readMotionPack(path: string): Promise<ImportMotionPackResult> {
+  const bytes = await readBounded(path, MOTION_PACK_LIMIT).catch(() => undefined);
+  if (bytes === undefined) return { ok: false, error: 'unreadable' };
+  if (!bytes) return { ok: false, error: 'too-large' };
+  try {
+    const parsed = MotionPackSchema.safeParse(JSON.parse(bytes.toString('utf8')));
+    if (parsed.success) return { ok: true, pack: parsed.data };
+  } catch {
+    return { ok: false, error: 'invalid' };
+  }
+  return { ok: false, error: 'invalid' };
+}
+
+export async function writeMotionPack(path: string, pack: MotionPack): Promise<ExportMotionPackResult> {
+  try {
+    const checked = MotionPackSchema.parse(pack);
+    if (Buffer.byteLength(jsonText(checked)) > MOTION_PACK_LIMIT) return { ok: false, error: 'too-large' };
+    await writeJsonAtomic(path, checked);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'write-failed' };
+  }
+}
 
 const fileOf = (motions: readonly Motion[], client?: true) => ({ kind: 'allay-motions', formatVersion: 1, motions, ...(client && { client }) });
 /** 除了名字、分类和时间，动作本身一样 */
-const sameMotion = (a: Motion, b: Motion) => a.name === b.name && JSON.stringify([a.length, a.tracks, a.bones]) === JSON.stringify([b.length, b.tracks, b.bones]);
+const sameMotion = (a: Motion, b: Motion) => a.name === b.name && JSON.stringify([a.length, a.tracks, a.bones, a.contacts]) === JSON.stringify([b.length, b.tracks, b.bones, b.contacts]);
 
 export class MotionStore {
   private readonly dir: string;

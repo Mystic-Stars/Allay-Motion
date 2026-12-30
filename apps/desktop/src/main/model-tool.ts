@@ -15,7 +15,9 @@ import { basename, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ModelTool } from '@allay/host-api';
-import { MAX_MODEL_BYTES } from '@allay/assets';
+import { MAX_MODEL_BYTES, parseBbmodel } from '@allay/assets';
+import { ComponentDraftSchema, type DraftInfo, type ModelDraftResult } from '../shared/editor-drafts';
+import type { EditorDraftStore } from './editor-drafts';
 import { ModelToolDownloadSchema, ModelToolInfoSchema, type ModelToolAction, type ModelToolBounds, type ModelToolError, type ModelToolFinishResult, type ModelToolOpenResult, type ModelToolState } from '../shared/model-tool';
 import type { ImportModelResult, UserModelInfo } from '../shared/models';
 import type { Logger } from './logger';
@@ -70,6 +72,7 @@ export interface ModelToolOptions {
     save(name: string, data: Uint8Array): Promise<ImportModelResult>;
   };
   view: ModelToolView;
+  drafts?: Pick<EditorDraftStore, 'write' | 'endComponent'>;
   onChanged(state: ModelToolState): void;
   /** 组件开着时自己崩溃了；视图已经关掉 */
   onCrashed(reason: string): void;
@@ -82,6 +85,8 @@ export class ModelToolService {
   private error: ModelToolError | null = null;
   private abort: AbortController | null = null;
   private editing: UserModelInfo | null = null;
+  private collecting: Promise<unknown> = Promise.resolve();
+  private latestDraft: { hash: string; info: DraftInfo } | null = null;
 
   constructor(private readonly o: ModelToolOptions) {}
 
@@ -213,15 +218,19 @@ export class ModelToolService {
     const info = (await this.o.models.list()).find((m) => m.id === id);
     const bytes = info && (await this.o.models.read(id));
     if (!info || !bytes) return { ok: false, error: 'missing-model' };
+    const session = { ...info };
     try {
-      this.editing = info;
+      if (this.editing) this.leave(true);
+      this.editing = session;
       await this.o.view.open(await openZip(asset.file), bytes, { lang: language === 'zh-CN' ? 'zh' : 'en', name: info.name }, (reason) => {
+        if (this.editing !== session) return;
         this.o.log.warn('model-tool', 'component crashed', { reason });
-        this.leave();
+        this.leave(true);
         this.o.onCrashed(reason);
       });
       return { ok: true };
     } catch (error) {
+      if (this.editing === session) this.leave(true);
       this.o.log.warn('model-tool', 'component failed to open', { error: String(error) });
       return { ok: false, error: 'failed' };
     }
@@ -235,10 +244,49 @@ export class ModelToolService {
     return this.editing ? this.o.view.dirty() : Promise.resolve(false);
   }
 
+  // 组件只有一个结果槽。自动记录和“完成”按发起顺序各取自己那一份，避免把旧帧当成完成结果。
+  private collect(editing: UserModelInfo) {
+    const receive = () => this.editing === editing ? this.o.view.collect() : null;
+    const pending = this.collecting.then(receive, receive);
+    this.collecting = pending.catch(() => undefined);
+    return pending;
+  }
+
+  /** 仅在这个用户主动打开的组件内有改动时，请它经原来的结果通道交回一份模型。 */
+  async recordDraft(): Promise<ModelDraftResult> {
+    const { editing } = this;
+    const { drafts } = this.o;
+    if (!editing || !drafts) return 'clean';
+    try {
+      const dirty = await this.dirty();
+      if (this.editing !== editing) return 'clean';
+      if (!dirty) {
+        if (this.latestDraft) {
+          this.latestDraft = null;
+          await drafts.endComponent(false);
+        }
+        return 'clean';
+      }
+      const bytes = await this.collect(editing);
+      if (this.editing !== editing) return 'clean';
+      if (!bytes || bytes === 'too-large' || bytes.byteLength > MAX_MODEL_BYTES) return null;
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      if (this.latestDraft?.hash === hash) return this.latestDraft.info;
+      // 无效结果不能盖掉上一次合法的记录，也不会写进模型库。
+      parseBbmodel(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      const info = await drafts.write(ComponentDraftSchema.parse({ kind: 'component', name: editing.name, model: new Uint8Array(bytes) }));
+      if (this.editing === editing && info) this.latestDraft = { hash, info };
+      return info;
+    } catch {
+      this.o.log.warn('model-tool', 'draft failed');
+      return null;
+    }
+  }
+
   async finish(): Promise<ModelToolFinishResult> {
     const { editing } = this;
-    const bytes = editing && (await this.o.view.collect());
-    if (!editing || !bytes) return { ok: false, error: 'no-answer', detail: '' };
+    const bytes = editing && (await this.collect(editing));
+    if (!editing || editing !== this.editing || !bytes) return { ok: false, error: 'no-answer', detail: '' };
     if (bytes === 'too-large') return { ok: false, error: 'too-large', detail: `> ${MAX_MODEL_BYTES / 1024 / 1024} MB` };
     const before = new Set((await this.o.models.list()).map((m) => m.id));
     const r = await this.o.models.save(editing.name, bytes);
@@ -246,13 +294,16 @@ export class ModelToolService {
     return r.ok ? { ok: true, model: r.model, created: !before.has(r.model.id) } : r;
   }
 
-  leave(): void {
+  leave(keepDraft = false): void {
+    if (this.editing) void this.o.drafts?.endComponent(keepDraft).catch(() => this.o.log.warn('model-tool', 'draft cleanup failed'));
     this.editing = null;
+    this.collecting = Promise.resolve();
+    this.latestDraft = null;
     this.o.view.close();
   }
 
-  close(): void {
+  close(keepDraft = false): void {
     this.abort?.abort();
-    this.leave();
+    this.leave(keepDraft);
   }
 }

@@ -10,6 +10,7 @@ import { addMarker, adjacentTime, moveMarker, removeMarker, renameMarker, setTag
 import { closeLoop, keysOf, layerKeyTimes, setKeysEase, setTrackLoop, type KeyRef } from '../../../shared/animation/edit';
 import { SMOOTH_ENDS, smoothTracks } from '../../../shared/animation/smooth';
 import { docDuration } from '../../../shared/animation/resolve';
+import { groupKeys } from '../../../shared/animation/shots';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, AnimEasingSchema, TAG_COLORS, ANIM_PROPS, LOOP_MODES, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { useUiStore } from '../../stores/uiStore';
@@ -48,7 +49,10 @@ function keyTimes(): number[] {
   for (const l of timelineDoc(cur.doc, useAnimationUi.getState().inside).layers) {
     if (sel.length && !sel.includes(l.id)) continue;
     for (const t of layerKeyTimes(l)) out.add(t);
-    if (l.type === 'group') for (const k of [...(l.remap?.keys ?? []), ...(l.camera?.motion?.keys ?? [])]) out.add(k.t);
+    if (l.type === 'group') {
+      for (const k of groupKeys(l)) out.add(k.t);
+      if (!useAnimationUi.getState().inside && l.shots) for (const cut of l.shots.cuts) out.add(cut.t);
+    }
   }
   return [...out];
 }

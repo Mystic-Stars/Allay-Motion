@@ -60,6 +60,7 @@ export default {
 | `ctx.setCamera` | `setCamera(camera: THREE.Camera): void` | 换相机（比如换成 createStageCamera 建的透视相机） |
 | `ctx.createStageCamera` | `createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera` | 建一台透视相机（fov 是垂直视角，度），位置已算好，z = 0 平面恰好填满舞台 |
 | `ctx.resources` | 对象 | 贴图、方块、物品。都在 setup 里 await 完，update 里不要再取 |
+| `ctx.resources.video` | `video(value: ParamValue \| undefined, opts?: { referenceOnly?: boolean }): Promise<VideoHandle \| null>` | setup 时传入 video 参数；未选或本机缺失时返回 null。参考底片仅供交互预览。 |
 | `ctx.resources.texture` | `texture(id: string, opts?: { filter?: TextureFilter }): Promise<THREE.Texture>` | 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。 filter：放大时的过滤，'nearest'（默认，像素画放大后是清楚的方块）或 'linear'（非像素画的贴图，例如手绘风格的界面框、图标， 放大后平滑）。缩小时两种都用多级纹理。同一张贴图两种过滤会得到两个不同的贴图对象 |
 | `ctx.resources.texture` | `texture(id: string, opts: { optional: true; filter?: TextureFilter }): Promise<THREE.Texture \| null>` | 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径 （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法 |
 | `ctx.resources.block` | `block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }): Promise<BlockHandle \| null>` | 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null， 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图 |
@@ -68,7 +69,7 @@ export default {
 | `ctx.resources.item` | `item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle \| null>` | 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图） 在资源栈里不全时返回 null，不记警告 |
 | `ctx.resources.item` | `item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>` | 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告。textures 换掉其中几张贴图 |
 | `ctx.resources.animation` | `animation(texture: THREE.Texture): TextureAnimation \| null` | 贴图的 .mcmeta 动画（同步，setup 和 update 里都能调）：在自己的着色器里采样动画贴图时，按它算 t 时刻取哪一帧。 不是动画贴图（没有 .mcmeta 动画、占位图、不是 texture() 给的贴图）时为 null |
-| `ctx.resources.structure` | `structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle \| null>` | 可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时 返回 null，不记警告。模板据此换一种画法 |
+| `ctx.resources.structure` | `structure(id: string, opts: StructureOptions & { optional: true; onBudgetExceeded?: (kind: 'triangles' \| 'drawCalls', limit: number) => void }): Promise<StructureHandle \| null>` | 可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时 返回 null，不记警告。模板据此换一种画法。只有超出预算时才调用 onBudgetExceeded，便于提示图层和修正办法 |
 | `ctx.resources.structure` | `structure(id: string, opts?: StructureOptions): Promise<StructureHandle>` | 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 |
 | `ctx.resources.model` | `model(id: string, opts: { optional: true }): Promise<ModelHandle \| null>` | 用户的模型（.bbmodel，docs/model-editor.md）：id 是模型库里的 ID。这台电脑上没有、读不了时返回 null，不记警告 |
 | `ctx.resources.model` | `model(id: string, opts?: { optional?: false }): Promise<ModelHandle>` | 同上，没有时装载失败 |
@@ -83,6 +84,8 @@ export default {
 | `ctx.sprite` | 对象 | 贴图四边形，可带九宫格 |
 | `ctx.sprite.create` | `create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject` | 用一张贴图建精灵；中心在原点 |
 | `ctx.compositions` | `compositions: CompositionApi` | 离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示， 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建 |
+| `ctx.templates` | 对象 | 将 manifest.templateLayers 里声明的确切版本放进独立合成。只能在 setup 时创建一层，不能递归。 预览遇到缺失的依赖返回 null 并报告，导出会拒绝该工程。实例随父模板释放。 |
+| `ctx.templates.create` | `create(ref: { id: string; version: string }, params: ParamValues): Promise<LayerTemplateInstance \| null>` | 按已声明的模板 ID 和版本创建独立实例。参数取自该图层，素材限定在对应版本的资源中。 |
 | `ctx.random` | `random(key?: string): Rng` | 带种子的随机数（种子取模板的 seed 参数）。同一个 key 总是给出同一串数，不同 key 互不影响。在 setup 里预先算好，update 里只查表 |
 | `ctx.noise2D` | `noise2D(x: number, y: number, key?: string): number` | 带种子的连续二维噪声（simplex），值约在 [-1, 1]；同样的输入总是同样的输出 |
 | `ctx.ease` | `ease: EaseLibrary` | 缓动函数：预设名（如 ease.cubicInOut）、bezier(x1, y1, x2, y2)、from(easing 参数的值) |
@@ -190,6 +193,21 @@ ctx 交出来的对象：
 
 `linear`、`quadIn`、`quadOut`、`quadInOut`、`cubicIn`、`cubicOut`、`cubicInOut`、`quartIn`、`quartOut`、`quartInOut`、`quintIn`、`quintOut`、`quintInOut`、`expoIn`、`expoOut`、`expoInOut`、`circIn`、`circOut`、`circInOut`、`backIn`、`backOut`、`backInOut`、`elasticOut`、`bounceOut`
 
+### 在播放中改变音量
+
+`ctx.audio.cue(sound, at, options)` 在 `setup` 里声明声音。下面让声音在时间轴第 2 秒开始播放，从文件第 0.5 秒开始取样。到时间轴第 3 秒时，声音渐弱到原来的四分之一，半秒后再逐渐恢复。
+
+```js
+ctx.audio.cue('demo:narration', 2, {
+  gain: 0.8, offset: 0.5, duration: 3, fadeIn: 0.1, fadeOut: 0.2,
+  gainKeys: [{ t: 0, v: 1 }, { t: 1, v: 0.25 }, { t: 1.5, v: 0.25 }, { t: 2, v: 1 }]
+});
+```
+
+请把事件名换成资源栈中可用的声音。`gainKeys` 省略时倍率恒为 1。设置时写 1–256 个关键帧，`t` 是相对声音开始时刻的秒数，必须严格递增，`v` 是 0–2 倍的音量。两键之间按直线变化，首键之前和末键之后保持端点值。倍率与 `gain`、淡入淡出相乘。播放速度 `rate` 只改变取样速度，`offset` 是源文件的秒数，`duration`、淡化和音量曲线都按播放秒数计算。
+
+模板图层从中间开始时，宿主用 `trimStart` 记录裁掉的播放秒数。实际音源入点为 `offset + trimStart × 实际播放速率`，其中速率含变体音高。淡入从已播放到的位置继续，音量关键帧的时间由父模板同步换算到可见片头。普通音效不需要填写这个字段。
+
 ## 4. 确定性：画面只能是时间的函数
 
 预览、导出、缩略图都用同一份代码，按任意顺序取帧。只要 `update(t)` 的结果只取决于 `t`，它们就一致。具体的规则：
@@ -235,6 +253,7 @@ ctx 交出来的对象：
 | `block` / `item` | 方块、物品 ID | `default` |
 | `blockList` | `{ id, weight }[]` | `default` `max?` |
 | `texture` | 资源 ID、`asset:路径` 或用户选的图片 | `default` `allowFile?` |
+| `video` | `null` 或用户选择的 `{ id, loop, offset, speed }` | `default` 通常为 `null` |
 | `sound` | 音效事件 ID 或 `null` | `default` |
 | `easing` | 预设名或 `[x1, y1, x2, y2]` | `default` |
 | `duration` | 秒 | `default` `min` `max` |
@@ -245,6 +264,7 @@ ctx 交出来的对象：
 - 每个参数都有 `key`（`^[a-z][a-zA-Z0-9]*$`，模板内唯一）和 `label`；可选 `hint`、`group`、`visibleWhen`。
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `texture` 参数的值可以原样交给 `ctx.resources.texture()`；`easing` 参数的值交给 `ctx.ease.from()`。
+- 视频在 `setup` 里用 `const video = await ctx.resources.video(ctx.params.video)` 取得。空值或素材缺失时返回 `null`，可以回退到图片。将 `video.texture` 交给精灵或材质，按 `video.aspect` 布局。在画面可见的每个 `update(t)` 里同步调用 `video.sample(t)`。引擎在绘制前按 `offset + t × speed` 取画面，负速倒放，零速定格，不带音轨。视频属于本机库，模板包不包含源文件。
 - `font` 参数的值可以原样交给 `ctx.text.create({ ..., font: ctx.params.titleFont })`：用户在属性面板里选的字体和样式优先于你在同一次调用里写的 `shadow` 等字段。
 - 一段文字里要多种颜色、样式（游戏的 §a、§l、§k 这类格式码）时，`text` 给分段数组：`ctx.text.create({ text: [{ text: '稀有', color: '#55FFFF', bold: true }, { text: ' 物品' }], size: 2, font: ctx.params.font })`。各段接着排版、换行，没写的字段取整段的；`obfuscated: true` 是乱码字，每个游戏刻换一次字形，引擎自己按 t 更新。
   `family` 可以是资源栈里的字体（`minecraft:default` 游戏默认字体、`minecraft:uniform` Unifont、`minecraft:alt` 标准银河字母、`minecraft:illageralt` 灾厄村民文字，或者资源包自己加的字体 ID）、

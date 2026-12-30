@@ -36,7 +36,7 @@ describe('T-COVER-9 封面模板是普通、可编辑且能保存的动画文档
       for (const id of COVER_IDS) {
         const doc = layoutDoc(id, t('cover.library.names.' + id), output, t, { vanilla: true });
         for (const key of coverSearchKeys(id)) t(key);
-        expect(doc.cover).toEqual({ t: 0 });
+        expect(doc.cover).toEqual({ t: 0, layout: { id, vanilla: true } });
         expect(doc.script).toBeUndefined();
         expect(doc.layers).toContainEqual(expect.objectContaining({ id: 'hero', type: 'player', parent: 'cast', action: 'still' }));
         expect(doc.layers).toContainEqual(expect.objectContaining({ id: 'title', type: 'text', titleStyle: expect.any(Object) }));

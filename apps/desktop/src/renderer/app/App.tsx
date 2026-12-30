@@ -18,6 +18,14 @@ import { ExportDialog } from '../features/export/ExportDialog';
 import { SavePresetDialog, SaveTemplateDialog } from '../features/params/dialogs';
 import { EditorServicesProvider } from '../features/params/editorServices';
 import { ConfirmHost } from '../features/project/confirm';
+import { SaveHistoryDialog } from '../features/project/SaveHistoryDialog';
+import { EditorDraftDialog } from '../features/drafts/EditorDraftDialog';
+import { ProjectMediaDialog } from '../features/project/ProjectMediaDialog';
+import { ArchiveDialog } from '../features/project/ArchiveDialog';
+import { QualityDialog } from '../features/animation/QualityDialog';
+import { DialogueDialog } from '../features/animation/speech/DialogueDialog';
+import { ChannelStyleDialog } from '../features/style/ChannelStyleDialog';
+import { ItemIntroDialog } from '../features/style/ItemIntroDialog';
 import { DiscoveryDialog, useShowDiscovery } from '../features/resources/DiscoveryDialog';
 import { useDropPacks } from '../features/resources/useDropPacks';
 import { SettingsDialog } from '../features/settings/SettingsDialog';
@@ -174,6 +182,14 @@ export function App() {
               {dialog === 'savePreset' && <SavePresetDialog onSaved={() => useUiStore.getState().bumpPresets()} />}
               {dialog === 'saveTemplate' && <SaveTemplateDialog />}
               {dialog === 'modelTool' && <ModelToolDialog onClose={closeDialog} />}
+              {dialog === 'saveHistory' && <SaveHistoryDialog onClose={closeDialog} />}
+              {dialog === 'projectMedia' && <ProjectMediaDialog />}
+              {dialog === 'projectArchive' && <ArchiveDialog />}
+              {dialog === 'editorDrafts' && <EditorDraftDialog onClose={closeDialog} />}
+              {dialog === 'quality' && <QualityDialog onClose={closeDialog} />}
+              {dialog === 'dialogue' && <DialogueDialog onClose={closeDialog} />}
+              {dialog === 'channelStyle' && <ChannelStyleDialog onClose={closeDialog} />}
+              {dialog === 'itemIntro' && <ItemIntroDialog onClose={closeDialog} />}
             </ErrorBoundary>
           )}
           {showDiscovery && dialog !== 'export' && !onboarding && !tour && (

@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { encodeWav } from '../../apps/desktop/src/renderer/audio/wav';
 
 // 动画编辑器第三轮（docs/animation-editor.md 第 6 节）的交互：暴露为参数、音效轨、多个关键帧、曲线视图。
 // 判定看文档本身（animGet 的原文）和预览画面的哈希，不依赖固定的等待时间。窗口不显示、不抢焦点。
@@ -26,7 +27,8 @@ async function dispatch(page: Page, id: string, input?: unknown): Promise<unknow
 interface DocJson {
   params: { key: string; type: string; default: unknown }[];
   layers: { id: string; name: string; type: string; parent?: string; to?: number; block?: unknown; props: Record<string, unknown> }[];
-  sounds: { id: string; at: number; sound: string; position?: unknown }[];
+  sounds: { id: string; at: number; sound: string; position?: unknown; track?: number; offset?: number; duration?: number }[];
+  markers?: { t: number }[];
 }
 
 async function docJson(page: Page): Promise<DocJson> {
@@ -109,6 +111,120 @@ test('T-ANIM-17 音效轨：在播放头处加音效，选中后改音量、打�
   await expect.poll(async () => (await docJson(page)).sounds[0]!.at).toBe(0.5);
   await page.getByTestId('anim-sound-remove').click();
   await expect(page.getByTestId('anim-sound')).toHaveCount(0);
+});
+
+test('T-ANIM-AUDIO-3 录音导入、波形、剪裁、跨轨独听与标记，能从录音中间接着播', async () => {
+  dir = makeUserDataDir();
+  const file = join(dir, 'voice.wav');
+  const broken = join(dir, 'broken.ogg');
+  const data = new Float32Array(4 * 48000);
+  for (let i = 0; i < 8; i++) {
+    const at = 12000 + 24000 * i;
+    data.fill(0.5, at, at + 1200);
+  }
+  writeFileSync(file, encodeWav([data, data], 48000));
+  writeFileSync(broken, 'invalid');
+  launched = await launchApp(dir);
+  const { page, app } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 5 });
+  // 只替代系统选文件对话框，实际导入、解码、轨道设置和命令走产品代码。
+  await app.evaluate(({ dialog }, files) => {
+    (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: files });
+  }, [broken, file]);
+  await page.getByTestId('audio-track-add').click();
+  await page.getByTestId('audio-track-import-2').click();
+  await expect(page.getByTestId('audio-waveform').locator('path')).toHaveAttribute('d', /M/, { timeout: 15000 });
+  expect((await docJson(page)).sounds).toMatchObject([{ sound: 'allay_user:imported.voice', track: 2, at: 0 }]);
+  await ready(page);
+  const listen = page.getByTestId('anim-sound-pick-preview');
+  await listen.click();
+  await expect(listen).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('audio-stop-audition')).toBeVisible();
+  await listen.click();
+  await expect.poll(() => page.evaluate(() => window.__allayTest!.audioState().auditioning)).toBe(false);
+  const gains = () => page.evaluate(() => window.__allayTest!.audioCues().map((c) => c.gain));
+  await page.getByTestId('audio-track-solo-1').click();
+  await expect.poll(gains).toEqual([0]);
+  await page.getByTestId('audio-track-solo-2').click();
+  await expect.poll(gains).toEqual([1]);
+  await page.getByTestId('audio-track-mute-2').click();
+  await expect.poll(gains).toEqual([0]);
+  await page.getByTestId('audio-track-mute-2').click();
+  await expect.poll(gains).toEqual([1]);
+  await page.getByTestId('audio-beat-add').click();
+  await expect.poll(async () => (await docJson(page)).markers?.map((m) => m.t)).toEqual([0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]);
+  await archiveShot(page, test.info().outputPath('audio-tracks.png'));
+  await dispatch(page, 'undo');
+  expect((await docJson(page)).markers ?? []).toEqual([]);
+  const handle = page.getByTestId('audio-trim-in');
+  await handle.scrollIntoViewIfNeeded();
+  const left = (await handle.boundingBox())!;
+  const width = (await page.getByTestId('anim-ruler').boundingBox())!.width;
+  await page.mouse.move(left.x + left.width / 2, left.y + left.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(left.x + left.width / 2 + width / 5, left.y + left.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await docJson(page)).sounds[0]?.offset).toBeCloseTo(1, 1);
+  await ready(page);
+  await page.evaluate(() => window.__allayTest!.setTime(2));
+  await page.getByTestId('transport-play').click();
+  await expect.poll(() => page.evaluate(() => window.__allayTest!.audioState().scheduled)).toBe(1);
+  expect(await page.evaluate(() => window.__allayTest!.audioState().from)).toBeGreaterThanOrEqual(2);
+  await page.getByTestId('transport-play').click();
+  await dispatch(page, 'undo');
+  expect((await docJson(page)).sounds[0]?.offset).toBeUndefined();
+});
+
+test('T-ANIM-AUDIO-5 选中波形后拆分和复制只改声音，保留变速入点与淡化，操作可单独撤销', async () => {
+  dir = makeUserDataDir();
+  const file = join(dir, 'line.wav');
+  const pcm = new Float32Array(3 * 48000).fill(0.25);
+  writeFileSync(file, encodeWav([pcm, pcm], 48000));
+  launched = await launchApp(dir);
+  const { page, app } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 8 });
+  await ready(page);
+  await app.evaluate(({ dialog }, path) => {
+    (dialog as unknown as Record<string, unknown>).showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, file);
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  await page.getByTestId('audio-track-import-1').click();
+  await expect(page.getByTestId('audio-waveform')).toBeVisible({ timeout: 15000 });
+  const id = (await docJson(page)).sounds[0]!.id;
+  await dispatch(page, 'animUpdateSound', { id, patch: { offset: 0.25, duration: 1.5, rate: 1.5, fadeIn: 0.1, fadeOut: 0.2 } });
+  await ready(page);
+  const original = await docJson(page);
+  await page.getByTestId('anim-layer').first().click();
+  await page.getByTestId('anim-sound').click();
+  await expect(page.getByTestId('anim-layers-duplicate')).toBeDisabled();
+  await expect(page.getByTestId('anim-remove-layer')).toBeDisabled();
+  await page.evaluate(() => window.__allayTest!.setTime(0.55));
+  await expect(page.getByTestId('audio-clip-split')).toBeDisabled();
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await expect(page.getByTestId('audio-clip-split')).toBeEnabled();
+  await page.keyboard.press('Alt+BracketLeft');
+  await page.keyboard.press('Control+Shift+d');
+  await expect.poll(async () => (await docJson(page)).sounds).toMatchObject([
+    { id, at: 0.5, offset: 0.25, duration: 0.5, fadeIn: 0.1 }, { at: 1, offset: 1, duration: 1, fadeOut: expect.closeTo(0.2, 8) },
+  ]);
+  const split = await docJson(page);
+  expect(split.layers).toEqual(original.layers);
+  expect(split.sounds[0]).not.toHaveProperty('fadeOut');
+  expect(split.sounds[1]).not.toHaveProperty('fadeIn');
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(original);
+  await ready(page);
+  await page.getByTestId('anim-sound').click();
+  await expect(page.getByTestId('audio-clip-duplicate')).toBeEnabled();
+  await page.keyboard.press('Control+d');
+  await expect.poll(async () => (await docJson(page)).sounds).toMatchObject([
+    original.sounds[0]!, { at: 2, offset: 0.25, duration: 1.5, rate: 1.5, fadeIn: 0.1, fadeOut: 0.2 },
+  ]);
+  expect((await docJson(page)).layers).toEqual(original.layers);
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(original);
 });
 
 test('T-ANIM-18 多个关键帧：框选、整体拖动、复制粘贴、删除', async () => {
@@ -250,6 +366,118 @@ test('T-ANIM-111 动作片段：放到播放头，存选中范围为片段，放
   expect(await doc()).not.toHaveProperty('clips');
   await dispatch(page, 'undo');
   expect(await props(first)).not.toHaveProperty('rightArmX');
+});
+
+test('T-ANIM-111-ARR 编排片段：从动作库插入、时间条移动、左右镜像、烘焙与逐步撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  const id = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const role = async () => (await docJson(page)).layers.find((l) => l.id === id)! as DocJson['layers'][number] & {
+    motionClips?: { id: string; at: number; mirror: boolean; source: string }[];
+  };
+  const before = (await role()).props;
+  await ready(page);
+  const rest = await hash(page, 0.78);
+  await page.evaluate(() => window.__allayTest!.setTime(0.25));
+  await page.getByTestId('anim-view-clips').click();
+  await page.getByTestId('motion-place-instance').click();
+  await page.getByTestId('clip-item-wave').click();
+  await expect(page.getByTestId('motion-bar')).toHaveCount(1);
+  await expect(page.getByTestId('motion-inspector')).toBeVisible();
+  expect((await role()).props).toEqual(before);
+  const clip = (await role()).motionClips![0]!;
+  expect(clip).toMatchObject({ source: 'wave', mirror: false });
+  await ready(page);
+  expect(await hash(page, 0.78)).not.toBe(rest);
+  await page.getByTestId('motion-enabled').click();
+  await ready(page);
+  expect(await hash(page, 0.78)).toBe(rest);
+  await dispatch(page, 'undo');
+  await expect(page.getByTestId('motion-enabled')).toHaveAttribute('aria-checked', 'true');
+  const bar = page.getByTestId('motion-bar');
+  await bar.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await role()).motionClips?.[0]?.at ?? 0).toBeGreaterThan(clip.at);
+  await page.getByTestId('motion-mirror').click();
+  await expect.poll(async () => (await role()).motionClips?.[0]?.mirror).toBe(true);
+  await page.getByTestId('motion-bake').click();
+  await expect(bar).toHaveCount(0);
+  await expect.poll(async () => (await role()).props).toHaveProperty('leftArmZ.keys');
+  await dispatch(page, 'undo');
+  await expect(bar).toHaveCount(1);
+  expect((await role()).props).toEqual(before);
+  await dispatch(page, 'undo');
+  expect((await role()).motionClips![0]!.mirror).toBe(false);
+  await dispatch(page, 'undo');
+  expect((await role()).motionClips![0]!.at).toBe(clip.at);
+  await dispatch(page, 'undo');
+  expect(await role()).not.toHaveProperty('motionClips');
+});
+
+test('T-ANIM-111-LEN 动作超出片尾可一步延长合成和撤销，超过上限只显示处理建议', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 2 });
+  const layer = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  expect(await dispatch(page, 'animInsertMotionClip', {
+    layer, clip: 'wave', name: 'Wave', at: 1, speed: 1, repeat: 1, hold: 0.1, fadeOut: 0.2,
+  })).toBe(true);
+  const before = await docJson(page);
+  const extend = page.getByTestId('motion-extend-duration');
+  await extend.click();
+  // 挥手本体 1.7 秒，另有停留、淡出共 0.3 秒。从第 1 秒开始，正好需要 3 秒。
+  expect(await docJson(page)).toEqual({ ...before, duration: 3 });
+  await expect(extend).toHaveCount(0);
+  await dispatch(page, 'undo');
+  expect(await docJson(page)).toEqual(before);
+  await expect(extend).toBeVisible();
+  expect(await dispatch(page, 'animInsertMotionClip', { layer, clip: 'wave', name: 'Long', at: 1, speed: 0.1, repeat: 100 })).toBe(true);
+  await expect(extend).toHaveCount(0);
+  await expect(page.getByTestId('motion-extend-hint')).toContainText('300');
+});
+
+test('T-ANIM-111-ARR 动作包：文件导出、跨工程重绑、取消与应用、撤销恢复', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  const path = join(dir, 'test.allaymoves');
+  await launched.app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = (() => Promise.resolve({ canceled: false, filePath: file })) as typeof dialog.showSaveDialog;
+  }, path);
+  await newAnimation(page);
+  const original = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  for (const [clip, at] of [['wave', 0.5], ['wink', 1]] as const) {
+    expect(await dispatch(page, 'animInsertMotionClip', { layer: original, clip, name: clip, at, mirror: true })).toBe(true);
+  }
+  await page.getByTestId('motion-pack-save').click();
+  await expect.poll(() => existsSync(path)).toBe(true);
+  await launched.app.close();
+  launched = await launchApp(dir);
+  // 重启后是新的主进程，打开文件的选择器要在这里注册。
+  await launched.app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog;
+  }, path);
+  const next = launched.page;
+  await newAnimation(next);
+  const target = String(await dispatch(next, 'animAddLayer', { type: 'player' }));
+  const role = async () => (await docJson(next)).layers.find((l) => l.id === target)!;
+  const before = await role();
+  await next.evaluate(() => window.__allayTest!.setTime(0.25));
+  await next.getByTestId('motion-pack-open').click();
+  await expect(next.getByTestId('motion-pack-bindings')).toBeVisible();
+  await next.keyboard.press('Escape');
+  await expect(next.getByTestId('motion-pack-bindings')).toHaveCount(0);
+  expect(await role()).toEqual(before);
+  await next.getByTestId('motion-pack-open').click();
+  await next.getByTestId('motion-pack-apply').click();
+  await expect.poll(role).toMatchObject({ motionClips: [{ source: 'wave', mirror: true }, { source: 'wink', mirror: true }] });
+  await expect(next.getByTestId('motion-bar')).toHaveCount(2);
+  await dispatch(next, 'undo');
+  expect(await role()).toEqual(before);
 });
 
 test('T-ANIM-MLIB 动作库：存进去，换一个工程还在；搜索、预览、改名、放上去、删除', async () => {
@@ -984,4 +1212,60 @@ test('T-ANIM-41 透视相机、带 z 的图层：点它在画面上的位置能�
     const b = (await outline.boundingBox())!;
     return Math.round(b.x + b.width / 2 - c.x);
   }).toBeGreaterThan(55);
+});
+
+test('T-ANIM-111-PAIR 双人配对、同步标记和自动衔接，在真实检查器里预览、取消、整体撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  await dispatch(page, 'animUpdateDoc', { duration: 2 });
+  const receiver = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const giver = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  type Clip = { source: string; at: number; fadeIn: number; fadeOut: number; mirror: boolean };
+  const read = async () => await docJson(page) as DocJson & { duration: number; markers?: { t: number }[] };
+  const clips = (doc: DocJson, id: string) => (doc.layers.find((l) => l.id === id) as DocJson['layers'][number] & { motionClips: Clip[] }).motionClips;
+  const before = await read();
+  const dialog = page.getByTestId('motion-coordination');
+  const preview = dialog.getByTestId('motion-coord-preview');
+  const apply = dialog.getByTestId('motion-coord-apply');
+  await page.getByTestId('motion-pair').click();
+  await expect(preview).toBeVisible();
+  await expect(apply).toContainText('延长');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await read()).toEqual(before);
+  await page.getByTestId('motion-pair').click();
+  await dialog.getByTestId('motion-coord-otherMirror').click();
+  await dialog.getByTestId('motion-coord-mark').click();
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  const after = await read();
+  expect(after.duration).toBeGreaterThanOrEqual(2.25);
+  expect(clips(after, giver)).toMatchObject([{ source: 'offer', at: 0.5 }]);
+  expect(clips(after, receiver)).toMatchObject([{ source: 'receive', at: 0.5, mirror: true }]);
+  expect(after.markers?.[0]?.t).toBeCloseTo(1.22, 6);
+  await expect(page.getByTestId('motion-bar')).toHaveCount(2);
+  await dispatch(page, 'undo');
+  expect(await read()).toEqual(before);
+
+  for (const [clip, at] of [['wave', 0.25], ['salute', 1]] as const) {
+    expect(await dispatch(page, 'animInsertMotionClip', { layer: giver, clip, name: clip, at })).toBe(true);
+  }
+  const placed = await read();
+  await page.getByTestId('motion-transition').click();
+  await expect(preview).toContainText('wave');
+  await expect(preview).toContainText('salute');
+  expect(await read()).toEqual(placed);
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  const blended = await read();
+  const [one, two] = clips(blended, giver);
+  expect(one!.fadeOut).toBeGreaterThan(0);
+  expect(two!.fadeIn).toBe(one!.fadeOut);
+  expect(two!.at + two!.fadeIn).toBeCloseTo(1.95, 6);
+  expect(blended.duration).toBeGreaterThan(3);
+  await dispatch(page, 'undo');
+  expect(await read()).toEqual(placed);
 });

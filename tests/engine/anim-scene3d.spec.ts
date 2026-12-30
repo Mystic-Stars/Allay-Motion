@@ -334,6 +334,30 @@ test('T-ANIM-104 三维场景自己的镜头：和全片用同样的镜头时画
   expect(r.frames[1]!.hash).not.toBe(r.frames[0]!.hash);
 });
 
+test('T-ANIM-SHOTS 360° 快门在切点逐字节等于独立机位，子帧不串镜，乱序取帧也相同', async () => {
+  const wide = { type: 'perspective', fov: 40 };
+  const side = { ...wide, motion: { keys: [{ ...pose, t: 0, x: 500, fov: 30 }] } };
+  const shots = {
+    main: 'Wide', cameras: [{ id: 'b', name: 'B', camera: side }],
+    cuts: [{ t: 0, camera: 'main' }, { t: 0.5, camera: 'b' }, { t: 1, camera: 'main' }],
+  };
+  const subject = cube('body', 'test:brick', { x: 120, rotY: 18 }, { parent: 's' });
+  const code = (fields: object) => call('animCode', [{ ...scene, ...fields }, subject]);
+  const cut = await code({ camera: wide, shots });
+  const quality = { subframes: 8, shutterAngle: 360 };
+  const checks = await call('compFrames', cut, '', OUT_S, quality, [15, 14, 30, 29, 15], []);
+  expect(checks.phase, checks.message).toBe('ok');
+  const hashes = checks.frames.map((frame) => frame.hash);
+  expect(hashes[0]).not.toBe(hashes[1]);
+  expect(hashes).toEqual([hashes[0], hashes[1], hashes[1], hashes[0], hashes[0]]);
+  for (const [single, indices] of [[wide, [14, 30]], [side, [15, 29]]] as const) {
+    for (const result of await call('compCompareCode', cut, await code({ camera: single }), OUT_S, quality, [...indices])) {
+      expect(result.nonEmpty).toBeGreaterThan(1000);
+      expect(result.differing).toBe(0);
+    }
+  }
+});
+
 test('T-ANIM-167 1080p 同一刻 14 份整幅合成都画得出来，没有超出缓冲上限', async () => {
   const boxes = Array.from({ length: 14 }, (_, i) => [
     { id: `g${i}`, name: `g${i}`, type: 'group', composite: true, scene3d: true, props: {} },

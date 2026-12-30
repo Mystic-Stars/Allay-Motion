@@ -10,6 +10,13 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir } from './he
  */
 const MALFORMED: Record<string, unknown[][]> = {
   'app.info': [[1], [{}], ['x'], [null]],
+  'editorDrafts.list': [[1]],
+  'editorDrafts.write': [[], [null], [{ kind: 'structure', data: {} }], [{ kind: 'skin', path: '../x' }]],
+  'editorDrafts.clear': [[], ['../x'], ['model'], ['structure', 1]],
+  'editorDrafts.read': [[], ['../x']],
+  'editorDrafts.resume': [[], ['../x']],
+  'editorDrafts.discard': [[], ['../x']],
+  'editorDrafts.recordModel': [[1], ['../x']],
   'supporters.get': [[1]],
   'supporters.deviceCode': [[false]],
   'supporters.activate': [[], [null], [''], ['x'.repeat(4097)], ['x', true]],
@@ -64,12 +71,14 @@ const MALFORMED: Record<string, unknown[][]> = {
   ],
   // 合法的 export.start 会弹保存对话框，这里只有畸形参数
   'export.start': [
+    [{ preset: 'prores4444', width: 1920, height: 1080, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: 'x', resume: '../unsafe' }],
     [],
     [null],
     [{ preset: 'prores4444' }],
     [{ preset: 'gif', width: 1920, height: 1080, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: 'x' }],
     [{ preset: 'webm-vp9', width: 1920, height: 1080, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: '' }],
     [{ preset: 'greenscreen-mp4', width: 1920, height: 1080, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: 'x', encoder: 'libx264' }],
+    [{ preset: 'opaque-mp4', width: 1920, height: 1080, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: 'x', encoder: 'libx264' }],
     [{ preset: 'prores4444', width: 1001, height: 563, fps: 60, totalFrames: 10, cutFrame: null, suggestedName: 'x' }],
     [{ preset: 'prores4444', width: 1920, height: 1080, fps: 61, totalFrames: 10, cutFrame: null, suggestedName: 'x' }],
     [{ preset: 'prores4444', width: 1920, height: 1080, fps: 60, totalFrames: 0, cutFrame: null, suggestedName: 'x' }],
@@ -85,6 +94,10 @@ const MALFORMED: Record<string, unknown[][]> = {
     // 格式合法但不存在的任务
     ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', new Uint8Array(16)],
   ],
+  'export.replayFrame': [[], ['not-a-uuid', 0], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', -1], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', 0]],
+  'export.updateResume': [[], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', { mode: 'verify', items: [], path: 'outside' }], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', { mode: 'disable' }]],
+  'export.listResumes': [[null], ['extra']],
+  'export.discardResume': [[], [null], ['../unsafe'], ['x'.repeat(64)]],
   'export.writeAudio': [
     [],
     ['not-a-uuid', new Uint8Array(100)],
@@ -100,6 +113,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'export.ffmpegInfo': [[1], ['C:\\ffmpeg.exe'], [{ path: 'x' }]],
   'export.probeEncoders': [[], ['true'], [1], [true, 'h264_mf'], [{ candidates: ['x'] }]],
   'export.outputFolder': [[1], ['C:\\Windows']],
+  'export.freeSpace': [[1], ['C:\\Windows'], [{ path: 'C:\\' }]],
+  'export.queue': [[], [1], [{ kind: 'save', items: [] }], [{ kind: 'read', scope: 'C:\\Windows' }]],
   // 合法的 chooseFolder 会弹文件夹对话框，这里只有畸形参数；文件夹只能从对话框来，不接受路径
   'export.chooseFolder': [['C:\\Windows'], [{ folder: 'C:\\x' }]],
   // 格式合法但不存在（或没有完成）的任务也拒绝：只能显示这个进程里导出完成的文件
@@ -114,6 +129,9 @@ const MALFORMED: Record<string, unknown[][]> = {
     [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: '..\\x' }],
     [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: 'x', path: 'C:\\Windows\\x.png' }],
   ],
+  'cover.beginBatch': [[], [[]], [[{ format: 'png', suggestedName: '../x' }]], [[{ format: 'png', suggestedName: 'x', path: 'C:\\x' }]]],
+  'cover.writeBatch': [[], ['unknown', {}], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', { format: 'jpg', suggestedName: 'x', bytes: new Uint8Array([255, 216, 255, 255, 217]) }]],
+  'cover.finishBatch': [[], ['unknown'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301']],
   'cover.reveal': [[], ['C:\\Windows\\win.ini'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301']],
   'resources.layers': [[1], ['all']],
   'resources.stamp': [[1]],
@@ -263,6 +281,12 @@ const MALFORMED: Record<string, unknown[][]> = {
   'animations.syncFile': [[], [{ key: 'C:\\x.json', text: '{}' }]],
   'animations.scriptTrusted': [[], [1], ['x'.repeat(100_001)]],
   'animations.trustScript': [[], ['x'], ['x', 'yes']],
+  'channelStyles.list': [[1]],
+  'channelStyles.read': [[], ['../outside'], [1]],
+  'channelStyles.save': [[], [null], [{ id: null, style: { logo: '../outside' } }]],
+  'channelStyles.remove': [[], ['../outside'], [null]],
+  'channelStyles.skinTexture': [[], ['../outside'], ['f'.repeat(63)]],
+  'channelStyles.pickImages': [[1], [['../outside.png']]],
   'presets.list': [[1]],
   'presets.save': [
     [],
@@ -293,6 +317,17 @@ const MALFORMED: Record<string, unknown[][]> = {
   ],
   'project.saveAs': [[], [null], [{ name: '' }], [{ name: 'x', path: 'C:\\x.allay' }]],
   'project.recents': [[1], ['x']],
+  'project.archive': [
+    [{ action: 'dependencies', data: {}, refresh: true }], [{ action: 'dependencies', path: '../other', refresh: false }],
+    [], [null], ['C:/x.allaypack'], [{ action: 'choose', path: 'C:/x.allaypack' }],
+    [{ action: 'review', data: { name: 'x' }, locale: 'en' }], [{ action: 'restore', token: '../x' }],
+    [{ action: 'save', token: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', include: [0], authorized: false }],
+    [{ action: 'save', token: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', include: [0, 0], authorized: true }],
+  ],
+  'project.inspectImages': [[], [[]], [['C:/private.png']], [['file:../private.png']]],
+  'project.relinkFolder': [[], [[]], [[{ kind: 'image', id: 'C:/private.png' }]], [[{ kind: 'skin', id: 'a'.repeat(64), path: 'C:/' }]]],
+  'project.versions': [[], ['../x'], [42], [null]],
+  'project.openVersion': [[], [null, null], ['file', 'id'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', '../x']],
   // 崩溃恢复：不收路径，句柄要是签发过的
   'project.writeRecovery': [
     [],
@@ -302,8 +337,9 @@ const MALFORMED: Record<string, unknown[][]> = {
     [null, { name: 'x', path: 'C:\\x.allay' }],
   ],
   'project.recoveryInfo': [[1], ['C:\\x.allay']],
-  'project.restoreRecovery': [[1], ['C:\\x.allay']],
-  'project.discardRecovery': [[1], ['C:\\x.allay']],
+  'project.recoveryList': [[null], ['previous.json']],
+  'project.restoreRecovery': [[], [null], [1], ['C:\\x.allay'], ['../previous.json']],
+  'project.discardRecovery': [[], [null], [1], ['C:\\x.allay'], ['earlier-1.json']],
   // 主进程到界面的命令通道（MD-b）：界面只能交回格式对的结果
   'host.commandResult': [
     [],
@@ -349,7 +385,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'textures.save': [[], ['C:\\x.png'], [new Uint8Array(0)]],
   'textures.read': [[], ['../x'], ['C:\\x.png'], [42]],
   'models.import': [[1], ['C:\\x.bbmodel']],
-  'models.replace': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
+  'models.previewReplacement': [[], ['../x'], ['C:\\x.bbmodel'], [{ id: 'a'.repeat(64), epoch: 0, revision: 0, path: '../x' }]],
+  'models.replace': [[], ['../x'], ['C:\\x.bbmodel'], [42], ['a'.repeat(64)], [{ id: 'a'.repeat(64), ticket: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', epoch: 0, revision: 0, scope: 'library' }]],
   'models.save': [[], ['x'], ['', new Uint8Array([1])], ['x', 'C:\\x.bbmodel'], ['x', new Uint8Array(0)]],
   'models.list': [[1]],
   'models.read': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
@@ -372,6 +409,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   // 合法调用会弹出对话框
   'motions.importFile': [[1], ['C:\\x.allaymotion']],
   'motions.exportFile': [[], [[]], [['../x']], ['a'.repeat(32)]],
+  'motions.importPack': [[1], ['C:\\x.allaymoves']],
+  'motions.exportPack': [[], [null], [{ path: 'C:\\x.allaymoves' }], [{ kind: 'allay-motion-pack', formatVersion: 1, name: 'X', clips: [] }]],
   'worlds.open': [[], [42], ['C:\\saves\\x'], ['../x']],
   'worlds.tile': [[], [null], [{}], [{ path: 'C:\\x' }]],
   'worlds.inspect': [[], [null], [{}], [{ path: 'C:\\x' }]],

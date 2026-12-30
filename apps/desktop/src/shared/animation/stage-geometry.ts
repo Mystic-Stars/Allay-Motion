@@ -12,6 +12,7 @@ import { cameraViewAt, type CameraView } from './camera-math';
 import { isPartLayer, placedLight } from './schema';
 import type { Perspective } from './schema';
 import { pinnedLayers } from './scene3d';
+import { cameraIdAt, shotCamera } from './shots';
 import { linkedFrame } from './property-links';
 import { childTime } from './composition-time';
 import type { EaseEval } from './edit';
@@ -156,11 +157,14 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     return { hw: c.hw / (Math.abs(ax) || 1), hh: c.hh / (Math.abs(ay) || 1) };
   };
   const m = measured?.[layer.id];
-  if (m?.min && m.max && layer.type === 'text') {
+  if (m?.min && m.max && (layer.type === 'text' || layer.type === 'template')) {
     const [x0, y0, x1, y1] = [m.min[0]!, m.min[1]!, m.max[0]!, m.max[1]!];
     return { hw: (x1 - x0) / 2, hh: (y1 - y0) / 2, mx: (x0 + x1) / 2, my: (y0 + y1) / 2 };
   }
   switch (layer.type) {
+    case 'template':
+      // 引擎量出实际舞台画幅前只标记图层原点。
+      return { hw: 40, hh: 40 };
     case 'block': {
       const c = solid([1, 1, 1]);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
@@ -334,7 +338,10 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
   };
   // 有自己镜头的三维场景：场景和里面的图层都按它投影
   const own = new Map<string, CameraView>();
-  if (owned) for (const l of doc.layers) if (l.type === 'group' && l.scene3d && l.camera) own.set(l.id, viewOf(l.camera, clocks.get(l.parent ?? '')?.t ?? outer));
+  if (owned) for (const l of doc.layers) if (l.type === 'group' && l.scene3d && l.camera) {
+    const camera = shotCamera(l, cameraIdAt(l, outer, doc.duration)) ?? l.camera;
+    own.set(l.id, viewOf(camera, clocks.get(l.parent ?? '')?.t ?? outer));
+  }
   const lensOf = (id: string): CameraView | null => {
     if (own.size) for (let p: string | undefined = id, i = 0; p && i <= doc.layers.length; p = doc.layers[byId.get(p) ?? -1]?.parent, i++) if (own.has(p)) return own.get(p)!;
     return main && still && pinned.has(id) ? still : main;

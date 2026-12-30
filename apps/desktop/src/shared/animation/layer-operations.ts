@@ -57,7 +57,7 @@ const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
   locked: ['id', 'the layer is locked'],
   target: ['target', 'the target must be another existing layer'],
   linked: ['id', 'the goal of this limb is linked to another layer; remove the link first'],
-  gait: ['id', 'planting feet needs action walk or run with a speed above 0'],
+  gait: ['id', 'planting feet needs a walk or run action, a walking clip or keyed walking poses'],
   still: ['id', 'the character does not move in this range, so there are no steps to plant. Keyframe x, z or progress first'],
   tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
 };
@@ -121,6 +121,7 @@ const OVERLAY_ERRORS: Record<OverlayError, [string, string]> = {
   full: ['id', 'the character already has four overlays; merge or remove one'],
   parts: ['parts', 'the motion moves none of these parts on this character'],
   slot: ['slot', 'there is no active overlay in this slot'],
+  motion: ['slot', 'bake or disable the motion clips affecting these joints before merging the overlay'],
   linked: ['slot', 'the strength or a property to write is linked to another layer; remove the link first'],
   tooMany: ['clip', 'too many keyframes; use fewer repeats'],
 };
@@ -243,10 +244,12 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         const resolved = resolveDoc(doc);
         const under = op.op === 'plantFeet' ? groundStructures(resolved, op.id) : [];
         if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for plantFeet');
-        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease, groundUnder(resolved, op.id, opts.ease, new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]))))
+        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease, groundUnder(resolved, op.id, opts.ease, new Map([...opts.structures, ...under.map((s) => [s.layer, opts.structures.get(s.structure)!] as const)])))
           : op.op === 'holdLimb' ? holdLimb(doc, op.id, op.limb, op.at, op.to, opts.ease)
             : layer.type === 'bone' ? setBoneAim(doc, op.id, op)
               : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);
+        if ('error' in set && op.op === 'plantFeet' && set.error === 'target') return fail(['id'], 'a foot is following another layer. Switch it to a fixed point first');
+        if ('error' in set && op.op === 'plantFeet' && set.error === 'linked') return fail(['id'], 'a target or body height has a link, binding or loop. Remove it first');
         if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], LIMB_ERRORS[set.error][1]);
         ids.push(...set.added);
         if (op.op === 'setIk' && layer.type === 'bone' && op.on !== false && (op.create !== undefined || (!op.target && (!layer.ik || op.target === null)))) notes.push(`operations.${i}: the goal of "${op.id}" starts at the origin of its model layer, not at the end of the bone, because the shape of the model is not known here. ${op.create === undefined ? 'Set goalX, goalY and goalZ of this layer' : `Move layer "${set.added[0]!}"`} to where the end of the bone should be`);
@@ -340,12 +343,12 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         const resolved = resolveDoc(doc);
         const under = groundStructures(resolved, op.id);
         if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for ground');
-        const loaded = new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]));
+        const loaded = new Map([...opts.structures, ...under.map((s) => [s.layer, opts.structures.get(s.structure)!] as const)]);
         const role = resolved.layers.find((l) => l.id === op.id)!;
         const end = compositionOf(doc, op.id)?.length ?? docDuration(doc);
         const path = op.path ? groundPath(resolved, op.id, Math.max(0, role.from ?? 0), Math.min(end, role.to ?? Infinity), opts.ease, loaded) : null;
         const y = op.path ? null : groundY(resolved, op.id, op.t ?? 0, opts.ease, loaded);
-        if (!path && y === null) return fail(['id'], 'there is no structure under this character to stand on');
+        if (!path && y === null) return fail(['id'], 'there is no structure or block under this character to stand on');
         if (path) {
           layer.props.y = path.length > 1 && path.some((k) => k.v !== path[0]!.v) ? { keys: path } : path[0]!.v;
           if (layer.links) delete layer.links.y;

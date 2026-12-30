@@ -44,7 +44,7 @@ type Actor = Extract<Layer, { type: 'player' }>;
 
 /** 不用姿势快捷项覆盖手工做的轨道、链接和 IK。 */
 export function staticPose(layer: Actor): boolean {
-  if (layer.locked || layer.action === 'walk' || layer.action === 'run' || layer.ik || layer.gaze || layer.overlays?.length) return false;
+  if (layer.locked || layer.action === 'walk' || layer.action === 'run' || layer.ik || layer.gaze || layer.overlays?.length || layer.motionClips?.length) return false;
   if (layer.sway && Object.keys(layer.sway).length) return false;
   return POSE_JOINTS.every((key) =>
     (layer.props[key] === undefined || typeof layer.props[key] === 'number') && !layer.links?.[key]);

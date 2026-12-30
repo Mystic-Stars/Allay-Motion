@@ -6,6 +6,7 @@
 // - 标题行右侧的 + 加图层；底部一行是成组、解组、复制、删除（与快捷键 Ctrl+G、Ctrl+Shift+G、Ctrl+D、Delete 同一组命令）。
 import { Button } from '@allay/ui/components/button';
 import { WEATHERS } from '../../../shared/animation/weather';
+import { Subtitles } from '@phosphor-icons/react';
 import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { Input, ScrollArea } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
@@ -32,12 +33,15 @@ import { PickWhip } from './PickWhip';
 import { MaximizeButton } from '../../app/Area';
 import { showTab, useAreas } from './areas';
 import { useRowWindow } from './rowWindow';
+import { EventComposer } from './EventComposer';
+import { browseLayerTemplates } from './templateLayers';
+import { inspectTemplateLayer } from './templateInspector';
 
-export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, template: FilmSlate, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
 const WEATHER_ICONS = { rain: CloudRain, snow: CloudSnow, thunder: CloudLightning } as const;
 const FX_ICONS = { rain: CloudRain, snow: CloudSnow, lightning: Lightning } as const;
-export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : layer.type === 'fx' && layer.kind === 'rope' ? LinkSimple : layer.type === 'fx' && layer.kind in FX_ICONS ? FX_ICONS[layer.kind as keyof typeof FX_ICONS] : LAYER_ICONS[layer.type]);
+export const layerIcon = (layer: Layer): Icon => (layer.type === 'image' && (layer.video || layer.referenceOnly) ? FilmSlate : isScene(layer) ? CubeFocus : layer.type === 'entity' && isObject(layer.entity) ? Boat : layer.type === 'fx' && layer.kind === 'rope' ? LinkSimple : layer.type === 'fx' && layer.kind in FX_ICONS ? FX_ICONS[layer.kind as keyof typeof FX_ICONS] : LAYER_ICONS[layer.type]);
 
 const ROW_H = 24;
 /** 一行连同行间的缝 */
@@ -47,7 +51,7 @@ const INDENT = 14;
 /** 加图层菜单的分组；灯和三维场景单独一组。新增图层种类要放进其中一组（T-ANIM-95 核对） */
 export const ADD_GROUPS = {
   content: ['block', 'item', 'player', 'entity', 'structure', 'model', 'image', 'fx'],
-  graphics: ['text', 'rect', 'ellipse', 'line', 'shape'],
+  graphics: ['text', 'rect', 'ellipse', 'line', 'shape', 'template'],
   organize: ['group', 'null', 'adjust'],
 } as const satisfies Record<string, readonly LayerType[]>;
 
@@ -60,7 +64,7 @@ export function AddLayerItems() {
   const inScene = !!doc && isScene(doc.layers.find((l) => l.id === inside));
   const canLight = !!doc && sceneForNew(doc, 'light', inside, selected) !== null;
   const item = (type: LayerType) => (
-    <DropdownMenuItem key={type} disabled={inScene && !SCENE_LAYER_TYPES.includes(type)} onClick={() => trigger('animAddLayer', { type })} data-testid={`anim-add-${type}`}>
+    <DropdownMenuItem key={type} disabled={inScene && !SCENE_LAYER_TYPES.includes(type)} onClick={() => type === 'template' ? browseLayerTemplates() : trigger('animAddLayer', { type })} data-testid={`anim-add-${type}`}>
       <DropdownMenuItemIcon icon={LAYER_ICONS[type]} />
       {t(`anim.layerTypes.${type}`)}
     </DropdownMenuItem>
@@ -98,7 +102,22 @@ export function AddLayerItems() {
       <div role="presentation">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('anim.addMenu.graphics')}</DropdownMenuLabel>
-          {ADD_GROUPS.graphics.map(item)}
+          {ADD_GROUPS.graphics.map((type) => type === 'template' && doc?.cover ? null : item(type))}
+          {doc && !doc.cover && (
+            <DropdownMenuItem onClick={() => trigger('animOpenDialogue')} data-testid="anim-open-dialogue">
+              <DropdownMenuItemIcon icon={Subtitles} />
+              {t('speechFlow.title')}…
+            </DropdownMenuItem>
+          )}
+          {window.allay.videos && (['screen', 'reference'] as const).map((mode) => (
+            <DropdownMenuItem key={mode} disabled={inScene} data-testid={`anim-add-video-${mode}`} onClick={() => {
+              trigger('animAddVideo', { referenceOnly: mode === 'reference' });
+              showTab('content');
+            }}>
+              <DropdownMenuItemIcon icon={mode === 'screen' ? FilmSlate : VideoCamera} />
+              {t(`videoFlow.${mode}`)}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
         <DropdownMenuGroup className="mt-1.5">
           <DropdownMenuLabel>{t('anim.addMenu.space')}</DropdownMenuLabel>
@@ -106,6 +125,12 @@ export function AddLayerItems() {
             <DropdownMenuItemIcon icon={CubeFocus} />
             {t('anim.scene3d.name')}
           </DropdownMenuItem>
+          {doc && !doc.cover && (
+            <DropdownMenuItem disabled={!!inside} onClick={() => trigger('animEventComposer')} data-testid="anim-add-event">
+              <DropdownMenuItemIcon icon={Sword} />
+              {t('eventsFlow.title')}…
+            </DropdownMenuItem>
+          )}
           {LIGHT_KINDS.map((light) => (
             <DropdownMenuItem key={light} disabled={!canLight} onClick={() => trigger('animAddLayer', { type: 'light', light })} data-testid={`anim-add-light-${light}`}>
               <DropdownMenuItemIcon icon={Lightbulb} />
@@ -222,7 +247,14 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
         if (mode === 'replace' && !layer.locked) act.startDrag(e, entry);
       }}
       tabIndex={primary || first ? 0 : -1}
+      title={layer.type === 'template' ? t('layersFlow.outlineHint') : undefined}
+      aria-keyshortcuts={layer.type === 'template' ? 'Alt+Enter F2' : undefined}
       onKeyDown={(e) => {
+        if (layer.type === 'template' && e.target === e.currentTarget && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          if (!e.repeat) inspectTemplateLayer(layer.id);
+          return;
+        }
         if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Enter' || e.key === 'F2') {
           e.preventDefault();
@@ -232,6 +264,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
       onDoubleClick={(e) => {
         if (editing || (e.target as Element).closest('button')) return;
         if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
+        else if (layer.type === 'template') inspectTemplateLayer(layer.id);
         else rename();
       }}
       data-testid="anim-layer"
@@ -311,7 +344,7 @@ function Footer() {
     const cmd = commands[id];
     const I = icon;
     return (
-      <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={label} title={label} data-testid={testId} disabled={!cmd || !commandEnabled(cmd)} onClick={() => trigger(id)}>
+      <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={label} title={label} data-testid={testId} disabled={!count || !cmd || !commandEnabled(cmd)} onClick={() => trigger(id)}>
         <I size={ICON.sm} />
       </Button>
     );
@@ -520,6 +553,7 @@ export function LayersPanel() {
         )}
       </ScrollArea>
       <Footer />
+      <EventComposer />
     </section>
   );
 }

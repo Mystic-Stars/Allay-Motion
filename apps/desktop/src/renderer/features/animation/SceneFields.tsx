@@ -1,6 +1,7 @@
 // 检查器里三维场景用到的内容（docs/animation-editor.md 第 12 节）：结构、灯光、方块状态。
 import { BooleanField, ColorField, EnumField, ScrubNumberField, StructureField } from '@allay/ui/editor';
 import { Switch } from '@allay/ui/components/switch';
+import { Button } from '@allay/ui/components/button';
 import { cn } from '@allay/ui/lib/utils';
 import { parseBlockState } from '@allay/assets';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -9,10 +10,12 @@ import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { formatStateProps } from '../../../shared/animation/scene3d';
 import { LIGHT_DEFAULTS, LIGHT_KINDS, type Layer } from '../../../shared/animation/schema';
 import { readBlockstateJson } from '../../engine-host/structure-client';
+import { budgetWarnings, structureIssueText } from '../../engine-host/structure-check';
+import { usePreviewStore } from '../../stores/previewStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { blockPropSpec, defaultProps, type PropSpec } from '../structure-editor/states';
 import type { FieldName } from './AnimPropsPanel';
-import { Row } from './InspectorFields';
+import { patchLayer, Row } from './InspectorFields';
 import { TextureRow } from './TextureRow';
 
 interface Editing {
@@ -22,11 +25,19 @@ interface Editing {
 
 export function StructureFields({ resolved: r, field, bind }: { resolved: Extract<ResolvedLayer, { type: 'structure' }> } & Editing) {
   const { t } = useTranslation();
+  const status = usePreviewStore((s) => s.status);
+  const issue = status.kind === 'ready' && budgetWarnings(status.warnings).find((w) => w.layerId === r.id && w.structure === r.structure);
   return (
     <>
       <Row label={t('anim.layerTypes.structure')} bind={r.structure ? bind('structure', t('anim.layerTypes.structure')) : undefined}>
         <StructureField value={r.structure} onChange={(v) => field('structure', v)} label={t('anim.layerTypes.structure')} testId="anim-layer-structure" />
       </Row>
+      {issue && (
+        <div className="grid gap-1.5 text-xs leading-snug text-warning" data-testid="anim-structure-budget">
+          <p>{structureIssueText({ ...issue, name: r.name, shatter: !!r.shatter })}</p>
+          {r.shatter && <Button variant="secondary" size="sm" onClick={() => patchLayer(r.id, { shatter: undefined })}>{t('worldFlow.turnOff')}</Button>}
+        </div>
+      )}
       <Row label={t('anim.scene3d.blockSize')} bind={bind('size', t('anim.scene3d.blockSize'))}>
         <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.scene3d.blockSize')} testId="anim-structure-size" onChange={(v) => field('size', v)} />
       </Row>

@@ -4,9 +4,11 @@
 // 模板开发模式的热重载（H9）也在这里：trySwap 在备用 Worker（新的画布）里试载、试渲当前帧，成功才换上去。
 import { loadShader, readShader } from '../../engine-host/shaders';
 import type { AnimationDoc } from '../../../shared/animation/schema';
+import type { FrameStats } from '@allay/template-sdk';
 import type { LivePaint, LoadResult, PaintAt, PaintHits, PaintPick, PaintSource, ParamValues, Rig, RigRequest, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
 import { layersUsing, missingAssetsOf, renderFailureOf } from '../../engine-host/render-failure';
+import { budgetWarnings, structureIssueText } from '../../engine-host/structure-check';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { AssetSource, TemplateSource } from '../../templates/catalog';
 import { TemplateCodeError } from '../../../shared/template-code';
@@ -39,6 +41,8 @@ export class PreviewEngine {
   private canvas: HTMLCanvasElement | null = null;
   private readonly frameListeners = new Set<(source: HTMLCanvasElement) => void>();
   private renderedRevision = -1;
+  private renderedView = -1;
+  private lastStats: FrameStats | null = null;
   private host: EngineHost | null = null;
   private creating: Promise<void> | null = null;
   private viewport: Viewport | null = null;
@@ -108,6 +112,13 @@ export class PreviewEngine {
     }
   }
 
+  /** 参数或工作视图切换时，已装载的场景可能还不是屏幕上的那一版。 */
+  get paintReady(): boolean {
+    const revision = useProjectStore.getState().revision;
+    return !!this.host && this.hasLoaded && this.loadedRevision === revision && this.renderedRevision === revision
+      && this.renderedView === this.viewSeq && this.loadedView === this.viewSeq;
+  }
+
   async paintSource(layer: string, at?: PaintAt): Promise<PaintSource> {
     return this.host && this.hasLoaded ? this.host.paintSource(layer, at) : [];
   }
@@ -140,6 +151,11 @@ export class PreviewEngine {
     return () => { this.frameListeners.delete(listener); };
   }
 
+  /** 预览性能面板只看当前工程、当前视图的最后一帧。复用 Worker 已返回的计时，不另画一帧。 */
+  get frameStats(): FrameStats | null {
+    return this.renderedView === this.viewSeq && this.renderedRevision === useProjectStore.getState().revision ? this.lastStats : null;
+  }
+
   /** 预览区大小变了：CSS 尺寸和设备像素尺寸（已按输出分辨率封顶） */
   setViewport(viewport: Viewport): void {
     this.viewport = viewport;
@@ -170,6 +186,11 @@ export class PreviewEngine {
   viewChanged(): void {
     this.viewSeq++;
     this.reload();
+  }
+
+  /** 删除或重新导入同一条视频时，工程参数和资源栈都没变，也要重新 setup。 */
+  videoChanged(id: string): void {
+    if (this.host?.usesVideo(id)) this.viewChanged();
   }
 
   /** 高质量预览开关 */
@@ -256,10 +277,14 @@ export class PreviewEngine {
         const host = this.host;
         if (!host || this.loadedRevision < 0) break;
         const revision = this.loadedRevision;
+        const view = this.loadedView;
         try {
-          const { shaderIssue, installed } = await host.render(t, this.quality);
+          const stats = await host.render(t, this.quality);
+          const { shaderIssue, installed } = stats;
           if (host === this.host && this.canvas) {
             this.renderedRevision = revision;
+            this.renderedView = view;
+            this.lastStats = stats;
             if (this.frameListeners.size && revision === useProjectStore.getState().revision) {
               for (const listener of this.frameListeners) listener(this.canvas);
             }
@@ -422,6 +447,7 @@ export class PreviewEngine {
         useTransportStore.getState().setTimeline(result.duration, result.cutTime);
         usePreviewStore.getState().setAudioCues(result.audioCues);
         usePreviewStore.getState().setStatus({ kind: 'ready', warnings: result.warnings });
+        this.reportStructureLimits(result.warnings);
         if (this.loadedRevision !== s.revision) this.reload();
         this.requestRender(useTransportStore.getState().time);
       },
@@ -563,6 +589,7 @@ export class PreviewEngine {
       useTransportStore.getState().setTimeline(result.duration, result.cutTime);
       usePreviewStore.getState().setAudioCues(result.audioCues);
       usePreviewStore.getState().setStatus({ kind: 'ready', warnings: result.warnings });
+      this.reportStructureLimits(result.warnings);
     }
     if (result && template.animation) void this.measureContent(host, template.animation.doc, stamp);
     this.requestRender(useTransportStore.getState().time);
@@ -580,9 +607,21 @@ export class PreviewEngine {
     const fresh = missingAssetsOf(warnings).filter(({ id }) => !this.told.has(id));
     for (const { id } of fresh) this.told.add(id);
     const names = fresh.flatMap((asset) => layersUsing(doc, asset).map((l) => l.name));
-    if (names.length === 0) return;
+    this.reportStructureLimits(warnings, doc, names);
+  }
+
+  /** 模板在 setup 时报告，动画则在预览画到该图层时报告。 */
+  private reportStructureLimits(warnings: readonly string[], doc?: AnimationDoc, names: string[] = []): void {
+    const issues = budgetWarnings(warnings, doc).filter((issue) => {
+      const key = `budget:${issue.structure}:${issue.layerId}:${issue.kind}`;
+      if (this.told.has(key)) return false;
+      this.told.add(key);
+      return true;
+    });
+    if (!names.length && !issues.length) return;
     const shown = names.slice(0, 3).join(i18next.t('templates.listSeparator'));
-    notify('error', i18next.t('preview.missingAssets', { count: names.length, names: names.length > 3 ? `${shown}…` : shown }));
+    const message = names.length ? i18next.t('preview.missingAssets', { count: names.length, names: names.length > 3 ? `${shown}…` : shown }) : '';
+    notify('error', [message, ...issues.slice(0, 2).map(structureIssueText)].filter(Boolean).join(' '));
   }
 
   /** 又装好了一些图层：它们的大小现在才量得到 */
@@ -595,8 +634,9 @@ export class PreviewEngine {
 
   /** 文字、结构、模型的内容变了才重新量；拖动位置这类改动不量 */
   private async measureContent(host: EngineHost, doc: AnimationDoc, stamp: string): Promise<void> {
-    const layers = doc.layers.flatMap(({ props: _props, ...l }) => (l.type === 'text' || l.type === 'structure' || l.type === 'model' ? [l] : []));
-    const key = JSON.stringify([stamp, doc.params, layers]);
+    const layers = doc.layers.flatMap(({ props: _props, ...l }) => (l.type === 'text' || l.type === 'structure' || l.type === 'model' || l.type === 'template' ? [l] : []));
+    // 代理模型只改变工作视图，工程版本不变。切回原件时也必须重新量，避免沿用占位盒。
+    const key = JSON.stringify([stamp, this.loadedView, doc.params, layers, useProjectStore.getState().output]);
     if (this.measured?.host === host && this.measured.key === key) return;
     const mine = (this.measured = { host, key });
     const contentBounds = layers.length > 0 ? await host.contentBounds().catch(() => null) : {};

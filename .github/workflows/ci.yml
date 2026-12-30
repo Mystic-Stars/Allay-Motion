@@ -51,8 +51,16 @@ jobs:
         run: pnpm exec tsx scripts/ensure-electron-dist.ts
 
       # 固定版本的 FFmpeg，校验 SHA-256（scripts/ffmpeg-build.ts）；test:export 要用
+      - name: 缓存 FFmpeg 原始压缩包（Windows）
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/allay-ffmpeg-archive
+          key: ffmpeg-win32-x64-zip-${{ hashFiles('scripts/ffmpeg-build.ts') }}
+
       - name: pnpm ffmpeg:fetch
         run: pnpm ffmpeg:fetch
+        env:
+          ALLAY_FFMPEG_CACHE_DIR: ${{ runner.temp }}/allay-ffmpeg-archive
 
       # 类型、lint、单元、导出（FFmpeg 编码与回读，不渲染）、素材来源、许可
       - name: pnpm check:ci

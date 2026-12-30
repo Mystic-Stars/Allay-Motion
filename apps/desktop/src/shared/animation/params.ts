@@ -1,15 +1,18 @@
 // 暴露为参数与音效轨的文档操作（docs/animation-editor.md 3.4、3.5）。纯函数，界面和类型化命令共用。
 // 绑定的目标按“图层 id + 字段”寻址（不是数组下标）：图层排序、增删后照样指得对。
 import { z } from 'zod';
+import { PARAM_TYPES } from '@allay/template-sdk';
+import { templateBindingKind, TemplateParamKeySchema } from './template-layer';
 import { KEY_EPSILON, keyIndexAt, round, setValueAt } from './edit';
 import { resolveDoc, timeShifts } from './resolve';
 import { FACE_PROPS, isRoleProp } from './roles';
-import { MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, BONE_IK_PROPS, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
+import { AnimSoundSchema, MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, BONE_IK_PROPS, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
 
 /** 能绑定到参数的地方 */
 export const BindTargetSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('template'), layer: z.string().regex(LAYER_ID_RE), key: TemplateParamKeySchema, type: z.enum(PARAM_TYPES).refine((v) => templateBindingKind(v) !== null) }),
   z.strictObject({ kind: z.literal('duration') }),
-  z.strictObject({ kind: z.literal('field'), layer: z.string().regex(LAYER_ID_RE), field: z.enum(['block', 'item', 'skin', 'text', 'color', 'font', 'size', 'width', 'height', 'radius', 'image', 'structure', 'range', 'angle', 'softness']) }),
+  z.strictObject({ kind: z.literal('field'), layer: z.string().regex(LAYER_ID_RE), field: z.enum(['block', 'item', 'skin', 'text', 'color', 'font', 'size', 'width', 'height', 'radius', 'image', 'video', 'structure', 'range', 'angle', 'softness']) }),
   /** 常量属性（没有关键帧的） */
   z.strictObject({ kind: z.literal('prop'), layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) }),
   /** 某个关键帧的值 */
@@ -18,10 +21,12 @@ export const BindTargetSchema = z.discriminatedUnion('kind', [
 ]);
 export type BindTarget = z.infer<typeof BindTargetSchema>;
 
-const FIELD_KIND: Record<string, BindingKind> = { block: 'block', item: 'item', skin: 'skin', text: 'text', color: 'color', font: 'font', size: 'number', width: 'number', height: 'number', radius: 'number', image: 'texture', structure: 'structure', range: 'number', angle: 'number', softness: 'number' };
+const FIELD_KIND: Record<string, BindingKind> = { block: 'block', item: 'item', skin: 'skin', text: 'text', color: 'color', font: 'font', size: 'number', width: 'number', height: 'number', radius: 'number', image: 'texture', video: 'video', structure: 'structure', range: 'number', angle: 'number', softness: 'number' };
 
 export function targetKind(target: BindTarget): BindingKind {
   switch (target.kind) {
+    case 'template':
+      return templateBindingKind(target.type)!;
     case 'duration':
       return 'duration';
     case 'field':
@@ -47,7 +52,11 @@ export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
   if (target.kind === 'sound') return doc.sounds.find((s) => s.id === target.sound)?.sound;
   const layer = doc.layers.find((l) => l.id === target.layer);
   if (!layer) return undefined;
-  if (target.kind === 'field') return (layer as Record<string, unknown>)[target.field];
+  if (target.kind === 'template') return layer.type === 'template' && layer.paramTypes[target.key] === target.type ? layer.params[target.key] : undefined;
+  if (target.kind === 'field') {
+    if (target.field === 'video' && layer.type === 'image') return layer.video ?? null;
+    return (layer as Record<string, unknown>)[target.field];
+  }
   const track = layer.props[target.prop];
   if (target.kind === 'prop') {
     if (isKeyed(track) || layer.links?.[target.prop] || misplaced(layer, target.prop)) return undefined;
@@ -76,8 +85,13 @@ export function writeTarget(doc: AnimationDoc, target: BindTarget, value: unknow
   }
   const layer = next.layers.find((l) => l.id === target.layer);
   if (!layer) return null;
+  if (target.kind === 'template') {
+    if (layer.type !== 'template' || layer.paramTypes[target.key] !== target.type || !Object.hasOwn(layer.params, target.key)) return null;
+    (layer.params as Record<string, unknown>)[target.key] = value;
+    return next;
+  }
   if (target.kind === 'field') {
-    if (!(target.field in layer) && !(target.field === 'font' && layer.type === 'text') && !(target.field === 'color' && (layer.type === 'block' || layer.type === 'item')) && !(target.field === 'radius' && layer.type === 'rect')) return null;
+    if (!(target.field in layer) && !(target.field === 'video' && layer.type === 'image') && !(target.field === 'font' && layer.type === 'text') && !(target.field === 'color' && (layer.type === 'block' || layer.type === 'item')) && !(target.field === 'radius' && layer.type === 'rect')) return null;
     (layer as Record<string, unknown>)[target.field] = value;
     return next;
   }
@@ -104,6 +118,8 @@ export function resolvedTarget(doc: AnimationDoc, target: BindTarget): unknown {
 /** 新参数的键的起点：按目标取（方块就是 block、关键帧的值是 yKey），不按名称取（名称可能是中文） */
 export function defaultKeyBase(target: BindTarget): string {
   switch (target.kind) {
+    case 'template':
+      return target.key;
     case 'duration':
       return 'duration';
     case 'sound':
@@ -232,11 +248,19 @@ export const SoundPatchSchema = z.strictObject({
   sound: z.string().max(256).optional(),
   gain: z.number().min(0).max(2).optional(),
   rate: z.number().min(0.5).max(2).nullable().optional(),
+  track: AnimSoundSchema.shape.track.nullable(),
+  pan: AnimSoundSchema.shape.pan.nullable(),
+  gainKeys: AnimSoundSchema.shape.gainKeys.nullable(),
+  muted: AnimSoundSchema.shape.muted.nullable(),
+  offset: AnimSoundSchema.shape.offset.nullable(),
+  duration: AnimSoundSchema.shape.duration.nullable(),
+  fadeIn: AnimSoundSchema.shape.fadeIn.nullable(),
+  fadeOut: AnimSoundSchema.shape.fadeOut.nullable(),
   position: z.strictObject({ x: z.number().min(-64).max(64), y: z.number().min(-64).max(64), z: z.number().min(-64).max(64) }).nullable().optional(),
 });
 export type SoundPatch = z.infer<typeof SoundPatchSchema>;
 
-/** 改一个音效；rate / position 给 null 是去掉 */
+/** 改一个音效；可选字段给 null 是去掉 */
 export function updateSound(doc: AnimationDoc, id: string, patch: SoundPatch): AnimationDoc | null {
   const i = doc.sounds.findIndex((s) => s.id === id);
   if (i < 0) return null;

@@ -23,6 +23,7 @@ import { currentStamp, useResourceStore } from '../../stores/resourceStore';
 import { readTemplate, type AssetSource } from '../../templates/catalog';
 import { previewActivity } from '../preview/activity';
 import { CoverPlan, type CoverJob, type CoverJobKind, type CoverLane } from './cover-plan';
+import { itemKey, type CoverCheck, type CoverChecks } from './library';
 import { COVER_FPS, COVER_H, COVER_MAX_FRAMES, COVER_W, coverDiskKey, coverFrame, coverKey } from './covers-key';
 
 export { COVER_FPS, COVER_H, COVER_W, coverDiskKey, coverFrame, coverKey };
@@ -86,9 +87,15 @@ interface CoverState {
   redrawing: boolean;
   policy: CoverPolicy;
   stamp: string;
+  /** 只记本次素材栈和语言下实际渲染过的画面。仅有磁盘缩略图时尚未检测。 */
+  checks: CoverChecks;
+  checking: number;
 }
 
-export const useCoverStore = create<CoverState>(() => ({ covers: {}, failures: {}, hover: null, pending: 0, redrawing: false, policy: 'render', stamp: '' }));
+export const useCoverStore = create<CoverState>(() => ({ covers: {}, failures: {}, hover: null, pending: 0, redrawing: false, policy: 'render', stamp: '', checks: {}, checking: 0 }));
+
+/** 用户主动检查时每批最多画这些封面，不生成悬停网格。 */
+export const CHECK_BATCH = 16;
 
 function toPng(canvas: OffscreenCanvas): Promise<Blob> {
   return canvas.convertToBlob({ type: 'image/png' });
@@ -153,6 +160,7 @@ interface Pinned {
 
 class CoverService {
   private readonly plan = new CoverPlan();
+  private readonly requested = new Set<string>();
   /** coverKey → 模板（setView、setHover、ensure 见过的） */
   private readonly entries = new Map<string, TemplateEntry>();
   /** store 里那张封面是按什么画的（identity） */
@@ -195,6 +203,10 @@ class CoverService {
   }
 
   // ---- 对外 ----
+
+  scrolled(wheel = false): void {
+    this.plan.scrolled(performance.now(), wheel);
+  }
 
   /**
    * 模板库报来可见范围附近的卡片（按界面上的先后）：只给这些生成封面，不在里面的、还没开始的撤掉。
@@ -273,6 +285,25 @@ class CoverService {
     this.pump();
   }
 
+  /** 按需补查还没滚到的模板和只有磁盘封面的模板。仍由同一个杂务 Worker 串行处理，优先响应悬停和滚动。 */
+  check(entries: readonly TemplateEntry[]): void {
+    const { checks } = useCoverStore.getState();
+    for (const e of entries) {
+      if (this.requested.size >= CHECK_BATCH) break;
+      if (e.baseMissing || checks[itemKey(e)]?.contentHash === e.contentHash) continue;
+      const key = coverKey(e.id, e.version);
+      this.entries.set(key, e);
+      this.requested.add(key);
+    }
+    useCoverStore.setState({ checking: this.requested.size });
+    this.pump();
+  }
+
+  stopChecks(): void {
+    this.requested.clear();
+    useCoverStore.setState({ checking: 0 });
+  }
+
   /** 测试钩子 */
   setTestFrameDelay(ms: number): void {
     this.frameDelay = Math.max(0, Math.min(1000, ms));
@@ -348,7 +379,8 @@ class CoverService {
     const covers = useCoverStore.getState().covers;
     const next: Record<string, Cover | null> = {};
     for (const [k, c] of Object.entries(covers)) next[k] = c ? { ...c, stale: true } : c;
-    useCoverStore.setState({ covers: next, failures: {}, ...(stamp ? { stamp: currentStamp() } : {}) });
+    this.requested.clear();
+    useCoverStore.setState({ covers: next, failures: {}, checks: {}, checking: 0, ...(stamp ? { stamp: currentStamp() } : {}) });
     this.failedAs.cover.clear();
     this.failedAs.sheet.clear();
     this.batch = true;
@@ -364,7 +396,10 @@ class CoverService {
     const s = useCoverStore.getState();
     let pending = 0;
     for (const j of this.plan.queue()) if (j.kind === 'cover' && j.lane === 'visible' && !this.fresh(j.key) && s.covers[j.key] !== null) pending++;
-    if (pending === 0 && this.viewSeen) this.batch = false;
+    if (pending === 0 && this.viewSeen && this.batch) {
+      this.plan.firstScreenReady(performance.now());
+      this.batch = false;
+    }
     const redrawing = this.batch && pending > 0;
     if (pending !== s.pending || redrawing !== s.redrawing) useCoverStore.setState({ pending, redrawing });
   }
@@ -386,6 +421,7 @@ class CoverService {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`[covers] ${kind} ${key} failed: ${message}`);
     this.failedAs[kind].set(key, identity);
+    this.recordCheck(key, identity, 'review', null);
     if (kind === 'sheet') {
       const h = useCoverStore.getState().hover;
       if (h?.key === key) useCoverStore.setState({ hover: { ...h, state: 'failed', progress: null, partial: null, ready: 0 } });
@@ -521,6 +557,25 @@ class CoverService {
 
   // ---- 渲染 ----
 
+  private recordCheck(key: string, identity: string, status: CoverCheck['status'], duration: number | null): void {
+    const entry = this.entries.get(key);
+    if (!entry || this.identity(entry) !== identity) return;
+    this.requested.delete(key);
+    const id = itemKey(entry);
+    const { checks } = useCoverStore.getState();
+    const prev = checks[id]?.contentHash === entry.contentHash ? checks[id] : undefined;
+    // 较长的悬停预览可能暴露出单帧封面里没有的缺图。不要让后完成的单帧覆盖诊断。
+    const check: CoverCheck = { contentHash: entry.contentHash, status: prev?.status === 'review' ? 'review' : status, duration: duration ?? prev?.duration ?? null };
+    useCoverStore.setState({ checks: { ...checks, [id]: check }, checking: this.requested.size });
+  }
+
+  private nextJob(): CoverJob | null {
+    const primary = this.plan.next((j) => this.needed(j));
+    if (primary) return primary;
+    const first = this.requested.values().next();
+    return first.done ? null : { kind: 'cover', key: first.value, lane: 'background' };
+  }
+
   /** 一次只做一件：按计划挑下一件，等预览不忙，再做 */
   private pump(): void {
     if (this.pumping) return;
@@ -529,22 +584,28 @@ class CoverService {
       this.pumping = false;
       this.refresh();
       // 收尾的这一刻又来了活（pumping 还是 true 时被挡掉的）：接着做
-      if (this.plan.next((j) => this.needed(j))) this.pump();
+      if (this.nextJob()) this.pump();
       else this.scheduleIdleDispose();
     });
   }
 
   private async loop(): Promise<void> {
     for (;;) {
-      if (!this.plan.next((j) => this.needed(j))) return;
+      if (!this.nextJob()) return;
       this.cancelIdleDispose();
       await this.waitForPreview();
       // 等的时候计划可能变了：重新挑
-      const job = this.plan.next((j) => this.needed(j));
+      const job = this.nextJob();
       if (!job) return;
+      const delay = this.plan.renderDelay(job, performance.now());
+      if (delay > 0) {
+        // 悬停、新一屏可见卡片随时能插队。只在有工作时短暂等待。
+        await sleep(Math.min(50, delay));
+        continue;
+      }
       this.running = job;
       try {
-        if (job.kind === 'cover') await this.renderCover(job.key);
+        if (job.kind === 'cover') await this.renderCover(job);
         else await this.renderSheet(job.key, job.lane);
       } finally {
         this.running = null;
@@ -559,7 +620,7 @@ class CoverService {
     while (previewActivity.busy(PREVIEW_QUIET_MS) || useResourceStore.getState().state?.detecting === true) await sleep(50);
   }
 
-  private async open(entry: TemplateEntry): Promise<{ still: StillSession; total: number; cut: number }> {
+  private async open(entry: TemplateEntry): Promise<{ still: StillSession; host: EngineHost; total: number; cut: number }> {
     const source = await readTemplate(entry.id, entry.version);
     if (!source) throw new Error('template not found');
     const host = await this.getHost();
@@ -567,25 +628,35 @@ class CoverService {
     const locale = this.locale();
     const still = await openStill(host, { source, params: defaultParams(source.params, { locale }), width: COVER_W, height: COVER_H, fps: COVER_FPS, locale });
     const total = Math.max(1, Math.min(MAX_FRAMES, still.frames));
-    return { still, total, cut: coverFrame(still.cutTime, total) };
+    return { still, host, total, cut: coverFrame(still.cutTime, total) };
   }
 
-  private async renderCover(key: string): Promise<void> {
+  private async renderCover(job: CoverJob): Promise<void> {
+    const { key } = job;
     const entry = this.entries.get(key);
     if (!entry) return;
     const id = this.identity(entry);
     const stamp = currentStamp();
     try {
-      const { still, cut } = await this.open(entry);
-      if (this.identity(entry) !== id) return;
+      const { still, host, cut } = await this.open(entry);
+      // 字体、素材装载期间也可能开始滚动。首帧才编译着色器，此前离开范围的请求无需再占用显卡。
+      for (;;) {
+        if (this.identity(entry) !== id || !(this.plan.wanted('cover', key) || this.requested.has(key))) return;
+        const delay = this.plan.renderDelay(job, performance.now());
+        if (delay <= 0) break;
+        await sleep(Math.min(50, delay));
+      }
       const img = await still.frame(cut, STILL_FAST);
+      const warnings = still.warnings.length || (await host.warnings()).length;
+      // 输入和输出都在内存里。读回 PNG 无需先把像素送到 GPU 再等它交回。
       const canvas = new OffscreenCanvas(COVER_W, COVER_H);
-      const g = canvas.getContext('2d');
+      const g = canvas.getContext('2d', { willReadFrequently: true });
       if (!g) throw new Error('2d context unavailable');
       g.putImageData(img, 0, 0);
       const png = await toPng(canvas);
       this.stats.rendered.push(key);
       if (this.identity(entry) !== id) return;
+      this.recordCheck(key, id, warnings ? 'review' : 'ready', still.duration);
       void this.store(stamp, this.diskKey(entry, 'cover'), png);
       this.setCover(key, id, URL.createObjectURL(png));
     } catch (error) {
@@ -600,7 +671,7 @@ class CoverService {
     const stamp = currentStamp();
     const stillWanted = () => this.plan.wanted('sheet', key) && this.identity(entry) === id;
     try {
-      const { still, total, cut } = await this.open(entry);
+      const { still, host, total, cut } = await this.open(entry);
       const cols = Math.min(SHEET_COLS, total);
       const sheet = new OffscreenCanvas(cols * COVER_W, Math.ceil(total / cols) * COVER_H);
       const g = sheet.getContext('2d');
@@ -627,6 +698,8 @@ class CoverService {
         return;
       }
       this.stats.sheets.push(key);
+      const warnings = still.warnings.length || (await host.warnings()).length;
+      this.recordCheck(key, id, warnings ? 'review' : 'ready', still.duration);
       const needCover = !this.fresh(key);
       const [sheetPng, coverPng] = await Promise.all([toPng(sheet), needCover ? toPng(coverCanvas) : Promise.resolve(null)]);
       if (this.identity(entry) !== id) return;
@@ -664,7 +737,7 @@ class CoverService {
       if (h && !h.dead) return h;
       this.host = null;
     }
-    const created = EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => this.assets), strictDeterminism: import.meta.env.DEV });
+    const created = EngineHost.create({ mode: 'utility', compileOnFirstFrame: true, resolveResource: createResolver(() => this.assets), strictDeterminism: import.meta.env.DEV });
     this.host = created;
     try {
       return await created;

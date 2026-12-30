@@ -3,11 +3,18 @@
 // 入参、返回值都有 zod schema；write 命令进撤销历史。“选中的关键帧”是界面状态，命令本身只接受明确的关键帧列表，
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
 import { editTime, editDuration } from './composition';
+import { hasSelectedSound } from './audioSelection';
+import { addBeatMarkers, BeatMarkersSchema, changeAudioTrack, insertSounds, InsertSoundsSchema, TrackChangeSchema, TrackNumber } from '../../../shared/animation/audio-tracks';
+import { BlastSoundSchema, planBlastSound } from '../../../shared/animation/blast-sound';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, cutClip, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
 import { MotionCategorySchema, MotionNameSchema } from '../../../shared/motions';
 import { motionOf, saveMotion } from './motionLibrary';
-import { holdLimb, plantFeet, releaseLimb, setBoneAim, setGaze, setLimb, strike, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { MOTION_CLIP_COMMANDS } from './motionActions';
+import { holdLimb, releaseLimb, setBoneAim, setGaze, setLimb, strike, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { FootRequestSchema } from '../../../shared/animation/foot-events';
+import { HandRequestSchema } from '../../../shared/animation/hand-contact';
+import { runFootContacts, runHandContact } from './contactActions';
 import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from '../../../shared/animation/overlays';
 import { JOINTS, LIMB_NAMES, OVERLAY_SLOTS } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
@@ -39,10 +46,7 @@ import {
   updateParam,
   updateSound,
 } from '../../../shared/animation/params';
-import { groundUnder } from '../../../shared/animation/ground';
-import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
-import { withOrigin } from '../../stores/projectStore';
-import { structuresUnder } from './commands';
+import { docDuration } from '../../../shared/animation/resolve';
 import { descendants, removeLayer } from '../../../shared/animation/layers';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -112,7 +116,7 @@ function overlayWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error
     error = r.error;
     return null;
   });
-  if (error) notify('error', i18next.t(`anim.overlays.errors.${error as OverlayError}`));
+  if (error) notify('error', i18next.t(error === 'motion' ? 'clipsFlow.errors.overlap' : `anim.overlays.errors.${error as OverlayError}`));
   return ok ?? false;
 }
 const Slot = z.int().min(1).max(OVERLAY_SLOTS);
@@ -165,6 +169,7 @@ export function pasteSelection(): KeyRef[] | null {
 }
 
 export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
+  ...MOTION_CLIP_COMMANDS,
   // ---- 参数 ----
   defineCommand({
     id: 'animAddParam',
@@ -253,19 +258,90 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
 
   // ---- 音效轨 ----
   defineCommand({
+    id: 'animBakeExplosionSound',
+    titleKey: 'audioEdit.blast.bake',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: BlastSoundSchema,
+    output: z.string().nullable(),
+    run: (options) => {
+      const current = currentAnimation();
+      const raw = current?.source.animation?.doc;
+      if (!raw || !current || current.issues.length) return null;
+      const result = planBlastSound(raw, options, useProjectStore.getState().output, easeEval);
+      if ('error' in result || result.issue) {
+        notify('info', i18next.t(`audioEdit.blast.errors.${'error' in result ? result.error : result.issue}`));
+        return null;
+      }
+      const { sound } = result;
+      const sounds = [...current.doc.sounds, sound].sort((a, b) => a.at - b.at);
+      if (!replaceDoc({ ...current.doc, sounds })) return null;
+      useTransportStore.getState().setPlaying(false);
+      useTransportStore.getState().setTime(sound.at);
+      const ui = useAnimationUi.getState();
+      if (ui.inside) ui.setInside(null);
+      ui.selectSound(sound.id);
+      return sound.id;
+    },
+  }),
+  defineCommand({
+    id: 'animAudioTrack',
+    titleKey: 'audioEdit.trackSettings',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: TrackChangeSchema,
+    output: z.boolean(),
+    run: (change) => write((doc) => {
+      const next = changeAudioTrack(doc, change);
+      return next ? { doc: next, out: true } : null;
+    }) ?? false,
+  }),
+  defineCommand({
+    id: 'animInsertSounds',
+    titleKey: 'audioEdit.import',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: InsertSoundsSchema,
+    output: z.array(z.string()),
+    run: (settings) => {
+      const ids = write((doc) => {
+        const next = insertSounds(doc, settings);
+        return next.ids.length ? { doc: next.doc, out: next.ids } : null;
+      }) ?? [];
+      if (ids[0]) useAnimationUi.getState().selectSound(ids[0]);
+      return ids;
+    },
+  }),
+  defineCommand({
+    id: 'animBeatMarkers',
+    titleKey: 'audioEdit.addMarkers',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: BeatMarkersSchema,
+    output: z.boolean(),
+    run: (batch) => write((doc) => {
+      const next = addBeatMarkers(doc, batch);
+      return next ? { doc: next, out: true } : null;
+    }) ?? false,
+  }),
+  defineCommand({
     id: 'animAddSound',
     titleKey: 'anim.commands.addSound',
     effect: 'write',
     undoLabelKey: 'anim.history.sound',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ sound: z.string().max(256), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), gain: z.number().min(0).max(2).optional() }),
+    input: z.strictObject({ sound: z.string().max(256), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), gain: z.number().min(0).max(2).optional(), track: TrackNumber.optional() }),
     output: z.string().nullable(),
-    run: ({ sound, at, gain }) => {
+    run: ({ sound, at, gain, track }) => {
       const id = write((doc) => {
         const nid = nextSoundId(doc);
         const t = Math.min(docDuration(doc), at ?? useTransportStore.getState().time);
-        const next = { ...doc, sounds: [...doc.sounds, { id: nid, at: Math.round(t * 10000) / 10000, sound, gain: gain ?? 1 }].sort((a, b) => a.at - b.at) };
+        const next = { ...doc, sounds: [...doc.sounds, { id: nid, at: Math.round(t * 10000) / 10000, sound, gain: gain ?? 1, ...(track && track !== 1 && { track }) }].sort((a, b) => a.at - b.at) };
         return { doc: next, out: nid };
       });
       if (id) useAnimationUi.getState().selectSound(id);
@@ -462,17 +538,19 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.plantFeet',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), from: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
+    input: FootRequestSchema,
     output: z.boolean(),
-    // 脚下有结构时按它的高低踩；结构要先读进来，读的时候动画改过就不写
-    run: async ({ layer, ...range }) => {
-      const before = currentAnimation()?.doc;
-      if (!before) return false;
-      const under = resolveDoc(before);
-      const structures = await structuresUnder(under, layer);
-      if (currentAnimation()?.doc !== before) return false;
-      return withOrigin({ labelKey: 'anim.history.plantFeet', source: 'command' }, () => limbWrite((doc) => plantFeet(doc, layer, range, easeEval, groundUnder(under, layer, easeEval, structures))));
-    },
+    run: runFootContacts,
+  }),
+  defineCommand({
+    id: 'animHandContact',
+    titleKey: 'contactsFlow.carry',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: HandRequestSchema,
+    output: z.boolean(),
+    run: runHandContact,
   }),
   defineCommand({
     id: 'animPlaceClip',
@@ -566,7 +644,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
         notify('error', i18next.t(`anim.clips.errors.${cut.error}`));
         return false;
       }
-      const saved = await saveMotion({ name, category, length: cut.length, tracks: cut.tracks, ...(cut.bones && { bones: cut.bones }) });
+      const saved = await saveMotion({ name, category, length: cut.length, tracks: cut.tracks, ...(cut.bones && { bones: cut.bones }), ...(cut.contacts && { contacts: cut.contacts }) });
       if (saved.ok) notify('info', i18next.t('anim.motions.saved', { name }));
       else notify('error', i18next.t(`anim.motions.errors.${saved.error}`));
       return saved.ok;
@@ -608,7 +686,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     category: 'edit',
     effect: 'write',
     undoLabelKey: 'anim.history.keyframe',
-    enabled: () => isAnimationActive() && useAnimationUi.getState().clipboard !== null,
+    enabled: () => isAnimationActive() && !hasSelectedSound() && useAnimationUi.getState().clipboard !== null,
     run: () => void pasteSelection(),
   }),
   defineCommand({
@@ -618,7 +696,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     category: 'edit',
     effect: 'write',
     undoLabelKey: 'anim.history.keyframe',
-    enabled: () => isAnimationActive() && (selected().length > 0 || useAnimationUi.getState().sound !== null || useAnimationUi.getState().layers.length > 0),
+    enabled: () => isAnimationActive() && (selected().length > 0 || hasSelectedSound() || useAnimationUi.getState().layers.length > 0),
     run: () => {
       const ui = useAnimationUi.getState();
       if (ui.keys.length > 0) {

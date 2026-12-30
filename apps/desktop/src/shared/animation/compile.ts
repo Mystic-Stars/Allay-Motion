@@ -4,15 +4,19 @@
 import { MANIFEST_FORMAT_VERSION, parseManifest, type TemplateManifest } from '@allay/template-sdk';
 import { CREATURES, defaultVariant, ROLES, ROLE_DEFAULTS } from './roles';
 import { BEAM_TEXTURE, FX_BURSTS, FX_DEFAULTS, FX_PARTS } from './fx';
-import interpreter from './runtime.template.js?raw';
+import runtime from './runtime.template.js?raw';
+import motionMath from './motion-math.js?raw';
 import cameraMath from './camera-math.js?raw';
 import formula from './formula.js?raw';
 import facingMath from './facing-math.js?raw';
 import { compileScript } from './script';
+import { activeCoverDoc } from './cover-versions';
+import { layerTemplates } from './template-layer';
 import scriptRuntime from './script-runtime.js?raw';
 import { DOC_PARAM, isParamRef, serializeAnimation, type AnimationDoc, type AnimParam } from './schema';
 
 // 只把本地纯数学函数原文嵌入 Worker，编辑器直接导入同一模块。生成物不依赖外部模块。
+const interpreter = `${motionMath.replace(/^export (?=function |const )/gm, '')}\n${runtime}`;
 /** 解释器要用的那部分生物表；变种、开关这些只有编辑器用 */
 const rigs = (ids: readonly (typeof CREATURES)[number][]) => Object.fromEntries((['player', ...ids] as const).map((id) => {
   const { variants: _variants, axes: _axes, flags: _flags, picks: _picks, babyLacks: _babyLacks, ...rig } = ROLES[id];
@@ -33,7 +37,7 @@ export function animationTemplateCode(doc: AnimationDoc): string {
     GENERATED_MARKER,
     '// Generated from an animation document. Edit the animation (animation.json), not this file.',
     "/** @type {import('./template-api').TemplateModule} */",
-    `const ANIMATION = ${JSON.stringify(doc)};`,
+    `const ANIMATION = ${JSON.stringify(activeCoverDoc(doc))};`,
     '',
     runtimeSource([...new Set(doc.layers.flatMap((l) => (l.type === 'entity' ? [l.entity] : [])))], script !== null).trim(),
     ...(script ? ['', `const SCRIPT = ${script.expression};`] : []),
@@ -125,6 +129,7 @@ export function autoFontParams(doc: AnimationDoc): Record<string, unknown>[] {
 export function animationManifestJson(doc: AnimationDoc, ref: { id: string; version: string }, extra: { description?: string; author?: string } = {}): Record<string, unknown> {
   const params = doc.params.map(manifestParamOf);
   const auto = autoFontParams(doc);
+  const templateLayers = layerTemplates(doc);
   // 时长绑定到参数：时间轴上画成一段（4.3 timeline.segments），模板用户可以直接拖
   const durationKey = isParamRef(doc.duration) ? doc.duration.$param : null;
   return {
@@ -136,6 +141,7 @@ export function animationManifestJson(doc: AnimationDoc, ref: { id: string; vers
     ...(extra.author ? { author: extra.author } : {}),
     category: doc.category,
     tags: ['animation'],
+    ...(templateLayers.length && { templateLayers }),
     ...(auto.length > 0 ? { groups: [{ key: 'fonts', label: { 'zh-CN': '字体', en: 'Fonts' }, collapsed: true }] } : {}),
     params: [...params, ...auto],
     ...(durationKey ? { timeline: { segments: [{ param: durationKey }] } } : {}),
@@ -153,6 +159,6 @@ export function animationTemplateFiles(doc: AnimationDoc, ref: { id: string; ver
   return {
     'manifest.json': `${JSON.stringify(animationManifestJson(doc, ref), null, 2)}\n`,
     'template.js': animationTemplateCode(doc),
-    [ANIMATION_FILE_NAME]: serializeAnimation(doc),
+    [ANIMATION_FILE_NAME]: serializeAnimation(activeCoverDoc(doc)),
   };
 }

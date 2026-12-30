@@ -1,0 +1,30 @@
+{
+  "presetFlow": {
+    "exampleBody": "可以挑选模板，也可以直接试做上面的无声转场。无需安装游戏或下载素材。",
+    "tryExample": "试做{{name}}",
+    "filters": {
+      "title": "筛选模板",
+      "reset": "清除筛选",
+      "clear": "清除筛选条件“{{label}}”",
+      "collection": { "label": "范围", "all": "全部", "favorites": "收藏", "recent": "最近使用" },
+      "duration": { "label": "默认时长", "all": "不限", "short": "≤ 2 秒", "medium": "2–5 秒", "long": "> 5 秒" },
+      "availability": { "label": "画面素材", "all": "全部", "ready": "已就绪", "review": "需检查" },
+      "status": { "ready": "默认预览没有画面警告", "review": "请检查画面素材或模板", "unknown": "尚未检查画面素材" },
+      "scope": "按默认参数检查封面和已播放的悬停预览。音效、修改后的效果和完整动画请在导出前检查。",
+      "unchecked": "{{n}} 个未检测",
+      "check": "检查 {{n}} 个模板",
+      "checked": "没有待查模板",
+      "stop": "停止检查（剩 {{n}} 个）",
+      "empty": "没有符合当前筛选条件的模板。",
+      "favoriteHint": "没有符合条件的收藏。点击卡片上的星标或选中卡片后按 F 收藏。",
+      "uncheckedHint": "没有符合条件的检测结果。可在筛选中检查更多模板。",
+      "addFavorite": "收藏“{{name}}”（F）",
+      "removeFavorite": "取消收藏“{{name}}”（F）",
+      "full": "已收藏 {{limit}} 个模板，请先移除部分收藏。"
+    },
+    "newProject": "这个预设用于“{{name}}”模板。新建后会关闭当前工程，有未保存的改动会先询问你。",
+    "includesImages": "保存改过的参数和所选本地图片的副本。导出预设时也会带上这些图片。",
+    "imageSaveFailed": "无法保存预设。请检查图片是否可读，单张不超过 16 MiB，合计不超过 32 MiB。",
+    "missingImages": "旧版预设没有保存图片副本。请为“{{names}}”重新选择图片。"
+  }
+}

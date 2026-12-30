@@ -36,10 +36,7 @@ export function CommandPalette() {
     // 等对话框关掉（焦点回到原处）再执行
     requestAnimationFrame(fn);
   };
-  const templateName = (id: string) => {
-    const e = entries.find((x) => x.id === id);
-    return e ? localize(e.manifest.name, i18n.language) : id;
-  };
+  const available = new Map(entries.filter((e) => !e.baseMissing).map((e) => [e.id, localize(e.manifest.name, i18n.language)]));
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent showClose={false} className="top-[18%] w-[560px] translate-y-0 gap-0 p-0" data-testid="command-palette">
@@ -79,10 +76,10 @@ export function CommandPalette() {
             {presets.length > 0 && (
               <CommandGroup heading={t('command.groups.presets')}>
                 {presets.map((p) => (
-                  <CommandItem key={p.id} value={`preset ${p.name} ${p.id}`} onSelect={() => run(() => void applyPresetEntry(p, i18n.language))}>
+                  <CommandItem key={p.id} data-testid={`preset-command-${p.id}`} value={`preset ${p.name} ${p.id}`} disabled={!available.has(p.template.id)} onSelect={() => run(() => void applyPresetEntry(p, i18n.language))}>
                     <SlidersHorizontal size={ICON.sm} />
                     <span className="flex-1 truncate">{p.name}</span>
-                    <span className="truncate text-xs text-fg-muted">{templateName(p.template.id)}</span>
+                    <span className="truncate text-xs text-fg-muted">{available.get(p.template.id) ?? t('params.presets.applyFailed')}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>

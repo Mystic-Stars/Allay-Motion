@@ -7,6 +7,7 @@ import { ModelSpecSchema } from './animation/model-spec';
 import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { ALIGNMENTS } from './animation/layer-edit';
+import { QUALITY_CODES } from './animation/quality-timeline';
 import { SCENE_PRESETS } from './animation/scene3d';
 import { SMOOTH_ENDS } from './animation/smooth';
 import { MAX_SCRIPT_CHARS, MAX_SCRIPT_PARAMS, SCRIPT_PARAM_KEY_RE } from './animation/script';
@@ -27,6 +28,8 @@ export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const VIEW_SIDES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing'] as const;
 export const MAX_ASSET_PAGE = 200;
+/** 质量检查只返回一个小页，不走整份文档和取帧的放宽通道 */
+export const MAX_REVIEW_PAGE = 100;
 /** 一次 edit_layers 最多几步 */
 export const MAX_OPERATIONS = 200;
 /** 界面状态里最多列几个选中的图层、关键帧 */
@@ -91,6 +94,9 @@ export type LayerOperation = z.infer<typeof LayerOperation>;
 export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('get_animation_format'), args: z.strictObject({ layer: z.string().max(32).optional() }) }),
   z.strictObject({ name: z.literal('get_animation'), args: z.strictObject({ outline: z.boolean().optional(), layers: z.array(id).min(1).max(MAX_LAYERS).optional() }) }),
+  z.strictObject({ name: z.literal('review_animation'), args: z.strictObject({
+    revision: revision.optional(), offset: z.int().nonnegative().optional(), limit: z.int().min(1).max(MAX_REVIEW_PAGE).optional(),
+  }) }),
   z.strictObject({
     name: z.literal('create_animation'),
     args: z.strictObject({
@@ -192,6 +198,17 @@ const Base64 = z.string().min(4).max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4).refine(
 
 const MotionItem = z.strictObject({ motion: MotionIdSchema, name: MotionNameSchema, category: MotionCategorySchema, length: z.number(), moves: z.array(z.string().max(300)).max(80) });
 
+/** 仅含定位和检查结论。修正类别用于说明本地选项，不传修正参数、工程文本或媒体信息。 */
+export const AnimationReviewPage = z.strictObject({
+  revision, samples: z.int().nonnegative(), sparse: z.boolean(), limited: z.boolean(), skippedScript: z.boolean(),
+  partialMedia: z.boolean(), partialGround: z.boolean(), total: z.int().nonnegative(),
+  issues: z.array(z.strictObject({
+    index: z.int().nonnegative(), code: z.enum(QUALITY_CODES),
+    at: time, until: time.optional(), layer: id.optional(), other: id.optional(), sound: id.optional(),
+    amount: z.number().optional(), verified: z.boolean(), action: z.enum(['sound', 'plant', 'ground']).optional(),
+  })).max(MAX_REVIEW_PAGE),
+});
+
 // 每种结果都是固定字段。多出来的字段（路径、任务快照、内部错误）在这里就被拒绝
 export const AnimationResult = z.union([
   z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
@@ -199,6 +216,7 @@ export const AnimationResult = z.union([
   z.strictObject({ ok: z.literal(true) }),
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
+  AnimationReviewPage,
   z.strictObject({ format: z.json() }),
   z.strictObject({ guide: z.json() }),
   z.strictObject({ revision, code: z.string().max(MAX_SCRIPT_CHARS).nullable(), status: z.enum(['none', 'running', 'failing', 'waiting']), issues: z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20).optional(), ...ScriptRun }),

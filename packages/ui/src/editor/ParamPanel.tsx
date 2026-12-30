@@ -1,4 +1,4 @@
-import { localize, sameValue, type LocalizedString, type ParamDef, type ParamValue, type ParamValues, type SkinValue } from '@allay/template-sdk';
+import { localize, sameValue, type LocalizedString, type ParamDef, type ParamValue, type ParamValues, type SkinValue, type VideoValue } from '@allay/template-sdk';
 import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
 import { cn } from 'cn';
 import { memo, useCallback, type ReactNode } from 'react';
@@ -97,6 +97,8 @@ function ParamControl({ def, value, onChange, label, fileNames }: { def: ParamDe
       return <BlockListField value={value as unknown as BlockListEntry[]} onChange={(v) => onChange(v as unknown as ParamValue)} max={def.max} label={label} testId={testId} />;
     case 'texture':
       return <TextureField value={value as string} onChange={onChange} allowFile={def.allowFile} fileNames={fileNames} label={label} testId={testId} />;
+    case 'video':
+      return editor.VideoField ? <editor.VideoField value={value as VideoValue} onChange={onChange} label={label} testId={testId} /> : null;
     case 'sound':
       return <SoundField value={value as string | null} onChange={onChange} label={label} testId={testId} />;
     case 'easing':
@@ -184,7 +186,7 @@ export const ParamRow = memo(function ParamRow(props: ParamRowProps) {
   const changed = !sameValue(value, defaultValue);
   const set = useCallback((v: ParamValue) => onChange(def.key, v), [onChange, def.key]);
   const pattern = isPattern(def);
-  const tall = def.type === 'blockList' || def.type === 'font' || def.type === 'skin' || (def.type === 'text' && def.multiline) || (def.type === 'easing' && typeof value !== 'string');
+  const tall = def.type === 'blockList' || def.type === 'font' || def.type === 'skin' || def.type === 'video' || (def.type === 'text' && def.multiline) || (def.type === 'easing' && typeof value !== 'string');
   const labelText = (
     <span className="min-w-0 truncate" data-testid={`param-label-${def.key}`}>
       {label}
@@ -302,9 +304,9 @@ export function ParamGroup({ id, title, extra, collapsed, onToggle, children }: 
 
 export function ParamPanel({ defs, groups = [], hidden = [], values, defaults, onChange, collapsed, onToggleGroup, fileNames = {}, clipboard }: ParamPanelProps) {
   const editor = useEditor();
-  const shown = defs.filter((d) => !hidden.includes(d.key) && isVisible(d, values));
+  const shown = defs.filter((d) => (d.type !== 'video' || editor.VideoField) && !hidden.includes(d.key) && isVisible(d, values));
   const row = (d: ParamDef) => (
-    <ParamRow key={d.key} def={d} value={values[d.key] ?? defaults[d.key] ?? null} defaultValue={defaults[d.key] ?? null} onChange={onChange} fileNames={fileNames} clipboard={clipboard} />
+    <ParamRow key={d.key} def={d} value={values[d.key] === undefined ? defaults[d.key] ?? null : values[d.key]!} defaultValue={defaults[d.key] ?? null} onChange={onChange} fileNames={fileNames} clipboard={clipboard} />
   );
   const known = new Set(groups.map((g) => g.key));
   const loose = shown.filter((d) => !d.group || !known.has(d.group));

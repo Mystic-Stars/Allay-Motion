@@ -2,7 +2,7 @@
 // 同一时间只开一个存档；读取排队，一次一个区块，区块之间让出主进程。只读，不写用户的存档。
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
-import { boxSize, ChunkError, chunkSurface, readLevelInfo, readWorldChunk, StructureError, WorldBoxReader, type StructureData, type WorldChunk } from '@allay/assets';
+import { BIOME_PRESETS, biomePreset, biomeSize, boxSize, ChunkError, chunkSurface, readLevelInfo, readWorldChunk, StructureError, WorldBoxReader, type StructureData, type WorldChunk } from '@allay/assets';
 import { overLimit, TILE_BLOCKS, TILE_CHUNKS, type BadChunk, type ImportWorldResult, type InspectWorldResult, type OpenWorldResult, type WorldBoxRequest, type WorldSummary, type WorldTile, type WorldTileRequest } from '../../shared/worlds';
 import type { UserStructureStore } from './structures';
 import { WorldError, WorldSource, type FoundDimension } from './world-source';
@@ -17,6 +17,8 @@ interface Session {
 
 class Closed extends Error {}
 const breathe = (): Promise<void> => new Promise((done) => setImmediate(done));
+/** 统一色板只在写出时覆盖，切换色板不用重读区块。 */
+const selectionKey = ({ world, save, dimension, min, max }: WorldBoxRequest) => JSON.stringify([world, save, dimension, min, max]);
 
 export class WorldService {
   private session: Session | null = null;
@@ -47,7 +49,7 @@ export class WorldService {
       } catch {
         // level.dat 坏了不影响读方块
       }
-      saves.push({ name: info.name || basename(save.root) || basename(path, extname(path)), version: info.version, spawn: info.spawn, dimensions: save.dimensions.map((d) => ({ id: d.id, regions: d.regions })) });
+      saves.push({ ...info, name: info.name || basename(save.root) || basename(path, extname(path)), dimensions: save.dimensions.map((d) => ({ id: d.id, regions: d.regions })) });
     }
     // 读 level.dat 的时候又开了一个：后开的算数
     await this.close();
@@ -102,10 +104,11 @@ export class WorldService {
       const index = new Map<string, number>();
       const cells = new Uint16Array(TILE_BLOCKS * TILE_BLOCKS);
       const heights = new Int16Array(TILE_BLOCKS * TILE_BLOCKS);
+      let climates: Uint8Array | undefined;
       const cx = req.x * TILE_CHUNKS;
       const cz = req.z * TILE_CHUNKS;
       const { bad } = await this.each(session, dimension, [cx, cz], [cx + TILE_CHUNKS - 1, cz + TILE_CHUNKS - 1], [req.minY, req.maxY], (chunk) =>
-        chunkSurface(chunk, req.minY, req.maxY, (x, z, y, name) => {
+        chunkSurface(chunk, req.minY, req.maxY, (x, z, y, name, biome) => {
           let i = index.get(name);
           if (i === undefined) {
             names.push(name);
@@ -114,9 +117,14 @@ export class WorldService {
           const o = ((chunk.z - cz) * 16 + z) * TILE_BLOCKS + (chunk.x - cx) * 16 + x;
           cells[o] = i;
           heights[o] = y;
+          const preset = biome && biomePreset(biome);
+          if (preset && preset !== 'plains') {
+            climates ??= new Uint8Array(cells.length);
+            climates[o] = BIOME_PRESETS.indexOf(preset) + 1;
+          }
         }),
       );
-      return { names, cells, heights, bad };
+      return { names, cells, heights, bad, ...(climates && { climates }) };
     }).catch((err: unknown) => {
       if (err instanceof Closed) return null;
       throw err;
@@ -130,12 +138,13 @@ export class WorldService {
     const from: [number, number] = [req.min[0] >> 4, req.min[2] >> 4];
     const to: [number, number] = [req.max[0] >> 4, req.max[2] >> 4];
     const { bad, missing } = await this.each(session, dimension, from, to, [req.min[1], req.max[1]], (chunk) => reader.add(chunk));
-    const { data, counts, hidden } = reader.finish('world');
-    session.last = { key: JSON.stringify(req), data };
+    const { data, counts, hidden, biomes } = reader.finish('world');
+    session.last = { key: selectionKey(req), data };
     return {
       ok: true,
       size: data.size,
       solid: data.stats.solid,
+      biomes,
       states: data.palette.slice(1).map((state, i) => ({ state, count: counts[i + 1]! })),
       hidden: hidden.map(([name, count]) => ({ name, count })),
       unknown: data.stats.unknown ?? 0,
@@ -161,10 +170,16 @@ export class WorldService {
     try {
       const data = await this.enqueue(async () => {
         const { session } = this.at(req);
-        if (session.last?.key !== JSON.stringify(req)) await this.read(req);
+        if (session.last?.key !== selectionKey(req)) await this.read(req);
         return session.last!.data;
       });
-      const r = await this.store.importData(data, name);
+      let output = data;
+      if (req.tint) {
+        const offset: [number, number, number] = [0, 0, 0];
+        const [x, y, z] = biomeSize(data.size, offset);
+        output = { ...data, biomes: { offset, palette: [`minecraft:${req.tint}`], cells: new Uint8Array(x * y * z).fill(1) } };
+      }
+      const r = await this.store.importData(output, name);
       if ('ok' in r && r.ok) return r;
       return { ok: false, error: 'ok' in r && r.error === 'too-large' ? 'too-large' : 'failed' };
     } catch (err) {

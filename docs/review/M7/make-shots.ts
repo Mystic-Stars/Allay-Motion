@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { startFixtureExport } from '../../../tests/e2e/export-audio';
 import { requiredTextures } from '../../../packages/assets/src/index';
 import { catalogJarEntries, makeCatalogGame } from '../../../tests/unit/helpers/resource-fixtures';
 
@@ -66,7 +67,7 @@ try {
       await shot(app, `settings-${tag}`);
       // 进度页：停在第 30 帧
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(30));
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await page.waitForFunction(() => window.__allayTest!.exportPausedAt() === 30, undefined, { timeout: 30_000 });
       await page.waitForTimeout(600);
       await shot(app, `progress-${tag}`);
@@ -88,7 +89,7 @@ try {
   const { app, page } = await launch(data, { ALLAY_E2E_GAME_APPDATA: appData, ALLAY_E2E_EXPORT_TARGET: join(file, 'sub') });
   try {
     await page.getByTestId('topbar-export').click();
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
     await page.waitForFunction(() => document.querySelector('[data-testid="export-result"]')?.getAttribute('data-kind') === 'failed', undefined, { timeout: 30_000 });
     await page.waitForTimeout(400);
     await shot(app, 'failed-dark-zh');

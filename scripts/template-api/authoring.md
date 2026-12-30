@@ -52,6 +52,21 @@ export default {
 
 {{EASINGS}}
 
+### 在播放中改变音量
+
+`ctx.audio.cue(sound, at, options)` 在 `setup` 里声明声音。下面让声音在时间轴第 2 秒开始播放，从文件第 0.5 秒开始取样。到时间轴第 3 秒时，声音渐弱到原来的四分之一，半秒后再逐渐恢复。
+
+```js
+ctx.audio.cue('demo:narration', 2, {
+  gain: 0.8, offset: 0.5, duration: 3, fadeIn: 0.1, fadeOut: 0.2,
+  gainKeys: [{ t: 0, v: 1 }, { t: 1, v: 0.25 }, { t: 1.5, v: 0.25 }, { t: 2, v: 1 }]
+});
+```
+
+请把事件名换成资源栈中可用的声音。`gainKeys` 省略时倍率恒为 1。设置时写 1–256 个关键帧，`t` 是相对声音开始时刻的秒数，必须严格递增，`v` 是 0–2 倍的音量。两键之间按直线变化，首键之前和末键之后保持端点值。倍率与 `gain`、淡入淡出相乘。播放速度 `rate` 只改变取样速度，`offset` 是源文件的秒数，`duration`、淡化和音量曲线都按播放秒数计算。
+
+模板图层从中间开始时，宿主用 `trimStart` 记录裁掉的播放秒数。实际音源入点为 `offset + trimStart × 实际播放速率`，其中速率含变体音高。淡入从已播放到的位置继续，音量关键帧的时间由父模板同步换算到可见片头。普通音效不需要填写这个字段。
+
 ## 4. 确定性：画面只能是时间的函数
 
 预览、导出、缩略图都用同一份代码，按任意顺序取帧。只要 `update(t)` 的结果只取决于 `t`，它们就一致。具体的规则：
@@ -97,6 +112,7 @@ export default {
 | `block` / `item` | 方块、物品 ID | `default` |
 | `blockList` | `{ id, weight }[]` | `default` `max?` |
 | `texture` | 资源 ID、`asset:路径` 或用户选的图片 | `default` `allowFile?` |
+| `video` | `null` 或用户选择的 `{ id, loop, offset, speed }` | `default` 通常为 `null` |
 | `sound` | 音效事件 ID 或 `null` | `default` |
 | `easing` | 预设名或 `[x1, y1, x2, y2]` | `default` |
 | `duration` | 秒 | `default` `min` `max` |
@@ -107,6 +123,7 @@ export default {
 - 每个参数都有 `key`（`^[a-z][a-zA-Z0-9]*$`，模板内唯一）和 `label`；可选 `hint`、`group`、`visibleWhen`。
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `texture` 参数的值可以原样交给 `ctx.resources.texture()`；`easing` 参数的值交给 `ctx.ease.from()`。
+- 视频在 `setup` 里用 `const video = await ctx.resources.video(ctx.params.video)` 取得。空值或素材缺失时返回 `null`，可以回退到图片。将 `video.texture` 交给精灵或材质，按 `video.aspect` 布局。在画面可见的每个 `update(t)` 里同步调用 `video.sample(t)`。引擎在绘制前按 `offset + t × speed` 取画面，负速倒放，零速定格，不带音轨。视频属于本机库，模板包不包含源文件。
 - `font` 参数的值可以原样交给 `ctx.text.create({ ..., font: ctx.params.titleFont })`：用户在属性面板里选的字体和样式优先于你在同一次调用里写的 `shadow` 等字段。
 - 一段文字里要多种颜色、样式（游戏的 §a、§l、§k 这类格式码）时，`text` 给分段数组：`ctx.text.create({ text: [{ text: '稀有', color: '#55FFFF', bold: true }, { text: ' 物品' }], size: 2, font: ctx.params.font })`。各段接着排版、换行，没写的字段取整段的；`obfuscated: true` 是乱码字，每个游戏刻换一次字形，引擎自己按 t 更新。
   `family` 可以是资源栈里的字体（`minecraft:default` 游戏默认字体、`minecraft:uniform` Unifont、`minecraft:alt` 标准银河字母、`minecraft:illageralt` 灾厄村民文字，或者资源包自己加的字体 ID）、

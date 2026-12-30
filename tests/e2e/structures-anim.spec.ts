@@ -6,6 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio } from './export-audio';
 import { decodeAllRgba } from '../export/ffmpeg';
 import { isSoftwareRenderer } from '../engine/software';
 import { SOFTWARE_TIMEOUT_FACTOR, launchApp, makeUserDataDir, removeUserDataDir, rendererOf, requirePinnedFfmpeg } from './helpers';
@@ -71,6 +72,7 @@ test('T-STR-ANIM-4/5 搭几块 → 保存 → 用在动画里 → 可撤销 → 
     // 透明导出（T-STR-ANIM-5）
     await expect.poll(() => page.evaluate(() => window.__allayTest!.previewUpToDate()), { timeout: 60_000 * slow }).toBe(true);
     const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'prores4444', quality: 'standard' });
+    await reviewFixtureTaskAudio(page, taskId);
     await expect.poll(async () => (await command<Snapshot | null>(page, 'exportTask.get', { taskId }))?.status, { timeout: 120_000 * slow }).toMatch(/^(done|failed|canceled)$/);
     const task = (await command<Snapshot>(page, 'exportTask.get', { taskId }))!;
     expect(task.status, JSON.stringify(task.error)).toBe('done');

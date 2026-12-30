@@ -1,7 +1,8 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { estimateBytes, type ExportPreset } from '../../apps/desktop/src/shared/export';
+import { reviewFixtureTaskAudio } from './export-audio';
+import { EXPORT_PRESETS, estimateBytes } from '../../apps/desktop/src/shared/export';
 import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
 
 // 点选模板后看得见东西（T-GAL-14）、导出预估的区间（T-EXP-10）
@@ -74,10 +75,9 @@ test('T-GAL-14 点卡片：开着循环一直播；关了循环播一遍，停�
 
 /** 画面差别大的十个：满屏颗粒、满屏方块、小块叠加、纯文字、着色器、长的短的都有 */
 const TEN = ['block-wipe', 'item-stinger', 'loading-screen', 'pixel-dissolve', 'advancement-toast', 'portal-gate', 'corner-badge', 'fire-burn', 'sound-subtitles', 'glitch-blocks'];
-const PRESETS: ExportPreset[] = ['prores4444', 'png-sequence', 'webm-vp9', 'greenscreen-mp4'];
 const sizeOf = (path: string): number => (statSync(path).isDirectory() ? readdirSync(path).reduce((n, f) => n + statSync(join(path, f)).size, 0) : statSync(path).size);
 
-test('T-EXP-10 十个差别大的模板：四种格式导出的大小都落在对话框写的区间里', async () => {
+test('T-EXP-10 十个差别大的模板：各预设导出的大小都落在对话框写的区间里', async () => {
   test.setTimeout(TEN.length * 90_000);
   const dir = makeUserDataDir();
   const out = join(dir, 'exports');
@@ -91,13 +91,14 @@ test('T-EXP-10 十个差别大的模板：四种格式导出的大小都落在�
       expect(e, id).toBeTruthy();
       await page.evaluate((r) => window.__allayTest!.selectTemplate(r.id, r.version), { id: e!.id, version: e!.version });
       await upToDate(page);
-      for (const preset of PRESETS) {
+      for (const preset of EXPORT_PRESETS) {
         const run = async <T>(command: string, input: unknown) => {
           const r = await page.evaluate(({ command, input }) => window.__allayTest!.dispatch(command, input), { command, input });
           expect(r.ok, JSON.stringify(r)).toBe(true);
           return (r as { output: T }).output;
         };
         const { taskId } = await run<{ taskId: string }>('exportTask.start', { preset, quality: 'standard' });
+        await reviewFixtureTaskAudio(page, taskId);
         type Task = { status: string; error: unknown; result: { path: string; frames: number } | null };
         await expect.poll(async () => (await run<Task>('exportTask.get', { taskId })).status, { timeout: 80_000 }).toMatch(/^(done|failed|canceled)$/);
         const task = await run<Task>('exportTask.get', { taskId });

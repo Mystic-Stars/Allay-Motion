@@ -6,6 +6,7 @@ import type { LocalServiceHost } from '../../packages/host-api/src/index';
 import { discoverServices, LocalServices } from '../../apps/desktop/src/main/local-services';
 import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
 import { ServiceMessages, ServicesSchema } from '../../apps/desktop/src/shared/local-services';
+import type { ServiceActivity } from '../../apps/desktop/src/shared/service-activity';
 
 function fixture() {
   const labels = Object.fromEntries(Object.keys(ServiceMessages.shape.en.shape).map((key) => [key, key]));
@@ -15,6 +16,7 @@ function fixture() {
   const load = vi.fn(async () => ({ activate }));
   const entries = discoverServices({ '/fake/src/service.json': messages }, { '/fake/src/service.ts': load });
   const host = {
+    activity: { enabled: vi.fn(() => false), send: vi.fn((_event: ServiceActivity) => undefined) },
     enabled: vi.fn(() => true), templateDev: vi.fn(() => true), confirm: vi.fn(async () => true), changed: vi.fn(), copy: vi.fn(async () => undefined),
     sdkMetadata: vi.fn(async () => ({ formatVersion: 1 as const, members: [], easings: [] })),
     animation: vi.fn(async ({ action }: LocalAnimationRequest): Promise<AnimationResult> => (action === 'describe' ? { target: 'a@', title: 'Mine' } : { ok: true })),
@@ -25,6 +27,66 @@ function fixture() {
 }
 
 describe('T-DEV-4 主进程可选服务', () => {
+  it('T-MCP-TRACE 只展示已连接客户端的调用，默认关闭；开启显示不授权、不显示任意工具名或参数', async () => {
+    const { manager, host, activate, status } = fixture();
+    await manager.act('fake', 'start');
+    const client = activate.mock.calls[0]![0];
+    host.activity.enabled.mockReturnValue(true);
+    expect(client.beginTool!('get_animation')).toBeUndefined();
+    client.connected();
+    host.activity.enabled.mockReturnValue(false);
+    expect(client.beginTool!('get_animation')).toBeUndefined();
+    expect(host.activity.send).not.toHaveBeenCalled();
+    host.activity.enabled.mockReturnValue(true);
+    const end = client.beginTool!('untrusted-content')!;
+    end('denied');
+    end('ok');
+    expect(status()).toBe('connected');
+    expect(await client.animation!({ name: 'get_editor_state', args: {} })).toEqual({ error: 'inactive' });
+    expect(host.activity.send.mock.calls.map(([e]) => e)).toEqual([
+      { type: 'call', service: 'fake', sequence: 1, tool: 'unknown', phase: 'running' },
+      { type: 'call', service: 'fake', sequence: 1, tool: 'unknown', phase: 'denied' },
+    ]);
+    await manager.act('fake', 'grant');
+    const done = client.beginTool!('edit_layers')!;
+    await client.animation!({ name: 'edit_layers', args: { revision: 0, operations: [
+      { op: 'add', layer: { id: 'private-layer', type: 'text', text: 'private text' } },
+      { op: 'setKey', id: 'private-layer', prop: 'x', t: 0, v: 10 },
+    ] } });
+    done('ok');
+    expect(host.activity.send).toHaveBeenCalledTimes(4);
+    expect(host.activity.send).toHaveBeenLastCalledWith({
+      type: 'call', service: 'fake', sequence: 2, tool: 'edit_layers', phase: 'ok', detail: { kind: 'timeline', keyAt: 0 },
+    });
+    expect(JSON.stringify(host.activity.send.mock.calls)).not.toMatch(/untrusted|private|revision|connection|grant/);
+    manager.stopAll();
+  });
+
+  it('T-MCP-TRACE 断开就清空，跨重连或关闭后迟到的调用不重现，通知失败不影响授权', async () => {
+    const { manager, host, activate, status } = fixture();
+    host.activity.enabled.mockReturnValue(true);
+    await manager.act('fake', 'start');
+    const client = activate.mock.calls[0]![0];
+    client.connected();
+    const old = client.beginTool!('get_editor_state')!;
+    client.disconnected();
+    client.connected();
+    old('ok');
+    expect(host.activity.send).toHaveBeenCalledTimes(2);
+    expect(host.activity.send).toHaveBeenLastCalledWith({ type: 'clear', service: 'fake' });
+    await manager.act('fake', 'grant');
+    host.activity.send.mockImplementationOnce(() => { throw new Error('closed'); });
+    const current = client.beginTool!('seek_preview')!;
+    expect(await client.animation!({ name: 'seek_preview', args: { t: 0.5 } })).toEqual({ ok: true });
+    expect(status()).toBe('editing');
+    current('ok');
+    expect(host.activity.send).toHaveBeenLastCalledWith({ type: 'call', tool: 'seek_preview', service: 'fake', sequence: 2, phase: 'ok' });
+    const late = client.beginTool!('get_animation')!;
+    manager.stopAll();
+    late('failed');
+    expect(host.activity.send).toHaveBeenLastCalledWith({ type: 'clear', service: 'fake' });
+  });
+
   it('实际构建按目录发现，整个目录移除、缺入口或缺说明时没有服务', async () => {
     const root = join(import.meta.dirname, '../../packages/optional');
     const expected = existsSync(root) ? readdirSync(root).filter((id) => ['service.json', 'service.ts'].every((file) => existsSync(join(root, id, 'src', file)))) : [];

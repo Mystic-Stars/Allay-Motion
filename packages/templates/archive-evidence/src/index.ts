@@ -6,7 +6,7 @@ import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit'
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { CUES, pose, projectionAt, SEG } from './layout';
 
-// 桌面与纸面分开反投影，图片、笔触和图注共用纸面坐标。K3 接入前只接静态图片。
+// 桌面与纸面分开反投影，媒体、笔触和图注共用纸面坐标。
 const FRAGMENT = `
 ${GLSL_COMMON}
 varying vec2 vPos;
@@ -88,7 +88,8 @@ const template: TemplateModule = {
   async setup(ctx) {
     const { params, THREE, stage } = ctx;
     const clock = recipeClock(ctx, SEG);
-    const photo = await loadImage(ctx, params.image);
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    const photo = video ?? await loadImage(ctx, params.image);
     const wood = await loadImage(ctx, params.wood);
     const caption = str(params.caption, '').trim();
     const bmp = ctx.text.rasterize({ text: caption || ' ', font: fontOf(params.font), size: 2, cells: 2 });
@@ -117,6 +118,7 @@ const template: TemplateModule = {
         const { visible, f } = clock.sample(t);
         const p = pose(f);
         layer.mesh.visible = visible;
+        if (visible) video?.sample(t);
         const center = (p.top + p.bottom) / 2;
         u.sheet.value = [center + (p.top - center) * u.zoom.value, center + (p.bottom - center) * u.zoom.value, p.width, p.slope];
         u.limits.value = [p.upper, p.lower, p.upperSlope, p.lowerSlope];

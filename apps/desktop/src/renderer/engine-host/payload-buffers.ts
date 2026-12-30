@@ -14,7 +14,9 @@ export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
   else if (payload.kind === 'vector') views.push(payload.data);
   else if (payload.kind === 'structure') {
     const blocks = (payload.data as { blocks?: unknown } | null)?.blocks;
+    const biomes = (payload.data as { biomes?: { cells?: unknown } } | null)?.biomes?.cells;
     if (ArrayBuffer.isView(blocks)) views.push(blocks);
+    if (ArrayBuffer.isView(biomes)) views.push(biomes);
   }
   else if (payload.kind === 'model') for (const image of payload.images) views.push(image.data);
   // 'sound'（音效变体表）是普通对象，没有可转移的缓冲

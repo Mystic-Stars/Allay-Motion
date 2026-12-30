@@ -1,13 +1,13 @@
 // 模型库（docs/model-editor.md）：userData/models/<id>/ 里一份 model.bbmodel 原文件和 meta.json。
 // ID 是随机的，换内容（重新导入、以后在编辑器里保存）时不变，工程和动画只记 ID。
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { basename, extname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
 import { decodePng, MAX_MODEL_BYTES, ModelFileError, parseBbmodel, readPngHeader, type ParsedModel } from '@allay/assets';
 import { z } from 'zod';
-import { MAX_MODELS, ModelIdSchema, ModelNameSchema, UserModelInfoSchema, type ImportModelResult, type UserModelInfo } from '../../shared/models';
+import { MAX_MODELS, MODEL_REVIEW_MS, ModelIdSchema, ModelNameSchema, UserModelInfoSchema, type ImportModelResult, type UserModelInfo, type ModelReplacementDecision, type ModelReplacementPreview, type ModelReplacementRequest, type ModelReplacementResult } from '../../shared/models';
 import { MoveGate, replaceByRename, replaceDir } from '../atomic-write';
 import { writeJsonAtomic } from '../settings-store';
 import { readBounded } from './png-file';
@@ -18,7 +18,7 @@ const inflateAsync = promisify(inflate);
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /** 读、校验，把每张贴图真的解一遍：解压量按声明的尺寸封顶，坏图在入库前就说清楚是哪张 */
-async function inspect(bytes: Buffer): Promise<ParsedModel> {
+export async function inspectModelFile(bytes: Buffer): Promise<ParsedModel> {
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -39,7 +39,8 @@ async function inspect(bytes: Buffer): Promise<ParsedModel> {
   return model;
 }
 
-const failure = (error: unknown): ImportModelResult =>
+type ImportFailure = Extract<ImportModelResult, { ok: false }>;
+const failure = (error: unknown): ImportFailure =>
   error instanceof ModelFileError ? { ok: false, error: error.code, detail: error.detail.slice(0, 500) } : { ok: false, error: 'write-failed', detail: '' };
 
 export class UserModelStore {
@@ -47,6 +48,11 @@ export class UserModelStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly gate = new MoveGate();
   private expendable: readonly string[] = [];
+  private pending?: {
+    request: ModelReplacementRequest; ticket: string; originalHash: string | null;
+    path: string; name: string; candidateHash: string; expiresAt: number; timer: NodeJS.Timeout;
+  } | undefined;
+  private reviewGeneration = 0;
 
   constructor(userData: string, private readonly changed: (ids: [string]) => void = () => undefined) {
     this.dir = join(userData, 'models');
@@ -108,7 +114,7 @@ export class UserModelStore {
     return bytes && sha256(bytes) === info.hash ? new Uint8Array(bytes) : null;
   }
 
-  private async load(src: string): Promise<{ bytes: Buffer; model: ParsedModel } | ImportModelResult> {
+  private async load(src: string): Promise<{ bytes: Buffer; model: ParsedModel } | ImportFailure> {
     let bytes: Buffer | null;
     try {
       bytes = await readBounded(src, MAX_MODEL_BYTES);
@@ -117,7 +123,7 @@ export class UserModelStore {
     }
     if (!bytes) return { ok: false, error: 'too-large', detail: `> ${MAX_MODEL_BYTES / 1024 / 1024} MB` };
     try {
-      return { bytes, model: await inspect(bytes) };
+      return { bytes, model: await inspectModelFile(bytes) };
     } catch (error) {
       return failure(error);
     }
@@ -128,7 +134,7 @@ export class UserModelStore {
     return this.serial(async () => {
       const bytes = Buffer.from(data);
       try {
-        return await this.add(ModelNameSchema.parse(name), { bytes, model: await inspect(bytes) });
+        return await this.add(ModelNameSchema.parse(name), { bytes, model: await inspectModelFile(bytes) });
       } catch (error) {
         return failure(error);
       }
@@ -149,6 +155,64 @@ export class UserModelStore {
       const file = await this.load(src);
       if (!('bytes' in file)) return file;
       return this.add(basename(src, extname(src)).trim().slice(0, 200).trim() || 'model', file);
+    });
+  }
+
+  /** 一个窗口只保留一张比较票据，不能把上一张文件的确认用在下一张上。 */
+  discardReplacement(): void {
+    this.reviewGeneration++;
+    if (this.pending) clearTimeout(this.pending.timer);
+    this.pending = undefined;
+  }
+
+  /** 路径仅来自文件对话框。预览返回模型副本，不创建新库条目，也不保留大块字节。 */
+  previewReplacement(request: ModelReplacementRequest, selected: string): Promise<ModelReplacementPreview> {
+    this.discardReplacement();
+    const generation = this.reviewGeneration;
+    return this.serial(async (): Promise<ModelReplacementPreview> => {
+      const path = await realpath(selected).catch(() => null);
+      if (!path || !(await lstat(path).catch(() => null))?.isFile()) return { ok: false, error: 'unreadable', detail: '' };
+      const candidate = await this.load(path);
+      if (!('bytes' in candidate)) return candidate;
+      const original = await this.open(request.id).catch(() => null);
+      if (generation !== this.reviewGeneration) return { canceled: true };
+      const originalHash = original ? sha256(original) : null;
+      const candidateHash = sha256(candidate.bytes);
+      const name = basename(selected, extname(selected)).trim().slice(0, 200).trim() || 'model';
+      const ticket = randomUUID();
+      const timer = setTimeout(() => {
+        if (this.pending?.ticket === ticket) this.discardReplacement();
+      }, MODEL_REVIEW_MS);
+      timer.unref();
+      this.pending = { request: { ...request }, ticket, originalHash, candidateHash, name, path, expiresAt: Date.now() + MODEL_REVIEW_MS, timer };
+      return { ok: true, ticket, originalHash, candidateHash, name, bytes: new Uint8Array(candidate.bytes) };
+    });
+  }
+
+  /** 票据只用一次。重新核对之前读取的源文件和当前库内容，写入已验证的副本。 */
+  decideReplacement(decision: ModelReplacementDecision): Promise<ModelReplacementResult> {
+    const stale = { ok: false, error: 'stale' } as const;
+    const plan = this.pending;
+    if (!plan || plan.ticket !== decision.ticket) return Promise.resolve(stale);
+    this.discardReplacement();
+    if (decision.scope === 'cancel') return Promise.resolve({ canceled: true });
+    const { id, epoch, revision } = plan.request;
+    if (id !== decision.id || epoch !== decision.epoch || revision !== decision.revision) return Promise.resolve(stale);
+    const generation = this.reviewGeneration;
+    return this.serial(async (): Promise<ModelReplacementResult> => {
+      if (Date.now() >= plan.expiresAt || generation !== this.reviewGeneration) return stale;
+      const path = await realpath(plan.path).catch(() => null);
+      if (!path || relative(plan.path, path) !== '' || !(await lstat(path).catch(() => null))?.isFile()) return stale;
+      const candidate = await this.load(path);
+      if (!('bytes' in candidate) || sha256(candidate.bytes) !== plan.candidateHash) return stale;
+      const original = await this.open(id).catch(() => null);
+      if ((original ? sha256(original) : null) !== plan.originalHash) return stale;
+      if (Date.now() >= plan.expiresAt || generation !== this.reviewGeneration) return stale;
+      if (decision.scope === 'project') return this.add(plan.name, candidate);
+      if (!decision.confirmShared || !original) return stale;
+      const old = await this.info(id);
+      if (!old || old.hash !== plan.originalHash || generation !== this.reviewGeneration) return stale;
+      return this.write(old, candidate);
     });
   }
 
@@ -213,6 +277,7 @@ export class UserModelStore {
   }
 
   async close(): Promise<void> {
+    this.discardReplacement();
     for (const id of this.expendable) await this.remove(id).catch(() => false);
   }
 

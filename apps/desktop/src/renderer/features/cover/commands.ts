@@ -21,6 +21,7 @@ import { confirmDiscard } from '../project/actions';
 import { previewEngine } from '../preview/previewEngine';
 import { coverVanilla, placeLayout } from './layout-preview';
 import { selectCover } from './selection';
+import { CoverEditResult, CoverEditSchema, editCoverVersion } from './versions';
 
 const t = (key: string): string => i18next.t(key);
 
@@ -125,13 +126,24 @@ export function setCoverTimeToPlayhead(): boolean {
   const time = useTransportStore.getState().time;
   return editDoc((doc) => {
     if (!doc.cover) return;
-    doc.cover = { t: snapCoverTime(time, output.fps, docDuration(doc)) };
+    doc.cover.t = snapCoverTime(time, output.fps, docDuration(doc));
   });
 }
 
 const previewReady = () => usePreviewStore.getState().status.kind === 'ready' && useProjectStore.getState().template !== null;
 
 export const COVER_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    id: 'coverEditVersion',
+    titleKey: 'coverFlow.versions',
+    category: 'edit',
+    effect: 'write',
+    enabled: isCoverActive,
+    hideInPalette: true,
+    input: CoverEditSchema,
+    output: CoverEditResult,
+    run: editCoverVersion,
+  }),
   defineCommand({
     id: 'coverApplyLayout',
     titleKey: 'cover.library.apply',

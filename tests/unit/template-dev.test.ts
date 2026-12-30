@@ -6,7 +6,7 @@ import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TemplateWatcher, hashTemplateDir, isIgnoredTemplateFile, type TemplateChangeEvent } from '../../apps/desktop/src/main/templates/dev-watcher';
 import { annotateBundledTemplate, TemplateDevService } from '../../apps/desktop/src/main/templates/dev-service';
 import { TEMPLATE_API_DTS } from '../../apps/desktop/src/main/templates/template-api-dts';
@@ -15,7 +15,7 @@ import { TEMPLATE_JSCONFIG, templateJsconfigText } from '../../apps/desktop/src/
 import type { TemplateDevChange } from '../../apps/desktop/src/shared/templates';
 import { analyzeTemplateCode } from '../../apps/desktop/src/shared/template-code';
 import { templateDirs } from '../../scripts/build-templates';
-import { BASE_CODE, baseManifest, buildBuiltins, log, makeService } from './helpers/template-fixtures';
+import { BASE_CODE, baseManifest, basePackage, buildBuiltins, log, makeService, writePackage } from './helpers/template-fixtures';
 
 const DEBOUNCE = 60;
 /** 文件系统事件的到达和防抖都需要时间：等到“安静”之后再判断 */
@@ -38,6 +38,26 @@ function writeTemplate(root: string, id: string, version: string, code = BASE_CO
   writeFileSync(join(dir, 'template.js'), code);
   return dir;
 }
+
+it('H10 直接监视系统临时目录下的模板，长路径的修改能触发同一模板的事件', async () => {
+  // Windows 运行器的 tmpdir() 可能包含 8.3 短名，这里保留传给服务的原始拼写。
+  const root = mkdtempSync(join(tmpdir(), 'allay-watch-path-'));
+  const watcher = new TemplateWatcher({ root, log, debounceMs: DEBOUNCE });
+  try {
+    const dir = writeTemplate(root, 'user.test.a', '1.0.0');
+    const events: TemplateChangeEvent[] = [];
+    watcher.onChange((e) => events.push(e));
+    await watcher.start();
+    const canonical = realpathSync.native(dir);
+    writeFileSync(join(canonical, 'template.js'), `${BASE_CODE}\n// edited\n`);
+    const change = await waitFor(() => events[0]);
+    expect(change).toMatchObject({ id: 'user.test.a', version: '1.0.0', change: 'changed', hash: await hashTemplateDir(canonical) });
+    expect(await watcher.resolveDir('user.test.a', '1.0.0')).toBe(canonical);
+  } finally {
+    watcher.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 describe('H10 模板目录的监视服务', () => {
   let base: string;
@@ -136,6 +156,31 @@ describe('H10 模板目录的监视服务', () => {
     writeFileSync(join(root, 'user.test.a', '1.0.0', 'template.js'), `${BASE_CODE}\n// by the user\n`);
     await waitFor(() => events[0]);
     expect(events[0]).toMatchObject({ change: 'changed' });
+  });
+
+  it('T-DEV-2 目录核对尚未返回时，应用完成同版本重装，不能再用旧结果报告删除', async () => {
+    const id = 'user.test.a';
+    const version = '1.0.0';
+    const dir = join(root, id, version);
+    const resolve = watcher.resolveDir.bind(watcher);
+    let reinstalled = false;
+    const resolving = vi.spyOn(watcher, 'resolveDir').mockImplementationOnce(async () => {
+      const found = await resolve(id, version);
+      await watcher.ownWrite(id, version, async () => {
+        writeTemplate(root, id, version);
+      });
+      reinstalled = true;
+      return found;
+    });
+    try {
+      rmSync(dir, { recursive: true });
+      await waitFor(() => reinstalled || undefined);
+      await settle();
+      expect(events).toEqual([]);
+      expect(watcher.hashOf(id, version)).toBe(await hashTemplateDir(dir));
+    } finally {
+      resolving.mockRestore();
+    }
   });
 
   it('目录外的路径被拒绝：非法的 id 和版本、穿越、指向目录外的目录联接', async () => {
@@ -275,6 +320,42 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
     expect(await svc.readAsset({ id: r.entry.id, version: '1.0.0' }, 'image-pic.png')).not.toBeNull();
   });
 
+  it('T-MEDIA-6 本机图转模板、重新编辑并另存新模板，原模板卸载后副本仍能取图', async () => {
+    const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
+    const { encodePng } = await import('../../scripts/mascot-bake/png');
+    const image = join(base, 'channel.png');
+    const bytes = encodePng({ width: 4, height: 4, data: new Uint8Array(64).fill(240) });
+    writeFileSync(image, bytes);
+    const file = 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const doc = AnimationDocSchema.parse({ ...newAnimationDoc('Logo'), layers: [{ type: 'image', id: 'logo', image: file, name: 'Logo', props: {} }] });
+    const first = await dev.createFromAnimation(serializeAnimation(doc), () => image);
+    if (!first.ok) throw new Error(first.error);
+    const source = { id: first.entry.id, version: first.entry.version };
+    const loaded = await dev.readAnimation(source);
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(await dev.createFromAnimation(loaded.text)).toMatchObject({ ok: false, error: 'invalid' });
+    const copy = await dev.createFromAnimation(loaded.text, undefined, source);
+    if (!copy.ok) throw new Error(copy.error);
+    expect(copy.entry.id).not.toBe(source.id);
+    expect(await svc.remove(source.id, source.version)).toBe(true);
+    const next = { id: copy.entry.id, version: copy.entry.version };
+    expect(await dev.readAnimation(next)).toMatchObject({ ok: true, inSync: true, text: loaded.text });
+    expect(Buffer.from((await svc.readAsset(next, 'image-logo.png'))!)).toEqual(Buffer.from(bytes));
+  });
+
+  it('T-MEDIA-13 公开模板不读或带出封面其他构图版本的私人图片', async () => {
+    const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
+    const scene = { ...newAnimationDoc('Private'), cover: { t: 0 } };
+    const hidden = { ...scene, layers: [{ id: 'pic', name: 'P', type: 'image', image: 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301', props: {} }] };
+    const doc = AnimationDocSchema.parse({ ...scene, cover: { t: 0, versions: [{ id: 'v1', name: 'Other', width: 640, height: 360, fps: 30, doc: hidden }] } });
+    const result = await dev.createFromAnimation(serializeAnimation(doc), () => { throw new Error('不应读取其他版本的图'); });
+    if (!result.ok) throw new Error(result.error);
+    const dir = svc.userTemplateDir(result.entry.id, result.entry.version)!;
+    expect(existsSync(join(dir, 'assets'))).toBe(false);
+    expect(readFileSync(join(dir, 'animation.json'), 'utf8')).not.toContain('versions');
+    expect(readFileSync(join(dir, 'template.js'), 'utf8')).not.toContain('3f2504e0');
+  });
+
   it('更新时有文件正被读取：读完就更新成功；一直占着就报 io，三个文件和图片都是原来的，日志有错误码、没有路径', async () => {
     const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
     const warned: unknown[] = [];
@@ -382,6 +463,60 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
     expect(await dev.copyBuiltin({ id: r.entry.id, version: '1.0.0' })).toEqual({ ok: false, error: 'not-builtin' });
   });
 
+  it('T-DEV-2 连续原子保存：排队中的清单与该次扫描的哈希相配，不能混入下一次保存的文件', async () => {
+    const copied = await dev.copyBuiltin({ id: 'allay.builtin.block-wipe', version: '1.0.0' });
+    if (!copied.ok) throw new Error(copied.error);
+    const { id, version } = copied.entry;
+    const dir = svc.userTemplateDir(id, version)!;
+    const file = join(dir, 'manifest.json');
+    const save = (name: string) => {
+      const bytes = Buffer.from(JSON.stringify({ ...copied.entry.manifest, name }));
+      writeFileSync(file + '.tmp', bytes);
+      renameSync(file + '.tmp', file);
+      return bytes;
+    };
+    const manifest = save('First');
+    const hash = (await hashTemplateDir(dir))!;
+    save('Second');
+    const first = await svc.refreshUser(id, version, { scan: { hash, manifest, hasScript: true }, isCurrent: () => true });
+    expect(first).toMatchObject({ manifest: { name: 'First' }, contentHash: hash.slice(0, 16) });
+    const second = await svc.refreshUser(id, version);
+    expect(second?.manifest.name).toBe('Second');
+    expect(second?.contentHash).not.toBe(first?.contentHash);
+    expect(await svc.refreshUser(id, version, { scan: { hash, manifest, hasScript: false }, isCurrent: () => true })).toBeNull();
+  });
+
+  it.each(['changed', 'removed'] as const)('T-DEV-2 同版本覆盖安装排在外部 %s 的刷新之前，旧事件不能回写或发给界面', async (change) => {
+    const copied = await dev.copyBuiltin({ id: 'allay.builtin.block-wipe', version: '1.0.0' });
+    if (!copied.ok) throw new Error(copied.error);
+    const { id, version } = copied.entry;
+    const dir = svc.userTemplateDir(id, version)!;
+    const staged = await svc.stage(writePackage(join(userData, 'new.zip'), basePackage({ id, version, name: 'New' })));
+    if (staged.canceled) throw new Error('不应取消测试模板的安装');
+    if (!staged.ok) throw new Error(staged.error.detail);
+    expect(staged.replaces).toBe(true);
+    dev.close();
+    const watcher = new TemplateWatcher({ root: join(userData, 'templates'), log, debounceMs: DEBOUNCE });
+    // 两个监听器在同一轮分发里依次入队，稳定复现安装已经排队、刷新拿到旧扫描的顺序。
+    let install: ReturnType<TemplateService['commit']> | undefined;
+    watcher.onChange((event) => {
+      if (event.id === id && event.change === change && !install) install = svc.commit(staged.stagingId, { warnings: [] });
+    });
+    dev = new TemplateDevService({ templates: svc, watcher, templateApiDts: TEMPLATE_API_DTS, openFolder: async () => '', log });
+    dev.onChange((e) => changes.push(e));
+    await dev.start();
+    const file = join(dir, 'manifest.json');
+    if (change === 'removed') rmSync(file);
+    else writeFileSync(file, JSON.stringify({ ...copied.entry.manifest, name: 'Old' }));
+    const result = await waitFor(() => install);
+    if (!result.ok) throw new Error(result.error.detail);
+    // 暂存项已经提交，取消它不再改动文件。等这一步结束，前面排队的刷新也已执行。
+    await svc.cancel(staged.stagingId);
+    expect(svc.list().find((e) => e.id === id && e.version === version)).toEqual(result.entry);
+    expect(await svc.archiveHash(id, version)).toBe(await hashTemplateDir(dir));
+    expect(changes).toEqual([]);
+  });
+
   it('外部改动：模板服务按新内容刷新，再通知；manifest 坏了时 valid 为 false 并从列表移除', async () => {
     const r = await dev.copyBuiltin({ id: 'allay.builtin.block-wipe', version: '1.0.0' });
     if (!r.ok) throw new Error(r.error);
@@ -390,6 +525,7 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, name: 'renamed outside' }));
     await waitFor(() => changes[0]);
     expect(changes[0]).toMatchObject({ id: r.entry.id, version: '1.0.0', change: 'changed', valid: true });
+    expect(Object.keys(changes[0]!).sort()).toEqual(['change', 'hash', 'id', 'valid', 'version']);
     expect(svc.list().find((e) => e.id === r.entry.id)?.manifest.name).toBe('renamed outside');
 
     writeFileSync(join(dir, 'manifest.json'), '{ not json');

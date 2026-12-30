@@ -670,7 +670,7 @@ export class ShaderRenderer {
     const { constants: c } = pack;
     this.blended = false;
     const frame = this.frame = packView(camera, draws);
-    const sky = skyAt(t, frame, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 160), [plane(c.shadowNearPlane, SHADOW_PLANES[0], -frame.far), plane(c.shadowFarPlane, SHADOW_PLANES[1], frame.far)]);
+    const sky = skyAt(t, frame, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 160), [plane(c.shadowNearPlane, SHADOW_PLANES[0], -frame.far), plane(c.shadowFarPlane, SHADOW_PLANES[1], frame.far)], pack.dimension);
     this.shadowRotation = sky.shadowView;
     this.shadowView = new THREE.Matrix4().multiplyMatrices(sky.shadowView, new THREE.Matrix4().makeTranslation(-frame.eye.x, -frame.eye.y, -frame.eye.z));
     const lamps = this.geometry.lamps(draws, new THREE.Matrix4().multiplyMatrices(frame.view, new THREE.Matrix4().makeScale(frame.scale, frame.scale, frame.scale)), new THREE.Vector3(0, 0, -frame.focus), points);
@@ -683,7 +683,7 @@ export class ShaderRenderer {
       amLampPosition: sky.values.amLightPosition, amLampLevel: sky.values.amLightLevel, amWarp: frame.warp, amLamps: lamps,
       [FOG_UNIFORMS.color]: [...sky.values.fogColor, 1], [FOG_UNIFORMS.start]: frame.far * 0.75,
       [FOG_UNIFORMS.end]: frame.far, [FOG_UNIFORMS.density]: 0, fogStart: frame.far * 0.75, fogEnd: frame.far, fogMode: 9729, fogShape: 0, renderStage: 0,
-      amAdapt: remaining ? ADAPT : 0, frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining + this.sample, rainStrength: 0, wetness: 0,
+      amAdapt: remaining ? ADAPT : 0, frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining + this.sample,
       viewWidth: width, viewHeight: height, aspectRatio: width / height, near: 0.05, far: frame.far, screenBrightness: 1,
       [CAMERA_POSITION_UNIFORM]: cameraPosition, previousCameraPosition: cameraPosition,
       cameraPositionInt: whole, previousCameraPositionInt: whole, cameraPositionFract: fract, previousCameraPositionFract: fract, chunkOffset: [0, 0, 0],
@@ -743,7 +743,9 @@ export class ShaderRenderer {
       });
       if (this.opaque) {
         this.sky ??= new Sky(256);
-        for (const part of this.sky.parts(sky.values.skyColor, sky.values.fogColor, sky.angle, sky.values.moonPhase, pack.config.properties)) this.drawSky(part, sky.celestial);
+        for (const part of this.sky.parts(sky.values.skyColor, sky.values.fogColor, sky.angle, sky.values.moonPhase, pack.config.properties)) {
+          if (pack.dimension === 'overworld' || part.stage === 'SKY') this.drawSky(part, sky.celestial);
+        }
       } else if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
       for (const draw of visible) if (draw.info.layer !== 'water') this.draw(draw, false);
       this.copyDepth(b.depth);

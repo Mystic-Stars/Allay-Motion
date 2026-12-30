@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DevModeIndicator } from '../features/dev/devMode';
 import { LocalServiceIndicator } from '../features/dev/localServices';
 import { DevWatchStatus } from '../features/preview/DevWatchStatus';
+import { flushRecovery, useRecoveryStatus } from '../features/project/recovery';
 import { usePreviewStore } from '../stores/previewStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useResourceStore } from '../stores/resourceStore';
@@ -43,6 +44,7 @@ function useAssetSummary(): string | null {
 export function StatusBar() {
   const { t, i18n } = useTranslation();
   const status = useStatus();
+  const recoveryFailed = useRecoveryStatus((s) => s.failed);
   const assets = useAssetSummary();
   const template = useProjectStore((s) => s.template);
   const params = useProjectStore((s) => s.params);
@@ -57,6 +59,14 @@ export function StatusBar() {
         {status.icon}
         {status.text}
       </span>
+      {recoveryFailed && (
+        <span role="alert" className="flex shrink-0 items-center gap-1 text-danger">
+          <WarningCircle size={ICON.sm} />
+          <button type="button" className="underline" onClick={() => void flushRecovery()} data-testid="recovery-retry">
+            {t('saveFlow.retry')}
+          </button>
+        </span>
+      )}
       <DevModeIndicator />
       <LocalServiceIndicator />
       {assets && <span className="truncate">{assets}</span>}

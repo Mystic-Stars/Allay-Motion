@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { reviewFixtureTaskAudio, startFixtureExport } from './export-audio';
 import { decodeAllRgba, probe, processAlive } from '../export/ffmpeg';
 import { frameCount } from '../../packages/engine/src/frames';
 import { ROOT, SOFTWARE_TIMEOUT_FACTOR, launchApp, makeUserDataDir, readMainLog, removeUserDataDir, rendererOf, requirePinnedFfmpeg, type Launched, renderBoundTimeout } from './helpers';
@@ -102,6 +103,7 @@ test.describe('六个内置模板：1080p60 标准画质导出', () => {
 
       const started = Date.now();
       const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'prores4444', quality: 'standard' });
+      await reviewFixtureTaskAudio(page, taskId);
       const task = await waitTask(page, taskId, 90_000 * slow);
       const seconds = (Date.now() - started) / 1000;
       expect(task.status, JSON.stringify(task.error)).toBe('done');
@@ -156,7 +158,7 @@ test.describe('导出对话框与任务', () => {
         await card.click();
         await expect(card.locator('input')).toBeChecked();
         const started = Date.now();
-        await page.getByTestId('export-start').click();
+        await startFixtureExport(page);
         const result = page.getByTestId('export-result');
         // 测试时限在 launchApp 里已按软件渲染放宽；等这一次导出结束的时限同样放宽（判定不变，docs/decisions.md M8）
         await expect(result).toHaveAttribute('data-kind', 'done', { timeout: 60_000 * (software ? SOFTWARE_TIMEOUT_FACTOR : 1) });
@@ -246,6 +248,7 @@ test.describe('导出对话框与任务', () => {
       // 在第 5 帧停住，对话框关着时启动
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(5));
       const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'webm-vp9', quality: 'draft', fileName: 'from-command' });
+      await reviewFixtureTaskAudio(page, taskId);
       await expect.poll(() => page.evaluate(() => window.__allayTest!.exportPausedAt()), { timeout: 30_000 }).toBe(5);
       const mid = await command<Snapshot>(page, 'exportTask.get', { taskId });
       expect(mid).toMatchObject({ id: taskId, status: 'rendering', written: 5, total: 67, result: null, error: null });
@@ -276,7 +279,7 @@ test.describe('导出对话框与任务', () => {
       await expect(page.getByTestId('export-dialog')).toHaveAttribute('data-page', 'settings');
       await page.getByTestId('export-preset-prores4444').click();
       await page.getByTestId('export-quality-draft').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       expect(await command(page, 'exportTask.get', { taskId: '00000000-0000-4000-8000-000000000000' })).toBeNull();
       const path = (await page.getByTestId('export-path').textContent())!;
@@ -288,7 +291,7 @@ test.describe('导出对话框与任务', () => {
     }
   });
 
-  test('H.264 编码器全部失败：绿幕 MP4 禁用并说明原因；设置里“重新检测”可用；结果缓存在设置里', async () => {
+  test('H.264 编码器全部失败：绿幕和成片 MP4 禁用并说明原因；设置里“重新检测”可用；结果缓存在设置里', async () => {
     const dir = makeUserDataDir();
     // h264_vaapi 在 Windows 上一定打不开；allay_bogus 不在 -encoders 里
     const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: join(dir, 'exports'), ALLAY_FFMPEG: requirePinnedFfmpeg(), ALLAY_E2E_H264: 'allay_bogus,h264_vaapi' });
@@ -296,22 +299,26 @@ test.describe('导出对话框与任务', () => {
       const msg = await messages(page);
       await waitReady(page);
       await page.getByTestId('topbar-export').click();
-      const card = page.getByTestId('export-preset-greenscreen-mp4');
-      await expect(card).toHaveAttribute('data-state', 'no-h264', { timeout: 30_000 });
-      await expect(card.locator('input')).toBeDisabled();
-      await expect(page.getByTestId('export-preset-greenscreen-mp4-reason')).toHaveText(msg.export.blockers.noH264!);
+      for (const p of ['greenscreen-mp4', 'opaque-mp4']) {
+        const card = page.getByTestId(`export-preset-${p}`);
+        await expect(card).toHaveAttribute('data-state', 'no-h264', { timeout: 30_000 });
+        await expect(card.locator('input')).toBeDisabled();
+        await expect(page.getByTestId(`export-preset-${p}-reason`)).toHaveText(msg.export.blockers.noH264!);
+      }
       // 其他预设不受影响
       await expect(page.getByTestId('export-preset-webm-vp9')).toHaveAttribute('data-state', 'ok');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('export-dialog')).toHaveCount(0);
 
-      // 顶栏的格式下拉：四个都列出，绿幕置灰并说明
+      // 顶栏的格式下拉：全部列出，两个 MP4 都置灰并说明
       await page.getByTestId('topbar-export-format').click();
       for (const p of ['prores4444', 'png-sequence', 'webm-vp9']) await expect(page.getByTestId(`topbar-export-${p}`)).toHaveAttribute('data-state', 'ok');
-      const item = page.getByTestId('topbar-export-greenscreen-mp4');
-      await expect(item).toHaveAttribute('data-state', 'no-h264');
-      await expect(item).toHaveAttribute('data-disabled', '');
-      await expect(item).toContainText(msg.export.blockers.noH264!);
+      for (const p of ['greenscreen-mp4', 'opaque-mp4']) {
+        const item = page.getByTestId(`topbar-export-${p}`);
+        await expect(item).toHaveAttribute('data-state', 'no-h264');
+        await expect(item).toHaveAttribute('data-disabled', '');
+        await expect(item).toContainText(msg.export.blockers.noH264!);
+      }
       await page.keyboard.press('Escape');
 
       // 结果连同 FFmpeg 版本缓存在设置里
@@ -332,6 +339,53 @@ test.describe('导出对话框与任务', () => {
       await page.getByTestId('redetect-encoders').click();
       await expect.poll(() => (readMainLog(dir).match(/h264 encoders probed/g) ?? []).length).toBe(2);
       await expect(page.getByTestId('redetect-encoders')).toBeEnabled();
+    } finally {
+      await app.close();
+      removeUserDataDir(dir);
+    }
+  });
+
+  test('T-EXP-MP4 切换到成片后，绿幕底色不影响首末帧，画面正常并带 BT.709 标记', async () => {
+    test.setTimeout(120_000);
+    const dir = makeUserDataDir();
+    const out = join(dir, 'exports');
+    mkdirSync(out);
+    const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+    try {
+      await waitReady(page);
+      await page.getByTestId('topbar-export').click();
+      const card = page.getByTestId('export-preset-opaque-mp4');
+      await expect(card).toHaveAttribute('data-state', 'ok', { timeout: 30_000 });
+      await page.getByTestId('export-preset-greenscreen-mp4').click();
+      await page.getByTestId('export-key-blue').click();
+      await card.click();
+      await expect(page.getByTestId('export-key-hex')).toHaveCount(0);
+      await page.getByTestId('export-quality-draft').click();
+      await page.getByTestId('export-filename').fill('finished');
+      await startFixtureExport(page);
+      await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
+      const path = join(out, 'finished.mp4');
+      await expect(page.getByTestId('export-path')).toHaveText(path);
+      expect(probe(path, 'stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,nb_read_frames'))
+        .toMatchObject({ codec_name: 'h264', pix_fmt: 'yuv420p', r_frame_rate: '60/1', nb_read_frames: '67', ...TAGS });
+      const peaks: number[] = [];
+      let tailOver4 = 0;
+      const total = await decodeAllRgba(path, 1920 * 1080 * 4, (frame, i) => {
+        if (i !== 0 && i !== 33 && i !== 66) return;
+        let peak = 0;
+        for (let p = 0; p < frame.length; p += 4) {
+          const value = Math.max(frame[p]!, frame[p + 1]!, frame[p + 2]!);
+          peak = Math.max(peak, value);
+          if (i === 66 && value > 4) tailOver4++;
+        }
+        peaks.push(peak);
+      });
+      expect(total).toBe(67);
+      expect(peaks[0]).toBeLessThanOrEqual(4);
+      expect(peaks[1]).toBeGreaterThan(16);
+      expect(peaks[2]).toBeLessThanOrEqual(16);
+      expect(tailOver4 / (1920 * 1080)).toBeLessThan(0.001);
+      expect(readdirSync(out)).toEqual(['finished.mp4']);
     } finally {
       await app.close();
       removeUserDataDir(dir);
@@ -360,7 +414,7 @@ test.describe('导出对话框与任务', () => {
       await page.getByTestId('export-filename').fill('odd size');
       await expect(page.getByTestId('export-estimate')).toContainText(/^(最多约|Up to about) \d+(\.\d)? MB · \d+ (帧|frames)$/);
       await page.getByTestId('export-quality-draft').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       const path = (await page.getByTestId('export-path').textContent())!;
       expect(path).toBe(join(out, 'odd size.mp4'));
@@ -388,7 +442,7 @@ test.describe('导出对话框与任务', () => {
       }
       // 重名时不覆盖
       await page.getByTestId('export-again').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       await expect(page.getByTestId('export-path')).toHaveText(join(out, 'odd size (2).mp4'));
     } finally {
@@ -406,7 +460,7 @@ test.describe('导出对话框与任务', () => {
       const msg = await messages(page);
       await waitReady(page);
       await page.getByTestId('topbar-export').click();
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       const result = page.getByTestId('export-result');
       await expect(result).toHaveAttribute('data-code', 'output-not-writable', { timeout: 30_000 });
       await expect(result).toContainText(msg.export.errors.outputNotWritable!);
@@ -483,6 +537,7 @@ test('T-EXP-RENDER 渲染方式：开着光影才出现，估出总时长，高�
     await page.keyboard.press('Escape');
     // 选择留在工程里：命令不带 render 时照工程的来
     const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'png-sequence', quality: 'draft' });
+    await reviewFixtureTaskAudio(page, taskId);
     const task = await waitTask(page, taskId, 120_000);
     expect(task.status, JSON.stringify(task.error)).toBe('done');
     expect((task as Snapshot & { settings: { render: string } }).settings.render).toBe('high');

@@ -2,7 +2,7 @@
 // 框选：左键拖出范围；移动：左键拖、或任何时候按住中键、右键拖；滚轮缩放。
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { WorldBox } from '@allay/assets';
+import { BIOME_CLIMATES, BIOME_PRESETS, type WorldBox } from '@allay/assets';
 import { TILE_BLOCKS, type BadChunk, type WorldDimension, type WorldTile } from '../../../shared/worlds';
 import { currentStamp } from '../../stores/resourceStore';
 import { BlockColors, fallbackColor } from './block-info';
@@ -23,8 +23,10 @@ function blockColors(): BlockColors {
 }
 
 async function paint(tile: WorldTile): Promise<Drawn> {
-  const palette = await blockColors().get(tile.names);
+  const colors = blockColors();
+  const palette = await colors.get(tile.names);
   const rgb = tile.names.map((n) => palette.get(n) ?? fallbackColor(n));
+  const tints = tile.climates && tile.names.map((n) => colors.tint(n));
   const image = new OffscreenCanvas(TILE_BLOCKS, TILE_BLOCKS);
   const g = image.getContext('2d')!;
   const data = g.createImageData(TILE_BLOCKS, TILE_BLOCKS);
@@ -33,7 +35,12 @@ async function paint(tile: WorldTile): Promise<Drawn> {
     if (c === 0) continue;
     const north = i >= TILE_BLOCKS && tile.cells[i - TILE_BLOCKS] ? tile.heights[i - TILE_BLOCKS]! : tile.heights[i]!;
     const shade = tile.heights[i]! < north ? 0.8 : tile.heights[i]! > north ? 1.15 : 1;
-    for (let k = 0; k < 3; k++) data.data[i * 4 + k] = Math.min(255, rgb[c - 1]![k]! * shade);
+    const tint = tints?.[c - 1];
+    const climate = tint && tile.climates ? BIOME_PRESETS[tile.climates[i]! - 1] : undefined;
+    for (let k = 0; k < 3; k++) {
+      const ratio = climate && tint ? BIOME_CLIMATES[climate].colors[tint][k]! / BIOME_CLIMATES.plains.colors[tint][k]! : 1;
+      data.data[i * 4 + k] = Math.min(255, rgb[c - 1]![k]! * shade * ratio);
+    }
     data.data[i * 4 + 3] = 255;
   }
   g.putImageData(data, 0, 0);

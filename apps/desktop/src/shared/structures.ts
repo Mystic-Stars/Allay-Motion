@@ -1,5 +1,5 @@
 // 结构的 IPC 类型与入参校验（docs/structures.md 4.3）。
-import { BlockEntitiesSchema, validBlockEntityIndices, JIGSAW_AXIS, JIGSAW_DEPTH, JIGSAW_VOLUME, vanillaId, AIR, isSafeRelativePath, MAX_STRUCTURE_AXIS, MAX_STRUCTURE_PALETTE, MAX_STRUCTURE_VOLUME, parseBlockState, StructureIdSchema, StructureInventorySchema, USER_STRUCTURE_ID_RE, type StructureData, type StructureFormat, type StructureInventory } from '@allay/assets';
+import { BiomeGridSchema, validBiomeGrid, BlockEntitiesSchema, validBlockEntityIndices, JIGSAW_AXIS, JIGSAW_DEPTH, JIGSAW_VOLUME, vanillaId, AIR, isSafeRelativePath, MAX_STRUCTURE_AXIS, MAX_STRUCTURE_PALETTE, MAX_STRUCTURE_VOLUME, parseBlockState, StructureIdSchema, StructureInventorySchema, USER_STRUCTURE_ID_RE, type StructureData, type StructureFormat, type StructureInventory } from '@allay/assets';
 import { z } from 'zod';
 
 export { StructureIdSchema };
@@ -72,11 +72,13 @@ export const SaveStructureRequestSchema = z
     size: z.tuple([axis, axis, axis]),
     palette: z.array(z.string().min(1).max(4096)).min(1).max(MAX_STRUCTURE_PALETTE),
     blockEntities: BlockEntitiesSchema.optional(),
+    biomes: BiomeGridSchema.optional(),
     blocks: z.union([typed<Uint16Array>(Uint16Array), typed<Uint32Array>(Uint32Array)]),
     order: typed<Uint32Array>(Uint32Array).nullable(),
     dataVersion: z.int32().nonnegative().nullable(),
   })
   .refine(validBlockEntityIndices, { message: 'invalid block entity indices' })
+  .refine(validBiomeGrid, { message: 'invalid biome grid' })
   .refine((r) => r.size[0] * r.size[1] * r.size[2] <= MAX_STRUCTURE_VOLUME && r.blocks.length === r.size[0] * r.size[1] * r.size[2], { message: 'blocks length must equal volume' })
   .refine((r) => r.order === null || (r.order.length === r.blocks.length && r.order.length <= MAX_STRUCTURE_VOLUME && r.order.every((step) => step <= 0x7fffffff)), { message: 'invalid build order' })
   .refine((r) => r.palette[0] === AIR && r.palette.every((p) => parseBlockState(p) !== null), { message: 'bad palette' })

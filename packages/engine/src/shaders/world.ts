@@ -12,6 +12,13 @@ const HIGH_SAMPLES = 16;
 /** 高质量导出：有历史缓冲的包先画这么多遍 */
 const HIGH_WARMUP = 48;
 
+/** 工程可以覆盖天气；跟随图层时只从工程取群系和强度系数，不积累上一帧的湿度。 */
+export function sceneClimate(project: ShaderScene['climate'], animation: ShaderScene['climate']): ShaderScene['climate'] {
+  if (!project) return animation;
+  if (project.weather !== 'animation') return project;
+  return { biome: project.biome ?? animation?.biome, weather: animation?.weather ?? 'clear', strength: (animation?.strength ?? 0) * project.strength };
+}
+
 /** 试画让显卡重置时，浏览器会把主画面的上下文也一起丢掉，过一会儿自动恢复，Three 随后重新上传。要等它回来才能接着画 */
 async function restored(renderer: THREE.WebGLRenderer) {
   const gl = renderer.getContext();
@@ -105,7 +112,7 @@ export class ShaderWorld {
     }
     try {
       try {
-        this.pack = prepare(shader.data, shader.settings.options);
+        this.pack = prepare(shader.data, shader.settings.options, false, shader.settings.dimension);
         this.images = await decodeTextures(this.pack, shader.data);
         this.warmup = this.tryOut(shader.settings, shader.data.mcVersion, this.pack, this.images);
         this.resize(renderer, target);
@@ -125,7 +132,7 @@ export class ShaderWorld {
   private readonly tried = new Map<string, { failure?: unknown; warmup?: number }>();
   /** 同一套选项只试一次，成败都记着：重新装载工程和换尺寸不再多等 */
   private tryOut({ packId, options }: ShaderSettings, version: number, pack: Pack, images: TextureSources) {
-    const key = JSON.stringify([packId, version, Object.entries(options).sort()]);
+    const key = JSON.stringify([packId, version, pack.dimension, Object.entries(options).sort()]);
     let result = this.tried.get(key);
     if (!result) {
       try { result = { warmup: rehearse(pack, images) }; } catch (failure) { result = { failure }; }
@@ -135,12 +142,12 @@ export class ShaderWorld {
     return result.warmup;
   }
   /** reason 是 WebGL2 画不了的原因。这台电脑也开不了 OpenGL 进程时两个原因都要告诉用户 */
-  private async connect(data: ShaderPackData, { packId, options }: ShaderSettings, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
-    const pack = prepare(data, options, true);
+  private async connect(data: ShaderPackData, { packId, options, dimension }: ShaderSettings, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
+    const pack = prepare(data, options, true, dimension);
     const images = await decodeTextures(pack, data);
     let remote: RemoteShader | undefined;
     try {
-      const port = await this.openPort!({ packId, options }).catch((error: unknown) => {
+      const port = await this.openPort!({ packId, options, dimension }).catch((error: unknown) => {
         throw Object.assign(new Error('no native renderer'), { shaderIssue: { code: 'native', detail: `${error instanceof Error ? error.message : String(error)}\n${reason instanceof Error ? reason.message : String(reason)}`.slice(0, 2048) } satisfies ShaderIssue });
       });
       remote = new RemoteShader(renderer, port, target.width, target.height);
@@ -219,7 +226,7 @@ export class ShaderWorld {
       renderer.setRenderTarget(target);
       layers.onlyWorld();
       renderer.render(scene, camera);
-      const settings = { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime };
+      const settings = { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime, climate: sceneClimate(this.settings?.climate, this.scene?.climate) };
       const fresh = this.history !== scene;
       const sampling = { ...this.sampling, glow: !sky };
       if (this.active) this.active.warmup = Math.max(this.warmup ?? 0, this.extra);

@@ -2,13 +2,14 @@
 // 原来的关键帧不动；合并才把结果写回去。求值规则和 runtime.template.js 的 overlayPass 相同（T-ANIM-MOVL 核对）。
 import { finishKeys, insertKey, key, mirrorTracks, stretchKeys, unrollTrack, clipDefaults, clipOf, isRole, type ClipContent } from './clips';
 import { KEY_EPSILON, propValue, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
+import { motionChannels, motionCycleTime } from './motion-math';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import { BEND_OF, jointsOf, OVERLAY_SLOTS, type JOINTS } from './roles';
-import { isKeyed, MAX_ANIMATION_DURATION, OVERLAY_POSE, PROP_DEFAULTS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Overlay, type OverlayTracks } from './schema';
+import { isKeyed, MAX_ANIMATION_DURATION, MAX_KEYS, OVERLAY_POSE, PROP_DEFAULTS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Overlay, type OverlayTracks } from './schema';
 
 type Part = (typeof JOINTS)[number];
 type RoleLayer = Extract<ResolvedLayer, { type: 'player' | 'entity' }>;
-export type OverlayError = 'clip' | 'layer' | 'locked' | 'full' | 'parts' | 'slot' | 'linked' | 'tooMany';
+export type OverlayError = 'clip' | 'layer' | 'locked' | 'full' | 'parts' | 'slot' | 'linked' | 'tooMany' | 'motion';
 
 export const overlayProp = (slot: number) => `overlay${slot as 1 | 2 | 3 | 4}` as const;
 /** 上半身：叠一段动作时缺省只影响这些 */
@@ -29,7 +30,7 @@ export function poseValue(l: RoleLayer, prop: AnimProp, t: number, solve: EaseEv
     const keys = (o.tracks as Partial<Record<string, ClipKey[]>>)[prop];
     if (!keys || !covers(o, partOf(prop))) continue;
     const w = weightOf(l, o.slot, t, solve);
-    const own = sampleTrack({ keys }, 0, t - o.at, solve);
+    const own = sampleTrack({ keys }, 0, motionCycleTime(o, t), solve);
     v = o.mode === 'add' ? v + own * w : v + (own - v) * w;
   }
   return v;
@@ -87,25 +88,27 @@ export function addOverlay(source: AnimationDoc, id: string, from: string | Clip
   if (!slot) return { error: 'full' };
   const defaults = typeof from === 'string' ? clipDefaults(from) : { fadeIn: 0.15, fadeOut: 0.2, repeat: 1 };
   const { at, speed = 1, repeat = 1, hold = 0, fadeOut = defaults.fadeOut } = o;
+  if (!(speed >= 0.1 && speed <= 10) || !Number.isInteger(repeat) || repeat < 1 || repeat > 100) return { error: 'clip' };
   const length = (clip.length * repeat) / speed;
   const joints = jointsOf(shown);
   const tracks = Object.fromEntries(Object.entries(o.mirror ? mirrorTracks(clip.tracks) : clip.tracks)
     .filter(([p]) => OVERLAY_POSE.some((k) => k === p) && joints.includes(partOf(p)))
-    .map(([p, keys]) => [p, stretchKeys(keys, clip.length, speed, repeat, false).map((k) => ({ ...k, t: round(k.t), v: round(k.v) }))])) as OverlayTracks;
+    .map(([p, keys]) => [p, structuredClone(keys)])) as OverlayTracks;
   const all = overlayParts({ tracks });
   // 有上半身的动作缺省只叠上半身：走路时挥手，腿照走
   const upper = all.filter((p) => UPPER.includes(p));
   const parts = o.parts ? all.filter((p) => o.parts!.includes(p)) : upper.length > 0 ? upper : all;
   if (parts.length === 0) return { error: 'parts' };
-  if (Object.values(tracks).some((keys) => keys.length > 2000)) return { error: 'tooMany' };
-  layer.overlays = [...(layer.overlays ?? []), { slot, name: o.name, at, length: round(length), mode: o.mode ?? 'replace', ...(parts.length < all.length && { parts }), tracks }];
+  if (Object.values(tracks).some((keys) => keys.length > MAX_KEYS)) return { error: 'tooMany' };
+  layer.overlays = [...(layer.overlays ?? []), { slot, name: o.name, at, length: clip.length, repeat, speed, mode: o.mode ?? 'replace', ...(parts.length < all.length && { parts }), tracks }];
   const end = Math.min(MAX_ANIMATION_DURATION, at + length + hold);
-  const rise = Math.min(o.fadeIn ?? defaults.fadeIn, length);
+  const rise = Math.min(o.fadeIn ?? defaults.fadeIn, length, MAX_ANIMATION_DURATION - at);
   const weight: ClipKey[] = rise > KEY_EPSILON ? [key(at, 0, 'cubicInOut'), key(at + rise, 1)] : at > KEY_EPSILON ? [key(0, 0, 'hold'), key(at, 1)] : [key(0, 1)];
   if (fadeOut > KEY_EPSILON && end < MAX_ANIMATION_DURATION) {
     if (end - weight.at(-1)!.t > KEY_EPSILON) weight.push(key(end, 1));
     weight.at(-1)!.ease = 'cubicInOut';
-    weight.push(key(Math.min(MAX_ANIMATION_DURATION, end + fadeOut), 0));
+    const back = Math.min(MAX_ANIMATION_DURATION, end + fadeOut);
+    if (round(back) > round(weight.at(-1)!.t)) weight.push(key(back, 0));
   }
   layer.props[overlayProp(slot)] = weight.length === 1 ? weight[0]!.v : { keys: weight.map((k) => ({ ...k, t: round(k.t) })) };
   return { doc, slot };
@@ -228,7 +231,7 @@ function mergeLowest(source: AnimationDoc, id: string, slot: number, solve: Ease
   const o = shown.overlays!.find((x) => x.slot === slot)!;
   const prop = overlayProp(slot);
   if (layer.links?.[prop]) return { error: 'linked' };
-  const until = Math.max(docDuration(source), o.at + o.length);
+  const until = Math.min(MAX_ANIMATION_DURATION, Math.max(docDuration(source), o.at + o.length * (o.repeat ?? 1) / (o.speed ?? 1)));
   const flat = (track: ResolvedTrack | undefined, fallback: number) => (typeof track === 'object' ? unrollTrack({ keys: track.keys.map((k) => key(k.t, k.v, k.ease)), loop: track.loop }, until, solve) : [key(0, track ?? fallback)]);
   const weight = flat(shown.props[prop], 1);
   if (!weight) return { error: 'tooMany' };
@@ -237,12 +240,19 @@ function mergeLowest(source: AnimationDoc, id: string, slot: number, solve: Ease
   // 摆动只写在 x 轴上：片段没写 x 轴的手臂和腿，也要把摆动抵掉
   const props = new Set(Object.keys(o.tracks).filter((p) => covers(o, partOf(p))));
   if (walking) for (const part of overlayParts(o)) if (covers(o, part) && part !== 'head' && part !== 'body') props.add(`${part}X`);
+  // 实例在普通属性之后、叠加层之前计算。直接把上层烘到实例下面会改变叠放顺序。
+  if (shown.motionClips) {
+    const channels = motionChannels(shown, () => () => 0);
+    if ([...props].some((p) => channels.has(p as AnimProp))) return { error: 'motion' };
+  }
   for (const name of props) {
     const p = name as keyof OverlayTracks;
     if (layer.links?.[p]) return { error: 'linked' };
     const base = flat(shown.props[p], PROP_DEFAULTS[p]);
     if (!base) return { error: 'tooMany' };
-    const own = o.tracks[p]?.map((k) => ({ ...k, t: k.t + o.at }));
+    const sourceKeys = o.tracks[p];
+    if (sourceKeys && (sourceKeys.length - 1) * (o.repeat ?? 1) > MAX_KEYS * 2) return { error: 'tooMany' };
+    const own = sourceKeys && stretchKeys(sourceKeys, o.length, o.speed ?? 1, o.repeat ?? 1, false).map((k) => ({ ...k, t: k.t + o.at }));
     const swings = walking && p.endsWith('X') && !p.startsWith('head') && !p.startsWith('body');
     const was = (t: number) => sampleTrack({ keys: base }, 0, t, solve);
     const over = (t: number) => (own ? sampleTrack({ keys: own }, 0, t, solve) : was(t));

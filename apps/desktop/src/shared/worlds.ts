@@ -1,5 +1,5 @@
 // 从 Java 版存档导入一块区域（docs/structures.md 第 15 节）：IPC 类型和校验。渲染进程只拿到存档的编号和名字，不拿路径。
-import { MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, WORLD_MAX_Y, WORLD_MIN_Y, type ChunkProblem } from '@allay/assets';
+import { BIOME_PRESETS, MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, WORLD_MAX_Y, WORLD_MIN_Y, type ChunkProblem } from '@allay/assets';
 import { z } from 'zod';
 import { StructureNameSchema, type UserStructureInfo } from './structures';
 
@@ -21,7 +21,7 @@ export const WorldTileRequestSchema = z
 export type WorldTileRequest = z.infer<typeof WorldTileRequestSchema>;
 
 const corner = z.tuple([horizontal, height, horizontal]);
-export const WorldBoxRequestSchema = z.strictObject({ ...place, min: corner, max: corner }).refine((r) => r.min.every((v, i) => v <= r.max[i]!), { message: 'min must not exceed max' });
+export const WorldBoxRequestSchema = z.strictObject({ ...place, min: corner, max: corner, tint: z.enum(BIOME_PRESETS).optional() }).refine((r) => r.min.every((v, i) => v <= r.max[i]!), { message: 'min must not exceed max' });
 export type WorldBoxRequest = z.infer<typeof WorldBoxRequestSchema>;
 
 export interface WorldDimension {
@@ -35,6 +35,8 @@ export interface WorldSave {
   /** 存档是哪个游戏版本存的；读不到为 null */
   version: string | null;
   spawn: [number, number] | null;
+  dayTime?: number;
+  weather?: 'clear' | 'rain' | 'thunder';
   dimensions: WorldDimension[];
 }
 export type OpenWorldError = 'not-found' | 'damaged' | 'unsafe' | 'too-large';
@@ -53,6 +55,8 @@ export interface WorldTile {
   names: string[];
   cells: Uint16Array;
   heights: Int16Array;
+  /** 与 cells 一一对应，0 用原色，其他值为 BIOME_PRESETS 的下标加一。 */
+  climates?: Uint8Array;
   bad: BadChunk[];
 }
 
@@ -60,6 +64,7 @@ export interface WorldSummary {
   ok: true;
   size: [number, number, number];
   solid: number;
+  biomes?: { name: string; count: number }[];
   /** 每种方块状态的格数 */
   states: { state: string; count: number }[];
   /** 看不见、换成空气的方块 */

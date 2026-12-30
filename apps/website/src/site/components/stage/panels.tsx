@@ -9,6 +9,9 @@ import { mcTextureUrl } from '../../../host/mc-pack';
 import { SITE_EXPORT_FORMATS } from '../../links';
 import { usePrefs } from '../../prefs';
 
+// 两种 MP4 的后缀相同，分镜只列一次。
+const EXTENSIONS = [...new Set(SITE_EXPORT_FORMATS.map((p) => p.ext))];
+
 export interface TuneValues {
   cols: number;
   inPattern: string;
@@ -126,9 +129,9 @@ export function ExportPanel({
         </span>
         <span className="truncate font-medium">{t(`site.features.formats.names.${primary.key}`)}</span>
         <span className="ml-auto flex gap-1">
-          {SITE_EXPORT_FORMATS.map((p, i) => (
-            <span key={p.id} className={`t-tab rounded-[4px] px-1 text-[10.5px] ${i === 0 ? 'text-primary-text' : 'text-fg-subtle'}`}>
-              {p.ext}
+          {EXTENSIONS.map((ext) => (
+            <span key={ext} className={`t-tab rounded-[4px] px-1 text-[10.5px] ${ext === primary.ext ? 'text-primary-text' : 'text-fg-subtle'}`}>
+              {ext}
             </span>
           ))}
         </span>

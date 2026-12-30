@@ -6,7 +6,7 @@ import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src
 import { limbAt } from '../../apps/desktop/src/shared/animation/limbs';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { actionsOf, jointsOf, retargetCreature, roleSize, type CreatureFields } from '../../apps/desktop/src/shared/animation/roles';
-import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, DOC_PARAM, newAnimationDoc, serializeAnimation } from '../../apps/desktop/src/shared/animation/schema';
 import { createEntityHandle, ENTITY_IDS } from '../../packages/engine/src/entity';
 import { ALL_ENTITY_MODELS } from '../../packages/engine/src/entity-models';
 import type { EntityOptions } from '../../packages/template-sdk/src/index';
@@ -53,8 +53,11 @@ function snapshot(root: Three<'Object3D'>): string {
   visit(root);
   return out.join('\n');
 }
+// 和编辑器一样，调动作只替换文档参数。每次都把文档嵌进源码会让模块缓存保留几千份解释器。
+const previewCode = draftTemplateCode();
 async function play(id: Creature, fields: object = {}) {
-  const run = await runAnimation(doc(layer(id, fields)), {}, undefined, { entity });
+  const d = doc(layer(id, fields));
+  const run = await runAnimation(d, { [DOC_PARAM]: serializeAnimation(d) }, previewCode, { entity });
   return (t: number) => {
     run.instance.update(t);
     return snapshot(run.scene);
@@ -139,8 +142,10 @@ describe('T-ANIM-121 生物图层', () => {
       if (pose.mode === 'hold') expect(new Set(first).size, `${id} ${pose.key}`).toBe(1);
       const d = doc(layer(id, fields));
       const made = await runAnimation(d, {}, animationTemplateCode(d), { entity });
-      made.instance.update(0.8);
-      expect(snapshot(made.scene), `${id} ${pose.key}`).toBe(first[2]);
+      for (const [index, t] of TIMES.entries()) {
+        made.instance.update(t);
+        expect(snapshot(made.scene), `${id} ${pose.key} @${t}`).toBe(first[index]);
+      }
     }
     // 每次改动都要重新装载的预览代码不能太大：多出来的只是全部生物的骨架。预览总带着脚本的运行时，所以和带脚本的模板比
     expect(draftTemplateCode().length - animationTemplateCode({ ...doc(layer('minecraft:pig')), script: { code: 'onFrame(() => {});' } }).length).toBeLessThan(30_000);

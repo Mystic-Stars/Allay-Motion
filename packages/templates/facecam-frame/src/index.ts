@@ -1,12 +1,54 @@
 // 090 摄像头边框 allay.builtin.facecam-frame（docs/templates/facecam-frame.md）。叠加层：一圈方块框一块块落位，
 // 框住摄像头画面的位置（中间透明），框的下沿垂下一块名称标签那样的名牌、晃几下停住；退出时名牌收回，框倒着拆掉。
 // 版式和分段时间在 layout.ts。
-import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+import type { SetupContext, TemplateInstance, TemplateModule, VideoHandle } from '@allay/template-sdk';
 import { overlayWindows, progress } from '../../_lib/src/timing';
 import { createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { blockKinds, popIn, ringCells, ringOrder, toRingOrder } from '../../_lib/src/channel-blocks';
+import { videoPlane } from '../../_lib/src/channel-image';
 import { cuePosition, sampleCueIndices } from '../../_lib/src/block-kit';
-import { blockIn, blockLanding, blockOut, cellCenter, cubicIn, cubicOut, frameLayout, IN, OUT, PLATE_ALPHA, sub, swing, toAnchor } from './layout';
+import { blockIn, blockLanding, blockOut, cellCenter, cubicIn, cubicOut, frameLayout, IN, OUT, PLATE_ALPHA, sub, swing, toAnchor, type FrameLayout } from './layout';
+
+/** 有视频时才装显示器。屏幕嵌入方块框，边缘、指示灯和底座按一块 16 像素绘制。 */
+function monitor(ctx: SetupContext, video: VideoHandle, frame: FrameLayout, cols: number, rows: number) {
+  const unit = frame.block / 16;
+  const w = cols * 16, h = rows * 16, mid = w / 2, bottom = h + 16;
+  const gui = createGui(ctx, unit);
+  gui.root.position.set(frame.left + frame.block, frame.top - frame.block, 0);
+  const panel = videoPlane(ctx, video, w * unit, h * unit);
+  gui.put(panel.object, mid, h / 2, 0);
+  const bezel = gui.quads(12, null, frame.block * 0.55);
+  const bar = (i: number, x: number, y: number, width: number, height: number, tint: string) => {
+    bezel.rect(i, x, y, width, height);
+    bezel.color(i, tint);
+  };
+  // 内缘上暗下亮。右下角是两枚按键和通电的方形指示灯。
+  bar(0, -2, -2, w + 4, 2, '#12171E');
+  bar(1, -2, 0, 2, h, '#282F39');
+  bar(2, w, 0, 2, h, '#535E6A');
+  bar(3, -2, h, w + 4, 2, '#7A8893');
+  bar(4, w - 23, h + 5, 23, 6, '#171B24');
+  bar(5, w - 21, h + 7, 5, 2, '#929CA8');
+  bar(6, w - 13, h + 7, 5, 2, '#929CA8');
+  bar(7, w - 5, h + 6, 3, 3, '#68F3B0');
+  const foot = Math.min(46, Math.floor(w / 3));
+  bar(8, mid - 10, bottom, 20, 10, '#313844');
+  bar(9, mid - 10, bottom, 3, 10, '#66707E');
+  bar(10, mid - foot, bottom + 10, foot * 2, 2, '#88939D');
+  bar(11, mid - foot, bottom + 12, foot * 2, 4, '#252A34');
+  bezel.commit();
+  return {
+    update(t: number, opacity: number) {
+      gui.root.visible = opacity > 0;
+      bezel.setOpacity(opacity);
+      panel.update(t, opacity);
+    },
+    dispose() {
+      panel.dispose();
+      bezel.dispose();
+    },
+  };
+}
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
@@ -26,7 +68,10 @@ const template: TemplateModule = {
     let plateW = name ? name.width + 3 * pad : 0;
     const plateH = name ? name.height + 2 * pad : 0;
 
-    const F = frameLayout(W, H, cols, rows, num(params.blockSize, 30), plateH, toAnchor(params.position), num(params.margin, 40));
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    // 开口仍为 cols × rows，底座单独预留一格高度。名牌挂在底座下方。
+    const F = frameLayout(W, H, cols, rows + (video ? 1 : 0), num(params.blockSize, 30), plateH, toAnchor(params.position), num(params.margin, 40));
+    const display = video && monitor(ctx, video, F, cols, rows);
     // 名牌比框宽时整体缩小文字
     const textK = name ? Math.min(1, (F.width - pad) / plateW) : 1;
     plateW *= textK;
@@ -61,6 +106,7 @@ const template: TemplateModule = {
 
     // 音效：每块落定时响，最多 12 个，带位置
     const inSpan = win.in.end - win.in.start;
+    const screenAt = win.in.start + inSpan * IN.plate[0];
     const plateLanded = win.in.start + inSpan * IN.plate[1];
     if (typeof params.sound === 'string') {
       const times = u.map((v) => win.in.start + inSpan * blockLanding(v));
@@ -95,9 +141,11 @@ const template: TemplateModule = {
         }
         kinds.commit();
 
+        // 从亮屏时计时，短视频也能看到开头；空名牌不影响播放。
+        const open = cubicOut(sub(pin, IN.plate)) * (1 - cubicIn(sub(pout, OUT.plate)));
+        display?.update(Math.max(0, t - screenAt), open);
         if (name) {
           // 垂下来（从挂点往下展开），挂好以后晃几下；退出时收回去
-          const open = cubicOut(sub(pin, IN.plate)) * (1 - cubicIn(sub(pout, OUT.plate)));
           pivot.visible = open > 0;
           pivot.scale.set(1, Math.max(1e-4, open), 1);
           pivot.rotation.z = swing(t - plateLanded, amp) * (1 - sub(pout, OUT.plate));
@@ -105,6 +153,7 @@ const template: TemplateModule = {
         }
       },
       dispose() {
+        display?.dispose();
         kinds.dispose();
         bg.dispose();
       },

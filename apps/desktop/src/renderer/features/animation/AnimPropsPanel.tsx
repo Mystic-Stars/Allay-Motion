@@ -13,6 +13,7 @@ import { CreatureFields, PoseFields, GearFields } from './RoleFields';
 import { BENDS, FACE_PROPS, faceMin, type FaceProp, GRIPS, IK_PROPS, OVERLAY_PROPS, ROTATIONS, isGrip, isIk, isOverlay, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
+import { AudioClipFields } from './AudioClipFields';
 import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { Input, ScrollArea } from '@allay/ui/components/misc';
@@ -64,12 +65,16 @@ import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { AttachFields } from './AttachFields';
 import { useAnimationUi } from './uiState';
 import { TextureRow } from './TextureRow';
+import { VideoField } from '../videos/VideoField';
 import { PaintPanel } from './PaintPanel';
 import { usePaintSession } from './paintSession';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
+import { TemplateLayerFields } from './TemplateLayerFields';
+import { TemplateBindingMenu } from './TemplateBindingMenu';
 import { ClipFields } from './ClipFields';
+import { PoseImport } from './pose/PoseImport';
 import { OverlayFields } from './OverlayFields';
 import { FacingFields } from './FacingFields';
 import { canFace } from '../../../shared/animation/facing';
@@ -82,6 +87,7 @@ import { EffectFields } from './EffectFields';
 import { LookFields } from './LookFields';
 import { layerIcon } from './LayersPanel';
 import { InspectorQuery, gripLabel, limbLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
+import { DialogueButton } from './speech/DialogueButton';
 import { CompositionFields, PinnedField } from './CompositionFields';
 import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
@@ -175,13 +181,13 @@ function setBindable(doc: AnimationDoc, target: BindTarget, value: unknown, writ
 }
 
 /** 行右边的链接按钮：暴露为参数、绑定到已有参数、解除绑定 */
-function BindButton({ doc, target, label }: { doc: AnimationDoc; target: BindTarget; label: string }) {
+function BindButton({ doc, target, label, canExpose = true }: { doc: AnimationDoc; target: BindTarget; label: string; canExpose?: boolean }) {
   const { t, i18n } = useTranslation();
   const raw = readTarget(doc, target);
   const bound = isParamRef(raw) ? doc.params.find((p) => p.key === raw.$param) : undefined;
   const types = compatibleTypes(target);
   const candidates = doc.params.filter((p) => types.includes(p.type) && p.key !== bound?.key);
-  const testId = `anim-bind-${target.kind === 'field' ? target.field : target.kind === 'prop' || target.kind === 'key' ? target.prop : target.kind}`;
+  const testId = `anim-bind-${target.kind === 'template' ? `template-${target.key}` : target.kind === 'field' ? target.field : target.kind === 'prop' || target.kind === 'key' ? target.prop : target.kind}`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -203,11 +209,12 @@ function BindButton({ doc, target, label }: { doc: AnimationDoc; target: BindTar
         {/* 分组标题必须放在分组里（Base UI 的要求，见 trial-crashes.test.ts） */}
         <DropdownMenuGroup>
           {bound && <DropdownMenuLabel>{t('anim.params.boundTo', { name: localized(bound.label, i18n.language) })}</DropdownMenuLabel>}
-          <DropdownMenuItem data-testid={`${testId}-expose`} onClick={() => trigger('animExposeParam', { target, label })}>
+          <DropdownMenuItem disabled={!canExpose} data-testid={`${testId}-expose`} onClick={() => trigger('animExposeParam', { target, label })}>
             <DropdownMenuItemIcon icon={Plus} />
             {t('anim.params.exposeNew')}
           </DropdownMenuItem>
         </DropdownMenuGroup>
+        {target.kind === 'template' && <TemplateBindingMenu doc={doc} target={target} />}
         {candidates.length > 0 && <DropdownMenuSeparator />}
         {candidates.map((p) => (
           <DropdownMenuItem key={p.key} onClick={() => trigger('animBindParam', { target, key: p.key })}>
@@ -296,6 +303,8 @@ function ParamDefault({ p }: { p: AnimParam }) {
       return <FontField value={fullFont(p.default as Partial<FontValue>)} onChange={(v) => set(v)} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'skin':
       return <SkinField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
+    case 'video':
+      return <VideoField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'sound':
       return <SoundField value={p.default} onChange={(v) => v && set(v)} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'structure':
@@ -321,7 +330,7 @@ function ParamsSection({ doc }: { doc: AnimationDoc }) {
             return (
               <li key={p.key} className="flex flex-col gap-1 border-t border-divider pt-2 first:border-t-0 first:pt-0" data-testid="anim-param" data-key={p.key}>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-[4px] bg-control px-1.5 text-[11px] leading-[18px] text-fg-muted">{t(`anim.params.types.${p.type}`)}</span>
+                  <span className="rounded-[4px] bg-control px-1.5 text-[11px] leading-[18px] text-fg-muted">{t(p.type === 'video' ? 'videoFlow.video' : `anim.params.types.${p.type}`)}</span>
                   <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle">{p.key}</span>
                   <span className="text-xs text-fg-subtle">{t('anim.params.usage', { count: paramUsage(doc, p.key) })}</span>
                   <Button variant="ghost" size="icon-xs" aria-label={t('anim.params.remove')} title={t('anim.params.remove')} data-testid={`anim-param-remove-${p.key}`} onClick={() => trigger('animRemoveParam', { key: p.key })}>
@@ -445,6 +454,9 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
       <Row label={t('anim.props.name')}>
         <TextField value={layer.name} maxLength={60} label={t('anim.props.name')} testId="anim-layer-name" onChange={(v) => v.trim() && set({ name: v.trim() })} />
       </Row>
+      {layer.type === 'group' && layer.eventSequence && !layer.parent && !doc.cover && (
+        <Button className="w-full" variant="secondary" data-testid="event-reopen" onClick={() => trigger('animEventComposer')}>{t('eventsFlow.reopen')}…</Button>
+      )}
       {r.type === 'block' && (
         <>
           <Row label={t('anim.layerTypes.block')} bind={bind('block', t('anim.layerTypes.block'))}>
@@ -500,6 +512,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
           <Row label={t('anim.layerTypes.text')} bind={bind('text', t('anim.layerTypes.text'))}>
             <TextField value={r.text} multiline maxLength={500} label={t('anim.layerTypes.text')} testId="anim-layer-text" onChange={(v) => v && field('text', v)} />
           </Row>
+          <DialogueButton />
           <Row label={t('anim.props.font')} bind={bind('font', t('anim.props.font'))}>
             <FontField value={fullFont(r.font as Partial<FontValue> | undefined)} onChange={(v) => field('font', v)} label={t('anim.props.font')} testId="anim-layer-font" />
           </Row>
@@ -626,21 +639,29 @@ function ImageFields({
   const { t } = useTranslation();
   const fileNames = useProjectStore((s) => s.fileNames);
   const ns = layer.nineSlice;
+  const imageLabel = t(r.video ? 'videoFlow.fallback' : 'anim.props.image');
+  const video = r.video !== undefined || r.referenceOnly;
   return (
     <>
-      <Row label={t('anim.props.image')} bind={bind('image', t('anim.props.image'))}>
-        <TextureField value={r.image} onChange={(v) => field('image', v)} allowFile={!isParamRef(layer.image)} fileNames={fileNames} label={t('anim.props.image')} testId="anim-layer-image" />
-      </Row>
+      {window.allay.videos && <Row label={t('videoFlow.video')} bind={bind('video', t('videoFlow.video'))}>
+        <VideoField value={r.video ?? null} onChange={(v) => field('video', v)} label={t('videoFlow.video')} testId="anim-layer-video" />
+      </Row>}
+      {video && <Row label={t('videoFlow.reference')}>
+        <Switch checked={r.referenceOnly === true} onCheckedChange={(referenceOnly) => set({ referenceOnly })} aria-label={t('videoFlow.reference')} data-testid="anim-video-reference" />
+      </Row>}
+      {!r.referenceOnly && <Row label={imageLabel} bind={bind('image', imageLabel)}>
+        <TextureField value={r.image} onChange={(v) => field('image', v)} allowFile={!isParamRef(layer.image)} fileNames={fileNames} label={imageLabel} testId="anim-layer-image" />
+      </Row>}
       <Row label={t('anim.props.width')} bind={bind('width', t('anim.props.width'))}>
         <ScrubNumberField value={r.width} min={1} max={8000} step={1} label={t('anim.props.width')} testId="anim-image-width" onChange={(v) => field('width', v)} />
       </Row>
       <Row label={t('anim.props.height')} bind={bind('height', t('anim.props.height'))}>
         <ScrubNumberField value={r.height} min={1} max={8000} step={1} label={t('anim.props.height')} onChange={(v) => field('height', v)} />
       </Row>
-      <Row label={t('anim.props.nineSlice')}>
+      {!r.video && !r.referenceOnly && <Row label={t('anim.props.nineSlice')}>
         <Switch checked={!!ns} onCheckedChange={(on) => set({ nineSlice: on ? [4, 4, 4, 4] : undefined })} aria-label={t('anim.props.nineSlice')} data-testid="anim-image-nine" />
-      </Row>
-      {ns && (
+      </Row>}
+      {ns && !r.video && !r.referenceOnly && (
         <>
           <Row label={t('anim.props.nineBorder')}>
             <div className="grid grid-cols-4 gap-[5px]">
@@ -662,7 +683,7 @@ function ImageFields({
           </Row>
         </>
       )}
-      <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.props.imageHint')}</p>
+      <p className="pt-1 text-xs leading-snug text-fg-subtle">{t(r.referenceOnly ? 'videoFlow.referenceHint' : video ? 'videoFlow.screenHint' : 'anim.props.imageHint')}</p>
     </>
   );
 }
@@ -997,7 +1018,9 @@ function SoundSettings({ doc, resolved, id }: { doc: AnimationDoc; resolved: Res
   const patch = (p: Record<string, unknown>) => trigger('animUpdateSound', { id, patch: p });
   const pos = s.position;
   return (
+    <>
     <Group id="sound" title={t('anim.sounds.one')}>
+      <DialogueButton />
       <Row label={t('anim.sounds.sound')} bind={<BindButton doc={doc} target={{ kind: 'sound', sound: id }} label={t('anim.sounds.sound')} />}>
         <SoundField value={r.sound} onChange={(v) => v && setBindable(doc, { kind: 'sound', sound: id }, v, () => patch({ sound: v }))} label={t('anim.sounds.sound')} testId="anim-sound-pick" />
       </Row>
@@ -1031,6 +1054,8 @@ function SoundSettings({ doc, resolved, id }: { doc: AnimationDoc; resolved: Res
         </Button>
       </div>
     </Group>
+    <AudioClipFields key={id} doc={doc} resolved={resolved} index={i} id={id} />
+    </>
   );
 }
 
@@ -1117,11 +1142,16 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
       {/* 锁定的图层：内容照常显示，但不能改（inert 让里面的控件都不接收输入） */}
       <div {...(layer.locked ? { inert: true } : {})} className={cn(layer.locked && 'opacity-60')} data-testid="anim-layer-editor">
         {on('content') && <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} look={all} />}
+        {on('content') && layer.type === 'template' && resolvedLayer.type === 'template' && (
+          <TemplateLayerFields key={`${layer.id}.${layer.template.id}@${layer.template.version}`} layer={layer} resolved={resolvedLayer} duration={editDuration(doc)}
+            bind={(target, label, canExpose) => <BindButton doc={doc} target={target} label={label} canExpose={canExpose} />} />
+        )}
         {tab === 'content' && light.length > 0 && <Group id="light" title={t('anim.tabs.look')}>{light.map(row)}</Group>}
         {on('action') && role && <>
           <PoseFields key={layer.id} layer={role} inScene={inScene} track={row} />
           {role.type === 'player' && <FaceFields key={`face-${layer.id}`} layer={role} track={row} />}
           {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
+          {(layer.type === 'player' || layer.type === 'entity') && <PoseImport key={`capture-${layer.id}`} doc={doc} layer={layer} />}
           {(layer.type === 'player' || layer.type === 'entity') && layer.overlays && <OverlayFields layer={layer} track={row} />}
           <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
         </>}

@@ -1,5 +1,5 @@
-import type { SkinValue } from '@allay/template-sdk';
-import { createContext, useContext, type ReactNode } from 'react';
+import type { SkinValue, VideoValue } from '@allay/template-sdk';
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 
 // 编辑器控件需要应用提供的东西：翻译、方块与物品目录、缩略图、图片选择、最近使用、连续操作的起止（撤销合并）。
 // ui 包不依赖引擎和 Electron（1.4），这些都由渲染进程经这个 context 交进来。
@@ -90,6 +90,8 @@ export interface EditorServices {
   sounds: { library: readonly SoundLibraryItem[]; common: readonly string[]; loading: boolean };
   /** 试听；未提供时试听按钮禁用 */
   previewSound?(id: string): void;
+  /** 正在试听的长音频。宿主未提供时保留原来的单次试听按钮。 */
+  playingSound?: { id: string; stopLabel: string; stop(): void };
   /** 用户在选择器里选中了一个音效（宿主按需取回还没下载的文件） */
   prepareSound?(id: string): void;
   /** 导入音效文件（宿主弹文件对话框）；返回新事件的 ID。未提供时不显示导入按钮 */
@@ -108,6 +110,8 @@ export interface EditorServices {
   fonts?: { families: readonly FontFamilyOption[]; importFont?(): Promise<string | null> };
   /** 皮肤参数（skin）：皮肤库里的皮肤、导入、每个皮肤的脸；未提供时只能选默认皮肤 */
   skins?: SkinServices;
+  /** 视频库和解码器只在桌面应用提供。官网继续使用媒体框的图片来源。 */
+  VideoField?: ComponentType<{ value: VideoValue; onChange(value: VideoValue): void; label: string; testId: string }>;
   /** 选择器网格的缩略图还没好时，盖在网格上的加载编排（docs/07-allay-mascot.md 7.5 第 4 项）；不提供时只有每格的骨架 */
   pickerLoader?(loading: boolean): ReactNode;
   /** 结构选择器（docs/structures.md 6.4）；未提供时结构控件只显示 ID */

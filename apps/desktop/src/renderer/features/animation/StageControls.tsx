@@ -18,6 +18,7 @@ import { PropRow } from './AnimPropsPanel';
 import { useEditDoc } from './composition';
 import { shownProps } from './InspectorFields';
 import { AddLayerItems } from './LayersPanel';
+import { PreviewPerformance } from './PreviewPerformance';
 import { pointer, sceneToView, useStage, type StageTool } from './stageTools';
 import { useAnimationUi } from './uiState';
 
@@ -74,7 +75,7 @@ const SIDES: { side: ViewSide | null; command: string }[] = [
 
 function Side({ side, command, disabled }: { side: ViewSide | null; command: string; disabled: boolean }) {
   const { t } = useTranslation();
-  const now = useStage((s) => s.view?.side ?? null);
+  const now = useStage((s) => s.view ? s.view.side ?? 'solo' : null);
   const shortcut = useShortcutFor(command);
   const name = side ?? 'camera';
   return (
@@ -136,6 +137,7 @@ export function StageViewControls() {
         <SelectionAll size={ICON.md} />
       </button>
       <OnionControl />
+      <PreviewPerformance />
       <button type="button" className={toggle(numbers)} aria-pressed={numbers} aria-label={t('anim.stage.numbers')} title={`${t('anim.stage.numbersHint')}${key ? ` (${shortcutLabel(key)})` : ''}`} data-testid="stage-numbers-toggle" onClick={() => trigger('animToggleNumbers')}>
         <Sliders size={ICON.md} />
       </button>

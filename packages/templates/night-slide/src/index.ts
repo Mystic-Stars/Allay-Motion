@@ -194,8 +194,9 @@ const template: TemplateModule = {
   async setup(ctx) {
     const { params, stage, THREE } = ctx;
     const clock = recipeClock(ctx, SEG);
-    // K3 接入前，中心和六张副本只读同一张用户图片。
-    const image = await loadImage(ctx, params.image);
+    // 中央和六张副本共享同一时刻的帧，一次取样即可。
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    const image = video ?? await loadImage(ctx, params.image);
     const moonId = str(params.moon, '');
     const moon = !image && moonId ? await ctx.resources.texture(moonId, { optional: true }) : null;
     const old = !moon && !image && moonId === 'minecraft:environment/celestial/moon/full_moon'
@@ -242,6 +243,7 @@ const template: TemplateModule = {
         const { f, visible } = clock.sample(t);
         const p = pose(f);
         layer.mesh.visible = visible && p.alpha > 0;
+        if (layer.mesh.visible) video?.sample(t);
         u.f.value = f;
         u.center.value = [(p.x - 320) / p.size, (p.y - 180) / p.size];
         u.spin.value = p.spin;

@@ -15,6 +15,7 @@ import {
 } from '@allay/assets';
 import {
   BitmapFontPayloadSchema,
+  LAYER_ASSET_PREFIX,
   DEFAULT_FONT_ID,
   EMBEDDED_COVER_CJK_RESOURCE_ID,
   EMBEDDED_SANS_FONT_ID,
@@ -284,6 +285,16 @@ export class EngineResources {
     private readonly resolve: ResolveResource,
     private readonly log: (level: 'debug' | 'warn' | 'error', message: string) => void,
   ) {}
+
+  /** 同一份模板同时放在几个时刻时，不能共用会变的贴图。父模板打包进去的参数图片仍在父包里找。 */
+  forTemplateLayer(key: string): EngineResources {
+    return new EngineResources((kind, id) => {
+      if (kind === 'texture' && id.startsWith('asset:') && !id.startsWith('asset:layer-image-')) {
+        return this.resolve(kind, `${LAYER_ASSET_PREFIX}${key}:${id.slice(6)}`);
+      }
+      return this.resolve(kind, id);
+    }, this.log);
+  }
 
   /** 向宿主要素材。null 是没有；出错时抛 AssetError */
   private async ask(kind: ResourceKind, id: string): Promise<ResourcePayload | null> {

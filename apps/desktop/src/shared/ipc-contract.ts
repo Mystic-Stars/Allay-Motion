@@ -1,13 +1,17 @@
 import { z } from 'zod';
+import { QueueOperationSchema } from './export-queue';
 import { ActivationTextSchema } from './supporters';
-import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
+import { ChannelStyleId, SaveChannelStyleSchema } from './channel-styles';
+import { shaderDimensionSchema, shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
 import { MotionIdSchema, MotionIdsSchema, MotionPatchSchema, SaveMotionSchema } from './motions';
+import { MotionPackSchema } from './motion-pack';
 import { MAX_SKINS, SkinBytesSchema, SkinNameSchema } from './skins';
 import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
-import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
-import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
+import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema, ModelReplacementDecisionSchema, ModelReplacementRequestSchema } from './models';
+import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema, MAX_EXPORT_FRAMES } from './export';
+import { ResumeIdSchema, ResumeUpdateSchema } from './export-resume';
 import { IPC, type InvokeChannel } from './ipc-channels';
 import {
   AddPackKindSchema,
@@ -32,11 +36,14 @@ import {
 } from './resources';
 import { HostCommandResultSchema } from './host-commands';
 import { ServiceAction, ServiceId } from './local-services';
-import { CoverSaveIdSchema, CoverSaveSchema } from './cover';
+import { CoverBatchSchema, CoverSaveIdSchema, CoverSaveSchema } from './cover';
+import { DraftIdSchema, DraftSlotSchema, EditorDraftSchema } from './editor-drafts';
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { WorldBoxRequestSchema, WorldIdSchema, WorldImportRequestSchema, WorldKindSchema, WorldTileRequestSchema } from './worlds';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
-import { ProjectDataSchema, ProjectHandleSchema } from './project';
+import { ProjectDataSchema, ProjectHandleSchema, RecoveryIdSchema } from './project';
+import { ArchiveRequestSchema } from './project-archive';
+import { MediaImagesSchema, MediaFolderTargetsSchema } from './project-media';
 import { UiSettingsPatchSchema } from './settings';
 import { FolderKindSchema } from './folders';
 import { MAX_SCRIPT_CHARS } from './animation/script';
@@ -98,6 +105,10 @@ export const IPC_ARGS = {
   [IPC.files.read]: z.tuple([FileRefSchema]),
   [IPC.export.start]: z.tuple([ExportStartSchema]),
   [IPC.export.writeFrame]: z.tuple([ExportJobIdSchema, FramePixelsSchema]),
+  [IPC.export.replayFrame]: z.tuple([ExportJobIdSchema, z.int().min(0).lt(MAX_EXPORT_FRAMES)]),
+  [IPC.export.updateResume]: z.tuple([ExportJobIdSchema, ResumeUpdateSchema]),
+  [IPC.export.listResumes]: z.tuple([]),
+  [IPC.export.discardResume]: z.tuple([ResumeIdSchema]),
   [IPC.export.writeAudio]: z.tuple([ExportJobIdSchema, AudioWavSchema]),
   [IPC.export.finish]: z.tuple([ExportJobIdSchema]),
   [IPC.export.cancel]: z.tuple([ExportJobIdSchema]),
@@ -105,11 +116,23 @@ export const IPC_ARGS = {
   /** force：忽略缓存重新试编码 */
   [IPC.export.probeEncoders]: z.tuple([z.boolean()]),
   [IPC.export.outputFolder]: z.tuple([]),
+  [IPC.export.freeSpace]: z.tuple([]),
+  [IPC.export.queue]: z.tuple([QueueOperationSchema]),
   [IPC.export.chooseFolder]: z.tuple([]),
   [IPC.export.reveal]: z.tuple([ExportJobIdSchema]),
   [IPC.export.copyDiagnostics]: z.tuple([DiagnosticsTextSchema]),
   [IPC.cover.save]: z.tuple([CoverSaveSchema]),
+  [IPC.cover.beginBatch]: z.tuple([CoverBatchSchema]),
+  [IPC.cover.writeBatch]: z.tuple([CoverSaveIdSchema, CoverSaveSchema]),
+  [IPC.cover.finishBatch]: z.tuple([CoverSaveIdSchema]),
   [IPC.cover.reveal]: z.tuple([CoverSaveIdSchema]),
+  [IPC.editorDrafts.list]: z.tuple([]),
+  [IPC.editorDrafts.write]: z.tuple([EditorDraftSchema]),
+  [IPC.editorDrafts.clear]: z.tuple([DraftSlotSchema]),
+  [IPC.editorDrafts.read]: z.tuple([DraftIdSchema]),
+  [IPC.editorDrafts.resume]: z.tuple([DraftIdSchema]),
+  [IPC.editorDrafts.discard]: z.tuple([DraftIdSchema]),
+  [IPC.editorDrafts.recordModel]: z.tuple([]),
   [IPC.resources.layers]: z.tuple([]),
   [IPC.resources.stamp]: z.tuple([]),
   [IPC.resources.read]: z.tuple([ResourcePathSchema]),
@@ -176,6 +199,12 @@ export const IPC_ARGS = {
   [IPC.animations.scriptTrusted]: z.tuple([ScriptCodeSchema]),
   /** 第二项：现在就记进文件 */
   [IPC.animations.trustScript]: z.tuple([ScriptCodeSchema, z.boolean()]),
+  [IPC.channelStyles.list]: z.tuple([]),
+  [IPC.channelStyles.read]: z.tuple([ChannelStyleId]),
+  [IPC.channelStyles.save]: z.tuple([SaveChannelStyleSchema]),
+  [IPC.channelStyles.remove]: z.tuple([ChannelStyleId]),
+  [IPC.channelStyles.skinTexture]: z.tuple([SkinIdSchema]),
+  [IPC.channelStyles.pickImages]: z.tuple([]),
   [IPC.presets.list]: z.tuple([]),
   [IPC.presets.save]: z.tuple([SavePresetSchema]),
   [IPC.presets.remove]: z.tuple([PresetIdSchema]),
@@ -187,16 +216,24 @@ export const IPC_ARGS = {
   [IPC.motions.remove]: z.tuple([MotionIdSchema]),
   [IPC.motions.importFile]: z.tuple([]),
   [IPC.motions.exportFile]: z.tuple([MotionIdsSchema]),
+  [IPC.motions.importPack]: z.tuple([]),
+  [IPC.motions.exportPack]: z.tuple([MotionPackSchema]),
+  [IPC.project.archive]: z.tuple([ArchiveRequestSchema]),
   [IPC.project.open]: z.tuple([]),
   [IPC.project.openRequested]: z.tuple([OpenRequestTokenSchema]),
   [IPC.project.openRecent]: z.tuple([z.uuid()]),
   [IPC.project.save]: z.tuple([ProjectHandleSchema.nullable(), ProjectDataSchema, z.uuid().optional()]),
   [IPC.project.saveAs]: z.tuple([ProjectDataSchema, z.uuid().optional()]),
   [IPC.project.recents]: z.tuple([]),
+  [IPC.project.inspectImages]: z.tuple([MediaImagesSchema]),
+  [IPC.project.relinkFolder]: z.tuple([MediaFolderTargetsSchema]),
+  [IPC.project.versions]: z.tuple([ProjectHandleSchema]),
+  [IPC.project.openVersion]: z.tuple([ProjectHandleSchema, z.uuid()]),
   [IPC.project.writeRecovery]: z.tuple([ProjectHandleSchema.nullable(), ProjectDataSchema.nullable()]),
   [IPC.project.recoveryInfo]: z.tuple([]),
-  [IPC.project.restoreRecovery]: z.tuple([]),
-  [IPC.project.discardRecovery]: z.tuple([]),
+  [IPC.project.recoveryList]: z.tuple([]),
+  [IPC.project.restoreRecovery]: z.tuple([RecoveryIdSchema]),
+  [IPC.project.discardRecovery]: z.tuple([RecoveryIdSchema]),
   [IPC.host.commandResult]: z.tuple([HostCommandResultSchema]),
   [IPC.host.services]: z.tuple([]),
   [IPC.host.serviceAction]: z.tuple([ServiceId, ServiceAction]),
@@ -204,7 +241,7 @@ export const IPC_ARGS = {
   [IPC.folders.get]: z.tuple([]),
   [IPC.folders.choose]: z.tuple([FolderKindSchema]),
   [IPC.folders.reset]: z.tuple([FolderKindSchema]),
-  [IPC.gl.connect]: z.tuple([z.int().min(1), shaderPackIdSchema, shaderOptionsSchema]),
+  [IPC.gl.connect]: z.tuple([z.int().min(1), shaderPackIdSchema, shaderOptionsSchema, shaderDimensionSchema.optional()]),
   [IPC.updates.state]: z.tuple([]),
   [IPC.updates.check]: z.tuple([]),
   [IPC.updates.download]: z.tuple([]),
@@ -246,7 +283,8 @@ export const IPC_ARGS = {
   [IPC.skins.removeOnQuit]: z.tuple([z.array(SkinIdSchema).max(MAX_SKINS)]),
   [IPC.skins.rename]: z.tuple([SkinIdSchema, SkinNameSchema]),
   [IPC.models.import]: z.tuple([]),
-  [IPC.models.replace]: z.tuple([ModelIdSchema]),
+  [IPC.models.previewReplacement]: z.tuple([ModelReplacementRequestSchema]),
+  [IPC.models.replace]: z.tuple([ModelReplacementDecisionSchema]),
   [IPC.models.save]: z.tuple([ModelNameSchema, ModelBytesSchema]),
   [IPC.models.list]: z.tuple([]),
   [IPC.models.read]: z.tuple([ModelIdSchema]),

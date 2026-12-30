@@ -21,12 +21,27 @@ export function frameTime(index: number, fps: number, duration: number): number 
  * 输出帧时间 t 的 N 个子帧时间：t_k = t + ((k + 0.5) / N − 0.5) × (A / 360) / fps，钳制到 [0, duration]。
  * 写进 out 并返回它（导出时每帧复用同一个数组，不分配）。
  */
-export function subframeTimes(t: number, subframes: number, shutterAngle: number, fps: number, duration: number, out: number[] = []): number[] {
+export function subframeTimes(t: number, subframes: number, shutterAngle: number, fps: number, duration: number, out: number[] = [], cuts?: readonly number[]): number[] {
   out.length = subframes;
   const open = shutterAngle / 360 / fps;
+  let from = 0;
+  let to = duration;
+  if (cuts?.length && subframes > 1 && open > 0) {
+    // t 在切点上时整帧属于后一个镜头。右边界开区间，浮点退让不能越过中心时刻。
+    let lo = 0;
+    let hi = cuts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cuts[mid]! <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    from = cuts[lo - 1] ?? 0;
+    const next = cuts[lo];
+    if (next !== undefined) to = Math.max(t, next - Math.max(Number.MIN_VALUE, next * Number.EPSILON));
+  }
   for (let k = 0; k < subframes; k++) {
     const tk = t + ((k + 0.5) / subframes - 0.5) * open;
-    out[k] = Math.min(duration, Math.max(0, tk));
+    out[k] = Math.min(to, Math.max(from, tk));
   }
   return out;
 }

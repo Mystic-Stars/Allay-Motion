@@ -5,7 +5,7 @@
 // 2. buildStructureObject：建 BufferGeometry 和材质；不同的静态贴图超过 64 种时拼图集（5.8）；半透明组每次渲染前按相机距离排序。
 //
 // 确定性（硬性规则 2）：遍历顺序固定（y、z、x），变体按坐标哈希挑，半透明面按距离排序、距离相同按面序号；只取决于输入和相机。
-import { PLACEHOLDER_TEXTURE, FACES, positionHash, pickWeighted, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
+import { BIOME_CLIMATES, biomePreset, biomeSize, terrainTint, PLACEHOLDER_TEXTURE, FACES, positionHash, pickWeighted, type BiomeGrid, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
 import * as THREE from 'three';
 import { lineIdOf } from './look-lines';
 import { FACE_SHADE, makeMaterial } from './blocks';
@@ -26,12 +26,16 @@ export const ATLAS_SIZE = 2048;
 
 export class StructureBudgetError extends RangeError {
   override name = 'StructureBudgetError';
+  constructor(message: string, readonly kind: 'triangles' | 'drawCalls', readonly limit: number) {
+    super(message);
+  }
 }
 
 export interface StructureGrid {
   size: readonly [number, number, number];
   palette: readonly string[];
   blocks: ArrayLike<number>;
+  biomes?: BiomeGrid;
 }
 
 export interface PlanOptions {
@@ -137,10 +141,15 @@ function quadRender(q: BakedQuad, block: BakedBlock, renderOf: (t: string) => Re
   return renderOf(q.texture);
 }
 
-/** 第一步：纯计算的网格规划 */
-export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlock | null)[], opts: PlanOptions): StructurePlan {
+/** 预检和建网格用同一套选变体、剔除邻面和计数规则。预检不分配顶点，也不把方块号存下来。 */
+function visitStructureFaces(
+  grid: StructureGrid,
+  baked: readonly (BakedBlock | null)[],
+  opts: PlanOptions,
+  face: (q: BakedQuad, render: RenderClass, x: number, y: number, z: number, id: number, paletteIndex: number) => void,
+  block?: (index: number) => void,
+): number {
   const [X, Y, Z] = grid.size;
-  const shading = opts.shading !== false;
   const hide = new Set(opts.hide ?? []);
   const maxTri = opts.maxTriangles ?? MAX_STRUCTURE_TRIANGLES;
   const effective = (b: BakedBlock | null): Effective | null => {
@@ -159,15 +168,13 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
     return { baked: b, fullFaces: full, selfCull, hidden: hide.has(b.name) || b.parts.length === 0 };
   };
   const eff = baked.map(effective);
-  const glow = opts.luminanceOf ? grid.palette.map((s) => opts.luminanceOf!(s) / 15) : null;
   const cellEff = new Map<number, Effective | null>();
   const shared = new Map<BakedBlock, Effective | null>();
   for (const [cell, b] of opts.cells ?? []) {
     if (!shared.has(b)) shared.set(b, effective(b));
     cellEff.set(cell, shared.get(b)!);
   }
-  const groups = new Map<string, Builder>();
-  const blockCells: number[] = [];
+  let drawn = 0;
   let triangles = 0;
   const at = (x: number, y: number, z: number): Effective | null => {
     if (x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z) return null;
@@ -186,7 +193,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
         if (p === 0) continue;
         const e = (cellEff.size > 0 ? cellEff.get(cell) : undefined) ?? eff[p];
         if (!e || e.hidden) continue;
-        const id = blockCells.length;
+        const id = drawn;
         let drew = false;
         e.baked.parts.forEach((part, pi) => {
           const choice = part.choices.length === 1 ? part.choices[0]! : part.choices[pickWeighted(part.choices.map((c) => c.weight), positionHash(x, y, z, p * 31 + pi))]!;
@@ -201,32 +208,57 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
                 if (fluid && n.baked.fluid === fluid[1]) continue;
               }
             }
-            const render = quadRender(q, e.baked, opts.renderOf);
-            const key = `${render}|${q.texture}`;
-            let g = groups.get(key);
-            if (!g) {
-              g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), shade: new Floats(64), ids: new Floats(64), lum: glow ? new Floats(64) : null, quads: 0 };
-              groups.set(key, g);
-            }
-            const k = q.shade && shading ? FACE_SHADE[q.dir] : 1;
-            const t = q.tint ?? [1, 1, 1];
-            const c = [srgbToLinear(k * t[0]), srgbToLinear(k * t[1]), srgbToLinear(k * t[2])];
-            for (let i = 0; i < 4; i++) {
-              g.pos.push(x + q.pos[i * 3]!, y + q.pos[i * 3 + 1]!, z + q.pos[i * 3 + 2]!);
-              g.uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
-              g.col.push(c[0]!, c[1]!, c[2]!);
-              g.shade.push(k);
-              g.ids.push(id);
-              g.lum?.push(Math.max(glow![p]!, (q.light ?? 0) / 15));
-            }
-            g.quads++;
             triangles += 2;
-            if (triangles > maxTri) throw new StructureBudgetError(`structure mesh exceeds ${maxTri} triangles`);
+            if (triangles > maxTri) throw new StructureBudgetError(`structure mesh exceeds ${maxTri} triangles`, 'triangles', maxTri);
+            face(q, quadRender(q, e.baked, opts.renderOf), x, y, z, id, p);
             drew = true;
           }
         });
-        if (drew) blockCells.push(cell);
+        if (drew) {
+          drawn++;
+          block?.(cell);
+        }
       }
+  return triangles;
+}
+
+/** 第一步：纯计算的网格规划 */
+export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlock | null)[], opts: PlanOptions): StructurePlan {
+  const shading = opts.shading !== false;
+  const glow = opts.luminanceOf ? grid.palette.map((s) => opts.luminanceOf!(s) / 15) : null;
+  const biomes = grid.biomes;
+  const colors = biomes?.palette.map((name) => BIOME_CLIMATES[biomePreset(name) ?? 'plains'].colors);
+  const [bx, , bz] = biomes ? biomeSize(grid.size, biomes.offset) : [0, 0, 0];
+  const groups = new Map<string, Builder>();
+  const blockCells: number[] = [];
+  const triangles = visitStructureFaces(grid, baked, opts, (q, render, x, y, z, id, p) => {
+    const key = `${render}|${q.texture}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), shade: new Floats(64), ids: new Floats(64), lum: glow ? new Floats(64) : null, quads: 0 };
+      groups.set(key, g);
+    }
+    const k = q.shade && shading ? FACE_SHADE[q.dir] : 1;
+    let t: readonly number[] = q.tint ?? [1, 1, 1];
+    if (q.tint && biomes && colors) {
+      const kind = terrainTint(q.tint);
+      if (kind) {
+        const [ox, oy, oz] = biomes.offset;
+        const i = (((y + oy) >> 2) * bz + ((z + oz) >> 2)) * bx + ((x + ox) >> 2);
+        t = colors[biomes.cells[i]! - 1]?.[kind] ?? t;
+      }
+    }
+    const c = [srgbToLinear(k * t[0]!), srgbToLinear(k * t[1]!), srgbToLinear(k * t[2]!)];
+    for (let i = 0; i < 4; i++) {
+      g.pos.push(x + q.pos[i * 3]!, y + q.pos[i * 3 + 1]!, z + q.pos[i * 3 + 2]!);
+      g.uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
+      g.col.push(c[0]!, c[1]!, c[2]!);
+      g.shade.push(k);
+      g.ids.push(id);
+      g.lum?.push(Math.max(glow![p]!, (q.light ?? 0) / 15));
+    }
+    g.quads++;
+  }, (cell) => blockCells.push(cell));
 
   // 组的顺序固定：渲染类型（不透明、镂空、半透明），再按贴图 ID
   const order: Record<RenderClass, number> = { opaque: 0, cutout: 1, translucent: 2 };
@@ -451,6 +483,51 @@ export function sortTranslucent(mesh: THREE.Mesh): void {
   };
 }
 
+type FaceGroup = Pick<PlanGroup, 'texture' | 'render' | 'quadCount'>;
+
+/** 先排图集，再决定绘制次数。超限时连图集像素也不必分配。 */
+function drawLayout<T extends FaceGroup>(groups: readonly T[], textures: ReadonlyMap<string, THREE.Texture>) {
+  // 哪些贴图能进图集：静态（没有动画）、有像素
+  const staticInfos = new Map<string, TextureInfo>();
+  for (const g of groups) {
+    const tex = textures.get(g.texture);
+    const info = tex ? textureInfo(tex) : null;
+    if (info && !info.animation && !info.missing) staticInfos.set(g.texture, info);
+  }
+  let slots = new Map<string, AtlasSlot>();
+  if (staticInfos.size > ATLAS_THRESHOLD) {
+    slots = packAtlas([...staticInfos].map(([id, i]) => ({ id, w: i.frameWidth, h: i.frameHeight })));
+  }
+  const atlasGroups = new Map<RenderClass, T[]>();
+  const single: T[] = [];
+  for (const g of groups) {
+    if (slots.has(g.texture)) {
+      let l = atlasGroups.get(g.render);
+      if (!l) atlasGroups.set(g.render, (l = []));
+      l.push(g);
+    } else single.push(g);
+  }
+  const drawCalls = atlasGroups.size + single.length;
+  if (drawCalls > MAX_STRUCTURE_DRAW_CALLS) throw new StructureBudgetError(`structure mesh needs ${drawCalls} draw calls (max ${MAX_STRUCTURE_DRAW_CALLS})`, 'drawCalls', MAX_STRUCTURE_DRAW_CALLS);
+  return { staticInfos, slots, atlasGroups, single, drawCalls };
+}
+
+/** 只数面和绘制次数。超过上限立即停，不给很大的结构做无意义的精确统计。 */
+export function measureStructureMesh(grid: StructureGrid, baked: readonly (BakedBlock | null)[], opts: PlanOptions, textures: ReadonlyMap<string, THREE.Texture>) {
+  const groups = new Map<string, FaceGroup>();
+  let sortedFaces = 0;
+  const triangles = visitStructureFaces(grid, baked, opts, (q, render) => {
+    const key = `${render}|${q.texture}`;
+    const group = groups.get(key);
+    if (group) group.quadCount++;
+    else groups.set(key, { texture: q.texture, render, quadCount: 1 });
+    if (render === 'translucent') sortedFaces++;
+  });
+  const { drawCalls, atlasGroups, single } = drawLayout([...groups.values()], textures);
+  const sortedDraws = Number(atlasGroups.has('translucent')) + single.filter((g) => g.render === 'translucent').length;
+  return { triangles, drawCalls, sortedFaces, sortedDraws };
+}
+
 /**
  * 第二步：按规划建 Three 对象。textures 是规划里每张贴图对应的引擎贴图（已经过 EngineResources.texture）。
  * 原点在结构的最小角，1 格 = 1 单位
@@ -458,33 +535,9 @@ export function sortTranslucent(mesh: THREE.Mesh): void {
 export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<string, THREE.Texture>): StructureObject {
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
-  // 哪些贴图能进图集：静态（没有动画）、有像素
-  const staticInfos = new Map<string, TextureInfo>();
-  for (const g of plan.groups) {
-    const tex = textures.get(g.texture);
-    const info = tex ? textureInfo(tex) : null;
-    if (info && !info.animation && !info.missing) staticInfos.set(g.texture, info);
-  }
-  let slots = new Map<string, AtlasSlot>();
-  let atlasTex: THREE.DataTexture | null = null;
-  if (staticInfos.size > ATLAS_THRESHOLD) {
-    slots = packAtlas([...staticInfos].map(([id, i]) => ({ id, w: i.frameWidth, h: i.frameHeight })));
-    if (slots.size > 0) {
-      atlasTex = buildAtlasTexture(slots, staticInfos, ATLAS_SIZE);
-      disposables.push(atlasTex);
-    }
-  }
-  const atlasGroups = new Map<RenderClass, PlanGroup[]>();
-  const single: PlanGroup[] = [];
-  for (const g of plan.groups) {
-    if (atlasTex && slots.has(g.texture)) {
-      let l = atlasGroups.get(g.render);
-      if (!l) atlasGroups.set(g.render, (l = []));
-      l.push(g);
-    } else single.push(g);
-  }
-  const drawCalls = atlasGroups.size + single.length;
-  if (drawCalls > MAX_STRUCTURE_DRAW_CALLS) throw new StructureBudgetError(`structure mesh needs ${drawCalls} draw calls (max ${MAX_STRUCTURE_DRAW_CALLS})`);
+  const { staticInfos, slots, atlasGroups, single, drawCalls } = drawLayout(plan.groups, textures);
+  const atlasTex = slots.size > 0 ? buildAtlasTexture(slots, staticInfos, ATLAS_SIZE) : null;
+  if (atlasTex) disposables.push(atlasTex);
   // 占位图、现排的告示牌文字不是素材里的贴图，不能画
   const own = (id: string) => id !== PLACEHOLDER_TEXTURE && !id.startsWith('allay:generated/');
   const addMesh = (geom: THREE.BufferGeometry, map: THREE.Texture, render: RenderClass, paint: string | Readonly<Record<string, AtlasSlot>>) => {

@@ -1,3 +1,4 @@
+import type { LocalToolOutcome } from '@allay/host-api';
 import { z } from 'zod';
 
 // 与宿主分别校验协议边界：这里只列调用方可以控制的字段，动画文档的内容由宿主按自己的 schema 完整校验。
@@ -5,6 +6,7 @@ const empty = z.strictObject({});
 const layer = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 /** 和应用里动画的时长上限一致；更长的由宿主拒绝 */
 const MAX_SECONDS = 300;
+const MAX_REVIEW_PAGE = 100;
 const t = z.number().min(0).max(MAX_SECONDS).describe('Seconds');
 const revision = z.int().min(0).describe('Revision returned by the last read or write');
 const fields = z.record(z.string().max(64), z.json());
@@ -157,6 +159,7 @@ const scriptRun = {
 };
 const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
+const Saved = z.strictObject({ saved: z.boolean(), unsaved: z.boolean() });
 const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1), reason: z.string().max(300).optional() });
 const Frames = z.strictObject({
   revision, width: z.int(), height: z.int(),
@@ -180,6 +183,20 @@ const tools = {
     description: 'Read the open animation: document, canvas, duration, revision and whether it has unsaved changes. outline lists layers without their contents. layers limits the result to some layer ids; use both for long films.',
     input: z.strictObject({ outline: z.boolean().optional(), layers: z.array(layer).min(1).max(1000).optional() }),
     reply: z.strictObject({ revision, canvas: z.strictObject(canvas), duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }), readOnly: true, maxReply: 5 * 1024 * KIB,
+  },
+  review_animation: {
+    description: 'Check the open animation for foot sliding or floating, intersections, off-screen subjects, abrupt cuts, sound timing and missing media. Read-only. No scripts run. Each issue has a zero-based index, at and optional until in main timeline seconds, and relevant layer or sound IDs when available. Use select_layers to locate an issue. Verify estimates (verified=false) with render_frames. An action names a repair the creator can review in the app. This tool never applies it. Offset amount is in milliseconds (positive means late), float in blocks. Page with offset and limit (1–100, default 100). Pass the first revision to detect edits. Check total and the sparse, limited, skippedScript, partialMedia and partialGround flags before drawing conclusions.',
+    input: z.strictObject({ revision: revision.optional(), offset: z.int().nonnegative().optional(), limit: z.int().min(1).max(MAX_REVIEW_PAGE).optional() }),
+    reply: z.strictObject({
+      revision, samples: z.int().nonnegative(), sparse: z.boolean(), limited: z.boolean(), skippedScript: z.boolean(),
+      partialMedia: z.boolean(), partialGround: z.boolean(), total: z.int().nonnegative(),
+      issues: z.array(z.strictObject({
+        index: z.int().nonnegative(), code: z.enum(['slide', 'float', 'body', 'weapon', 'outside', 'jump', 'flash', 'offset', 'lostCue', 'missing', 'changed', 'stale']),
+        at: t, until: t.optional(), layer: layer.optional(), other: layer.optional(), sound: layer.optional(),
+        amount: z.number().optional(), verified: z.boolean(), action: z.enum(['sound', 'plant', 'ground']).optional(),
+      })).max(MAX_REVIEW_PAGE),
+    }),
+    readOnly: true,
   },
   create_animation: {
     description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
@@ -295,7 +312,7 @@ const tools = {
     description: 'Undo the last change made by this connection. Works only while nothing was changed after it, so the edits of the user are never undone. Can be repeated.',
     input: z.strictObject({ revision }), reply: Written, destructive: true,
   },
-  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
+  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: Saved, destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app. Waits for the answer, then returns ok as soon as the export has started, not when it is done: follow it with get_export. Fails with "unavailable" when the user declines and with "busy" while another export runs. The file and its path are not returned.', input: empty, reply: Ok },
   get_export: { description: 'Read status and progress (0 to 1) of the last export started by this connection. done, failed and canceled are final. Fails with "unavailable" when this connection has not started one. When it failed, reason says why.', input: empty, reply: Export, readOnly: true },
   cancel_export: { description: 'Cancel the last export started by this connection and return its status. Exports started by the user are not affected.', input: empty, reply: Export },
@@ -329,11 +346,31 @@ const HINTS: Record<ErrorCode, string> = {
   timeout: 'The render took too long and was stopped. See issues for what to try.',
 };
 
-const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues> | undefined; revision?: number | undefined } = {}) => ({
-  isError: true, content: [{ type: 'text', text: JSON.stringify({ error, hint: HINTS[error], ...more }) }],
-});
+const REVIEW_HINTS: Partial<Record<ErrorCode, string>> = {
+  invalid: 'Only revision, offset and limit are accepted. Use nonnegative integers and a limit from 1 to 100.',
+  conflict: 'The animation or assets changed. Start again from offset 0.',
+  timeout: 'Animation review timed out. Try again when the app is less busy.',
+  tooLarge: 'Request fewer issues with a smaller limit.',
+};
 
-export async function callTool(name: ToolName, args: unknown, animation: (action: unknown) => Promise<unknown>) {
+// 仅向轨迹提供固定状态。导出启动成功只表示请求已受理，实际进度由 get_export 报告。
+const ERROR_OUTCOMES: Record<ErrorCode, LocalToolOutcome> = {
+  inactive: 'denied', busy: 'denied', unavailable: 'denied', invalid: 'denied', conflict: 'denied', unsaved: 'denied', unsupported: 'denied',
+  waiting: 'waiting', failed: 'failed', tooLarge: 'failed', timeout: 'failed',
+};
+const EXPORT_OUTCOMES: Record<z.infer<typeof Export>['status'], LocalToolOutcome> = {
+  preparing: 'waiting', rendering: 'waiting', muxing: 'waiting', done: 'ok', failed: 'failed', canceled: 'canceled',
+};
+
+export async function callTool(name: ToolName, args: unknown, animation: (action: unknown) => Promise<unknown>, report?: (outcome: LocalToolOutcome) => void) {
+  const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues>; revision?: number } = {}) => {
+    report?.(ERROR_OUTCOMES[error]);
+    // 检查接口没有自由文本。连畸形字段名和宿主报错的原文也不回传。
+    const body = name === 'review_animation'
+      ? { error, hint: REVIEW_HINTS[error] ?? HINTS[error], revision: error === 'conflict' ? more.revision : undefined }
+      : { error, hint: HINTS[error], ...more };
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify(body) }] };
+  };
   const tool = toolOf(name);
   const input = tool.input.safeParse(args);
   if (!input.success) return failure('invalid', { issues: input.error.issues.slice(0, 20).map((i) => ({ path: i.path.join('.').slice(0, 300), message: i.message.slice(0, 500) })) });
@@ -349,5 +386,9 @@ export async function callTool(name: ToolName, args: unknown, animation: (action
     content = [{ type: 'text', text: JSON.stringify({ ...info, times: frames.map((f) => f.t) }) }, ...frames.map((f) => ({ type: 'image', data: f.data, mimeType: f.mimeType }))];
   } else content = [{ type: 'text', text: JSON.stringify(reply) }];
   if (Buffer.byteLength(JSON.stringify(content)) > (tool.maxReply ?? MAX_MESSAGE)) return failure('tooLarge');
+  if (waiting.success) report?.('waiting');
+  else if (name === 'save_animation' && !Saved.parse(reply).saved) report?.('canceled');
+  else if (name === 'get_export' || name === 'cancel_export') report?.(EXPORT_OUTCOMES[Export.parse(reply).status]);
+  else report?.('ok');
   return { content };
 }

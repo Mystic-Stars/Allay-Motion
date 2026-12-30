@@ -25,6 +25,9 @@ import { editDuration, editTime, seekEditTime, useEditTime } from './composition
 import { Group, patchLayer, Row } from './InspectorFields';
 import { easeEval } from './easeEval';
 import { TimeField, useTimeUnits } from './TimeField';
+import { cameraPatch } from '../../../shared/animation/shots';
+import { useShotSelection } from './shotTools';
+import { ShotEditor } from './ShotEditor';
 
 const saveMain = (camera: AnimationDoc['camera']) => trigger('animUpdateDoc', { camera });
 const pause = () => useTransportStore.getState().setPlaying(false);
@@ -42,8 +45,11 @@ function sceneClock(scene: string): (t: number) => number {
 export function SceneCameraFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
   const inside = useAnimationUi((s) => s.inside);
-  const camera = layer.camera;
-  const save = (next: Perspective | null) => patchLayer(layer.id, { camera: next });
+  const { id, camera } = useShotSelection(layer, docDuration(doc));
+  const save = (next: Perspective) => {
+    const live = currentAnimation()?.doc.layers.find((l) => l.id === layer.id);
+    if (live?.type === 'group') patchLayer(layer.id, cameraPatch(live, id, next));
+  };
   const start = (): Perspective => {
     if (doc.camera.type !== 'perspective') return { type: 'perspective', fov: 30 };
     // 在子合成里两条时间轴对不上，只带走视角
@@ -52,11 +58,12 @@ export function SceneCameraFields({ doc, layer }: { doc: AnimationDoc; layer: Ex
   return (
     <>
       <Row label={t('anim.scene3d.camera')} bind={<ScriptMark target={`${layer.id}.camera`} />}>
-        <Switch checked={!!camera} title={t('anim.scene3d.cameraHint')} aria-label={t('anim.scene3d.camera')} data-testid="anim-scene-camera" onCheckedChange={(on) => { pause(); save(on ? start() : null); }} />
+        <Switch checked={!!camera} title={t(layer.shots ? 'shotsFlow.keepCamera' : 'anim.scene3d.cameraHint')} disabled={!!layer.shots} aria-label={t('anim.scene3d.camera')} data-testid="anim-scene-camera" onCheckedChange={(on) => { pause(); patchLayer(layer.id, { camera: on ? start() : null }); }} />
       </Row>
       {camera && (
         <div className="border-l border-border pl-2.5" data-testid="anim-scene-camera-fields">
-          <PerspectiveFields doc={doc} camera={camera} scene={layer.id} save={save} />
+          {!doc.cover && <ShotEditor key={layer.id} doc={doc} scene={layer} />}
+          <PerspectiveFields key={id} doc={doc} camera={camera} scene={layer.id} cameraId={id} save={save} />
         </div>
       )}
     </>
@@ -88,10 +95,12 @@ interface LensProps {
   camera: Perspective;
   /** 哪个三维场景自己的镜头；null 是全片的 */
   scene: string | null;
+  cameraId?: string;
   save(camera: Perspective): void;
 }
 
-function PerspectiveFields({ doc, camera, scene, save }: LensProps) {
+function PerspectiveFields(props: LensProps) {
+  const { camera, scene, save } = props;
   const { t } = useTranslation();
   return (
     <>
@@ -99,7 +108,7 @@ function PerspectiveFields({ doc, camera, scene, save }: LensProps) {
           <ScrubNumberField value={camera.fov} min={5} max={120} step={1} unit="°" testId="anim-camera-base"
             label={t(camera.motion ? 'anim.lens.base' : 'anim.props.fov')} commitOnBlur onEditStart={pause} onChange={(fov) => save({ ...camera, fov })} />
         </Row>
-        {camera.motion ? <MotionFields doc={doc} camera={camera} motion={camera.motion} scene={scene} save={save} /> : (
+        {camera.motion ? <MotionFields {...props} motion={camera.motion} /> : (
           <Button variant="secondary" size="sm" data-testid="anim-camera-start" onClick={() => {
             pause();
             save(setCameraPose(camera, scene ? editTime() : useTransportStore.getState().time));
@@ -145,7 +154,7 @@ function DriftFields({ drift, duration, strength, full, onStart, onStrength, onC
   );
 }
 
-function MotionFields({ doc, camera, motion, scene, save }: LensProps & { motion: CameraMotion }) {
+function MotionFields({ doc, camera, motion, scene, cameraId, save }: LensProps & { motion: CameraMotion }) {
   const { t } = useTranslation();
   const mainTime = useTransportStore((s) => s.time);
   const ownTime = useEditTime();
@@ -200,7 +209,7 @@ function MotionFields({ doc, camera, motion, scene, save }: LensProps & { motion
           onEditStart={() => { keyTime.current = current.t; }}
           onChange={(v) => {
             const live = currentAnimation()?.doc;
-            const lens = live && lensAt(live, scene);
+            const lens = live && lensAt(live, scene, cameraId);
             if (!live || !lens?.motion) return;
             const i = lens.motion.keys.findIndex((key) => key.t === keyTime.current);
             if (i < 0) return;

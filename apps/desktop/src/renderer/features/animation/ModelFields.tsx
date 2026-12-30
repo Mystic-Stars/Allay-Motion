@@ -9,6 +9,7 @@ import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { MODEL_LAYER_LOOPS, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { importModel, refreshModels, useModelLibrary } from '../models/modelLibrary';
+import { openProjectMedia } from '../project/media';
 import { useModelBones } from '../models/modelBones';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
@@ -36,7 +37,8 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
   latest.current = set;
   const id = useRef(layer.id);
   id.current = layer.id;
-  const choose = (model: string) => latest.current({ model, animation: undefined });
+  // 重连同一份模型时保留动作名。目标模型没有这个动作时下拉仍显示原名，用户可改选。
+  const choose = (model: string) => latest.current({ model });
   const pick = (v: string) => {
     if (v !== IMPORT) return v === layer.model ? undefined : choose(v);
     const from = layer.id;
@@ -66,7 +68,7 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
             </SelectContent>
           </Select>
           {info && (
-            <Button size="sm" variant="secondary" title={t('anim.model.replaceHint')} data-testid="anim-layer-model-replace" onClick={() => void importModel(info.id)}>
+            <Button size="sm" variant="secondary" title={t('mediaFlow.compare.modelHint')} disabled={layer.locked} data-testid="anim-layer-model-replace" onClick={() => openProjectMedia({ kind: 'model', id: info.id }, layer.id)}>
               {t('anim.model.replace')}
             </Button>
           )}
@@ -96,6 +98,7 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
           </Select>
         </Row>
       )}
+      {info && clip !== undefined && !clips.includes(clip) && <p className="text-xs text-warning">{t('mediaFlow.modelClip', { clip })}</p>}
       {clip !== undefined && (
         <>
           <Row label={t('anim.model.loop')}>

@@ -35,14 +35,18 @@ function jsonReader(): ReadJson {
   return reader;
 }
 
+export function resetStructureCache(): void {
+  cache.clear();
+  itemCache.clear();
+  reports.clear();
+  reader = null;
+}
+
 function checkStamp(): void {
   const stamp = currentStamp();
   if (stamp !== cacheStamp) {
     cacheStamp = stamp;
-    cache.clear();
-    itemCache.clear();
-    reports.clear();
-    reader = null;
+    resetStructureCache();
   }
 }
 

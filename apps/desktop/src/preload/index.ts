@@ -7,6 +7,7 @@ import type { ResourceState } from '../shared/resources';
 import type { UiSettings } from '../shared/settings';
 import type { TemplateDevChange } from '../shared/templates';
 import type { HostCommandRequest } from '../shared/host-commands';
+import type { ServiceActivity } from '../shared/service-activity';
 import type { ModelToolState } from '../shared/model-tool';
 import type { UpdateState } from '../shared/updates';
 
@@ -51,19 +52,37 @@ const api = {
   export: {
     start: invoke(IPC.export.start),
     writeFrame: invoke(IPC.export.writeFrame),
+    replayFrame: invoke(IPC.export.replayFrame),
+    updateResume: invoke(IPC.export.updateResume),
+    listResumes: invoke(IPC.export.listResumes),
+    discardResume: invoke(IPC.export.discardResume),
     writeAudio: invoke(IPC.export.writeAudio),
     finish: invoke(IPC.export.finish),
     cancel: invoke(IPC.export.cancel),
     ffmpegInfo: invoke(IPC.export.ffmpegInfo),
     probeEncoders: invoke(IPC.export.probeEncoders),
     outputFolder: invoke(IPC.export.outputFolder),
+    freeSpace: invoke(IPC.export.freeSpace),
+    queue: invoke(IPC.export.queue),
     chooseFolder: invoke(IPC.export.chooseFolder),
     reveal: invoke(IPC.export.reveal),
     copyDiagnostics: invoke(IPC.export.copyDiagnostics),
   },
   cover: {
     save: invoke(IPC.cover.save),
+    beginBatch: invoke(IPC.cover.beginBatch),
+    writeBatch: invoke(IPC.cover.writeBatch),
+    finishBatch: invoke(IPC.cover.finishBatch),
     reveal: invoke(IPC.cover.reveal),
+  },
+  editorDrafts: {
+    list: invoke(IPC.editorDrafts.list),
+    write: invoke(IPC.editorDrafts.write),
+    clear: invoke(IPC.editorDrafts.clear),
+    read: invoke(IPC.editorDrafts.read),
+    resume: invoke(IPC.editorDrafts.resume),
+    discard: invoke(IPC.editorDrafts.discard),
+    recordModel: invoke(IPC.editorDrafts.recordModel),
   },
   resources: {
     layers: invoke(IPC.resources.layers),
@@ -134,6 +153,14 @@ const api = {
     updateFromAnimation: invoke(IPC.templates.updateFromAnimation),
     onChanged: subscribe<TemplateDevChange>(IPC.templates.changed),
   },
+  channelStyles: {
+    list: invoke(IPC.channelStyles.list),
+    read: invoke(IPC.channelStyles.read),
+    save: invoke(IPC.channelStyles.save),
+    remove: invoke(IPC.channelStyles.remove),
+    skinTexture: invoke(IPC.channelStyles.skinTexture),
+    pickImages: invoke(IPC.channelStyles.pickImages),
+  },
   presets: {
     list: invoke(IPC.presets.list),
     save: invoke(IPC.presets.save),
@@ -148,16 +175,24 @@ const api = {
     remove: invoke(IPC.motions.remove),
     importFile: invoke(IPC.motions.importFile),
     exportFile: invoke(IPC.motions.exportFile),
+    importPack: invoke(IPC.motions.importPack),
+    exportPack: invoke(IPC.motions.exportPack),
   },
   project: {
+    archive: invoke(IPC.project.archive),
     open: invoke(IPC.project.open),
     openRequested: invoke(IPC.project.openRequested),
     openRecent: invoke(IPC.project.openRecent),
     save: invoke(IPC.project.save),
     saveAs: invoke(IPC.project.saveAs),
     recents: invoke(IPC.project.recents),
+    inspectImages: invoke(IPC.project.inspectImages),
+    relinkFolder: invoke(IPC.project.relinkFolder),
+    versions: invoke(IPC.project.versions),
+    openVersion: invoke(IPC.project.openVersion),
     writeRecovery: invoke(IPC.project.writeRecovery),
     recoveryInfo: invoke(IPC.project.recoveryInfo),
+    recoveryList: invoke(IPC.project.recoveryList),
     restoreRecovery: invoke(IPC.project.restoreRecovery),
     discardRecovery: invoke(IPC.project.discardRecovery),
   },
@@ -167,6 +202,7 @@ const api = {
     services: invoke(IPC.host.services),
     serviceAction: invoke(IPC.host.serviceAction),
     onServicesChanged: subscribe<void>(IPC.host.servicesChanged),
+    onServiceActivity: subscribe<ServiceActivity>(IPC.host.serviceActivity),
     ready: invoke(IPC.host.ready),
   },
   folders: {
@@ -245,6 +281,7 @@ const api = {
   },
   models: {
     import: invoke(IPC.models.import),
+    previewReplacement: invoke(IPC.models.previewReplacement),
     replace: invoke(IPC.models.replace),
     save: invoke(IPC.models.save),
     list: invoke(IPC.models.list),

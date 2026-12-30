@@ -28,12 +28,18 @@ export const CodeWindowDownSchema = z.discriminatedUnion('type', [
 ]);
 export type CodeWindowDown = z.infer<typeof CodeWindowDownSchema>;
 
+/** 和 animSetText、animSetScript 的命令入参一致，编辑器和 IPC 都在交回文本之前检查。 */
+export function codeEditLimit(target: 'doc' | 'script'): number {
+  return target === 'script' ? MAX_SCRIPT_CHARS : MAX_ANIMATION_CHARS;
+}
+
 /** 代码窗口 → 主窗口 */
 export const CodeWindowUpSchema = z.discriminatedUnion('type', [
   /** 页面就绪，要一份整状态 */
   z.strictObject({ type: z.literal('ready') }),
   /** 改了文本（代码窗口已经防抖） */
-  z.strictObject({ type: z.literal('edit'), target: z.enum(['doc', 'script']), text: z.string().max(MAX_ANIMATION_CHARS), baseRevision: z.int().min(0) }),
+  z.strictObject({ type: z.literal('edit'), target: z.enum(['doc', 'script']), text: z.string().max(MAX_ANIMATION_CHARS), baseRevision: z.int().min(0) })
+    .refine(({ target, text }) => text.length <= codeEditLimit(target), { path: ['text'] }),
   /** 在代码里点了某处：主窗口跳到它生效的时刻 */
   z.strictObject({ type: z.literal('seek'), t: z.number().min(0).max(MAX_ANIMATION_DURATION) }),
   /** 实时预览的开关：开着时主窗口推播放头 */

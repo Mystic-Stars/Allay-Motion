@@ -36,7 +36,7 @@ export class HostSession {
         verifyLoad(request);
         this.loaded = true;
         const surface = { getContext: () => this.gl, resetState() { /* 没有别人用这个上下文 */ }, setRenderTarget() { /* 结果留在自己的缓冲里 */ } };
-        this.renderer = new ShaderRenderer(surface, prepare(this.pack.data, this.pack.options, this.gl), request.width, request.height, new Map(request.images) as TextureSources);
+        this.renderer = new ShaderRenderer(surface, prepare(this.pack.data, this.pack.options, this.gl, this.pack.dimension), request.width, request.height, new Map(request.images) as TextureSources);
         this.port.post({ type: 'ready', seq, renderer: this.gl.renderer.slice(0, 512) });
       } else {
         const data = this.frame(request);

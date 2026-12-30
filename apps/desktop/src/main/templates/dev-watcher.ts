@@ -72,11 +72,25 @@ function hashFile(h: Hash, rel: string, data: Uint8Array): void {
   h.update(data);
 }
 
-/** 模板内容的哈希；版本目录或 manifest.json 不在时为 null */
-export async function hashTemplateDir(dir: string): Promise<string | null> {
+/** 仅在主进程内传递。解析清单与计算内容版本使用同一次目录读取。 */
+export interface TemplateScan {
+  hash: string;
+  manifest: Buffer;
+  hasScript: boolean;
+}
+
+/** 变更排队时，同一版本可能已经被覆盖安装。删除事件也要做时效检查。 */
+export interface TemplateSnapshot {
+  scan: TemplateScan | null;
+  isCurrent(): boolean;
+}
+
+async function scanTemplateDir(dir: string): Promise<TemplateScan | null> {
   const files = await contentFiles(dir);
   if (!files.includes('manifest.json')) return null;
   const h = createHash('sha256');
+  let manifest: Buffer | undefined;
+  let hasScript = false;
   for (const rel of files) {
     let data: Buffer;
     try {
@@ -85,9 +99,16 @@ export async function hashTemplateDir(dir: string): Promise<string | null> {
       // 读的时候正好被删或被改名：下一个事件会再算一次
       continue;
     }
+    if (rel === 'manifest.json') manifest = data;
+    if (rel === 'template.js') hasScript = true;
     hashFile(h, rel, data);
   }
-  return h.digest('hex');
+  return manifest ? { hash: h.digest('hex'), manifest, hasScript } : null;
+}
+
+/** 模板内容的哈希；版本目录或 manifest.json 不在时为 null */
+export async function hashTemplateDir(dir: string): Promise<string | null> {
+  return (await scanTemplateDir(dir))?.hash ?? null;
 }
 
 /**
@@ -105,9 +126,11 @@ export class TemplateWatcher {
   private readonly hashes = new Map<string, string>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly chains = new Map<string, Promise<void>>();
+  /** 同一版本的核对已经串行。自写开始时让尚未完成的那次读取作废。 */
+  private readonly scanning = new Set<string>();
   /** 正在自己写入的模板：计数大于 0 时不报事件 */
   private readonly muted = new Map<string, number>();
-  private readonly listeners = new Set<(event: TemplateChangeEvent) => void>();
+  private readonly listeners = new Set<(event: TemplateChangeEvent, snapshot: TemplateSnapshot) => void>();
   private watcher: FSWatcher | null = null;
   private readonly debounceMs: number;
   private closed = false;
@@ -128,7 +151,10 @@ export class TemplateWatcher {
       const h = await hashTemplateDir(join(this.opts.root, id, version));
       if (h) this.hashes.set(key(id, version), h);
     }
-    const w = watch(this.opts.root, { recursive: true, persistent: false }, (_type, filename) => this.onRaw(filename));
+    // 监视根目录与系统事件使用同一长路径，避免 Windows 8.3 短名触发 libuv 的路径断言。
+    const directory = await realpath(this.opts.root);
+    if (this.watcher || this.closed) return;
+    const w = watch(directory, { recursive: true, persistent: false }, (_type, filename) => this.onRaw(filename));
     w.on('error', (error) => this.opts.log.warn('templates', 'template folder watcher failed', { error: error instanceof Error ? error.message : String(error) }));
     this.watcher = w;
   }
@@ -143,14 +169,14 @@ export class TemplateWatcher {
   }
 
   /** 订阅变更；返回取消订阅的函数 */
-  onChange(listener: (event: TemplateChangeEvent) => void): () => void {
+  onChange(listener: (event: TemplateChangeEvent, snapshot: TemplateSnapshot) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  /** 已知的内容哈希（测试与诊断用） */
+  /** 最近一次完整读取或自写之后的内容哈希 */
   hashOf(id: string, version: string): string | null {
     return this.hashes.get(key(id, version)) ?? null;
   }
@@ -161,6 +187,7 @@ export class TemplateWatcher {
    */
   async ownWrite<T>(id: string, version: string, fn: () => Promise<T>): Promise<T> {
     const k = key(id, version);
+    this.scanning.delete(k);
     this.muted.set(k, (this.muted.get(k) ?? 0) + 1);
     try {
       return await fn();
@@ -277,17 +304,27 @@ export class TemplateWatcher {
     const k = key(id, version);
     // 自己正在写：写完时 ownWrite 会更新哈希，之后的事件按新哈希比较
     if (this.muted.has(k)) return;
-    const hash = await hashTemplateDir(join(this.opts.root, id, version));
-    if (this.muted.has(k) || this.closed) return;
+    this.scanning.add(k);
+    let scan: TemplateScan | null;
+    try {
+      const dir = await this.resolveDir(id, version);
+      scan = dir ? await scanTemplateDir(dir) : null;
+      // 自写可能在一次 await 内开始并结束，甚至装回相同的内容。只比较哈希或 muted 不够。
+      if (!this.scanning.has(k) || this.closed) return;
+    } finally {
+      this.scanning.delete(k);
+    }
+    const hash = scan?.hash ?? null;
     const prev = this.hashes.get(k) ?? null;
     if (hash === prev) return;
     if (hash) this.hashes.set(k, hash);
     else this.hashes.delete(k);
     const change: TemplateChangeKind = prev === null ? 'added' : hash === null ? 'removed' : 'changed';
     const event: TemplateChangeEvent = { id, version, change, hash };
+    const snapshot: TemplateSnapshot = { scan, isCurrent: () => !this.closed && this.hashOf(id, version) === hash };
     for (const l of this.listeners) {
       try {
-        l(event);
+        l(event, snapshot);
       } catch (error) {
         this.opts.log.warn('templates', 'template change listener failed', { error: String(error) });
       }

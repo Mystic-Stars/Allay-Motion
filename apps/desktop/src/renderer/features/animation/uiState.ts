@@ -126,7 +126,8 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
       const last = next.at(-1) ?? null;
       return { keys: next, key: last, layer: last?.layer ?? s.layer, layers: last ? [last.layer] : s.layers, sound: null };
     }),
-  selectSound: (sound) => set({ sound, key: null, keys: [] }),
+  // 音频与图层互斥。否则复制、拆分、裁切等快捷键会修改上一次点过的图层。
+  selectSound: (sound) => set({ sound, key: null, keys: [], layer: null, layers: [], pose: null, picking: null, shapePoint: null }),
   setCodeOpen: (codeOpen) => set({ codeOpen }),
   toggleExpanded: (layer) => set((s) => ({ expanded: { ...s.expanded, [layer]: !s.expanded[layer] } })),
   toggleFolded: (layer) => set((s) => ({ folded: { ...s.folded, [layer]: !s.folded[layer] } })),

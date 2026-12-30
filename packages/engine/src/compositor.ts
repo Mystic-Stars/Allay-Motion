@@ -42,6 +42,8 @@ import { LookRig, LookState } from './look';
 import { isTraced } from './path-trace/scene';
 import type { TraceSession } from './path-trace/session';
 import { createDefaultCamera, createStageCamera } from './stage';
+import type { RenderPassRequest } from '@allay/template-sdk';
+import { drawScenePass, passObjects } from './render-pass';
 
 /**
  * 上限。maxPixels 按显存算：每个缓冲像素 12 字节（RGBA16F 8 字节 + 24 位深度 4 字节），1.2 亿像素约 1.3 GiB，
@@ -464,6 +466,34 @@ export class Compositor {
   /** 每个合成显示用的平面和它自己的场景（在画面上找像素用，paint.ts） */
   surfaces(): { mesh: Object3D; scene: Scene; camera: Camera }[] {
     return this.nodes.map(({ mesh, scene, camera }) => ({ mesh, scene, camera }));
+  }
+
+  /** 指定场景的原始通道：不走天空、雾、调色或外层效果。和完整画面一样分遍处理淡入淡出。 */
+  renderPass(target: WebGLRenderTarget, request: RenderPassRequest, t: number, subframe: number, subframes: number): void {
+    const stages = this.nodes.filter((n) => n.light && n.scene.userData.allayPassScene === request.scene);
+    const rig = this.rig;
+    if (!rig || stages.length !== 1) throw new Error('render pass: no unique 3D scene');
+    const n = stages[0]!;
+    const objects = passObjects(n.scene, request);
+    if (!n.mesh.visible || n.opacity === 0) return;
+    this.t = t;
+    this.pass++;
+    rig.patchScene(n.scene);
+    const passes = fadePasses(sceneOpacities(n.scene, fadeLimit(subframes)), subframe, subframes);
+    const rt = passes.length === 1 && n.opacity === 1 ? target : this.targetFor(n);
+    try {
+      for (const [i, fade] of passes.entries()) {
+        rig.setFade(fade);
+        if (rt !== target) {
+          this.renderer.setRenderTarget(rt);
+          this.renderer.clear(true, true, false);
+        }
+        drawScenePass(this.renderer, n, rig, request, objects);
+        if (rt !== target) this.addTo(target, rt, fade.weight * n.opacity, i > 0);
+      }
+    } finally {
+      rig.reset();
+    }
   }
 
   private create(opts: CompositionOptions = {}): Composition {

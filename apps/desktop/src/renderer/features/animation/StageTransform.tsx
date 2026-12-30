@@ -43,13 +43,13 @@ function measure(kind: TransformKind): { targets: Target[]; error?: string } {
   if (!cur || !stored) return { targets: [] };
   const { layers, inside } = useAnimationUi.getState();
   const roots = selectedRoots(cur.doc, layers).filter((l) => !l.locked && l.type !== 'adjust' && !isPartLayer(l.type));
-  if (kind === 'move' && cameraTargets(cur.doc).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) return { targets: [], error: 'anim.lens.dragTarget' };
   const at = editTime();
   const time = useTransportStore.getState().time;
   const stageH = stageSize(useProjectStore.getState().output).height;
   const measured = measuredNow();
   const edited = resolveShared(cur.doc);
   const seen = resolveShared(viewed(toLocalTime(cur.doc, stored, inside)));
+  if (kind === 'move' && cameraTargets(seen, time, seen.duration).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) return { targets: [], error: 'anim.lens.dragTarget' };
   const ids = new Set(roots.map((l) => l.id));
   const values = new Map(edited.layers.filter((l) => ids.has(l.id)).map((l) => [l.id, Object.fromEntries(VALUES.map((p) => [p, propValue(l, p, at, easeEval)])) as TransformStart['values']]));
   const framesOf = (axis?: Axis) =>
@@ -133,7 +133,7 @@ function Running({ active, host }: { active: ActiveTransform; host: React.RefObj
       const edits = targets.flatMap(({ start, frame: f, props }): [string, Partial<Record<AnimProp, number>>][] => {
         let values = transformValues(start, input);
         // 从镜头看、没锁方向：在图层自己的平面里准确跟着指针（透视、父级的变换都算进去）
-        if (kind === 'move' && !axis && typed === null && !snap && useStage.getState().view === null) {
+        if (kind === 'move' && !axis && typed === null && !snap && !useStage.getState().view?.side) {
           const c = centerOf(f);
           const p = parentPoint(f, c.x + delta.x, c.y + delta.y);
           if (p) values = { x: Number((p.x - f.onPath.x).toFixed(2)), y: Number((p.y - f.onPath.y).toFixed(2)) };

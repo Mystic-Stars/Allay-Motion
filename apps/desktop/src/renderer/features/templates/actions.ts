@@ -6,18 +6,40 @@ import { previewEngine } from '../preview/previewEngine';
 import { useNoticeStore } from '../../stores/noticeStore';
 import { clearHistory, useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
-import { DEFAULT_TEMPLATE_ID, readTemplate } from '../../templates/catalog';
+import { useTransportStore } from '../../stores/transportStore';
+import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
+import { confirmDiscard, projectGuard } from '../project/actions';
 import { pickTemplate } from './pick';
 import { trialRun, type TrialResult } from './trial';
 
-/** 选一个已安装的模板：参数取默认值（text 按界面语言取一次） */
-export async function selectTemplate(id: string, version: string, locale: string, params: Readonly<Record<string, unknown>> = {}): Promise<boolean> {
+let latestChoice = 0;
+type Values = Readonly<Record<string, unknown>>;
+
+/** 在模板工程里换模板可撤销。离开动画或封面时，新工程不能继承原文件的保存位置和撤销记录。 */
+export async function selectTemplate(id: string, version: string, locale: string, params: Values | ((template: TemplateSource) => Values) = {}, mode: 'edit' | 'new' | 'generated' = 'edit', guard?: () => boolean): Promise<boolean> {
+  const choice = ++latestChoice;
+  const before = useProjectStore.getState();
+  const current = () => {
+    const s = useProjectStore.getState();
+    return choice === latestChoice && before.epoch === s.epoch && before.revision === s.revision && (!guard || guard());
+  };
   // 从点下卡片起预览就算“忙”：模板库的封面先让路（preview/activity.ts）
   previewActivity.begin();
   try {
     const source = await readTemplate(id, version);
-    if (!source) return false;
-    useProjectStore.getState().setTemplate(source, params, locale);
+    if (!source || !current()) return false;
+    const values = typeof params === 'function' ? params(source) : params;
+    if (mode !== 'edit' || before.template?.animation) {
+      if (!(await confirmDiscard()) || !current()) return false;
+      useTransportStore.getState().setPlaying(false);
+      // 用户输入了说明的作品沿用预览时的画幅与导出设置，换工程、关闭和自动恢复都要保护这份新内容。
+      before.reset({ template: source, params: values, name: null, handle: null, locale,
+        ...(mode === 'generated' && { unsaved: true, output: before.output, exportSettings: before.exportSettings }) });
+      clearHistory();
+      useTransportStore.getState().setTime(0);
+    } else {
+      before.setTemplate(source, values, locale);
+    }
     previewEngine.retry();
     return true;
   } finally {
@@ -27,11 +49,14 @@ export async function selectTemplate(id: string, version: string, locale: string
 
 /** 启动时：取模板列表，选旗舰模板的最高版本（没有就选第一个能装载的） */
 export async function loadInitialTemplate(locale: string): Promise<void> {
+  const current = projectGuard('saveFlow.changed');
   const entries = await useTemplateStore.getState().refresh();
+  if (!current()) return;
   const flagship = entries.filter((e) => e.id === DEFAULT_TEMPLATE_ID).reverse();
   const others = entries.filter((e) => e.id !== DEFAULT_TEMPLATE_ID && !e.baseMissing);
   for (const e of [...flagship, ...others]) {
     const source = await readTemplate(e.id, e.version);
+    if (!current()) return;
     if (!source) continue;
     // 启动时的默认工程：不算改动，也不进撤销历史
     useProjectStore.getState().reset({ template: source, name: null, handle: null, locale });
@@ -104,9 +129,13 @@ export async function installAssociatedTemplate(t: TFunction, token: string, loc
 
 /** 删除用户模板；当前正在用它时换回旗舰模板 */
 export async function removeTemplate(id: string, version: string, locale: string): Promise<boolean> {
+  const ref = useProjectStore.getState().template?.ref;
+  const active = ref?.id === id && ref.version === version;
+  const current = projectGuard('saveFlow.changed');
+  if (active && (!(await confirmDiscard()) || !current())) return false;
   const removed = await window.allay.templates.remove(id, version);
-  await useTemplateStore.getState().refresh();
-  const current = useProjectStore.getState().template?.ref;
-  if (removed && current && current.id === id && current.version === version) await loadInitialTemplate(locale);
+  // 删除只针对选中的版本。期间有新改动时更新模板库，保留手头的工程和撤销历史。
+  if (removed && active && current()) await loadInitialTemplate(locale);
+  else await useTemplateStore.getState().refresh();
   return removed;
 }

@@ -27,7 +27,7 @@ export function ResourceButton() {
   return (
     <Popover open={open} onOpenChange={(o) => useUiStore.getState().setResourcesOpen(o)}>
       <PopoverTrigger
-        render={<Button variant="ghost" className="app-no-drag h-[30px] max-w-64 gap-[7px] rounded-lg px-2.5 font-normal" data-testid="resources-button" aria-label={`${t('resources.buttonLabel')}: ${short}`} />}
+        render={<Button variant="ghost" className="app-no-drag h-[30px] max-w-64 gap-[7px] rounded-lg px-2.5 font-normal" data-testid="resources-button" data-agent-target="resources" aria-label={`${t('resources.buttonLabel')}: ${short}`} />}
       >
         {icon ? <img src={icon} alt="" className="pixelated size-4 rounded-[3px]" /> : <Stack size={ICON.md} />}
         <span className="truncate">{short}</span>

@@ -22,6 +22,8 @@ interface ChoiceRequest<T extends string = string> {
   choices: Choice<T>[];
   /** “取消”按钮的字；null 是不要这个按钮（仍然可以按 Esc 或右上角关掉） */
   cancel?: string | null;
+  /** 请求来源已失效时只关闭该请求自己的确认框。 */
+  signal?: AbortSignal;
 }
 
 const useConfirmStore = create<{ request: (ChoiceRequest & { resolve(id: string | null): void }) | null }>(() => ({ request: null }));
@@ -31,9 +33,18 @@ let mounted = 0;
 export const confirmReady = (): boolean => mounted > 0;
 
 export function askChoice<T extends string>(opts: ChoiceRequest<T>): Promise<T | null> {
+  if (opts.signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     useConfirmStore.getState().request?.resolve(null);
-    useConfirmStore.setState({ request: { ...opts, resolve: resolve as (id: string | null) => void } });
+    const abort = () => {
+      if (useConfirmStore.getState().request?.resolve === finish) answer(null);
+    };
+    const finish = (id: string | null) => {
+      opts.signal?.removeEventListener('abort', abort);
+      resolve(id as T | null);
+    };
+    opts.signal?.addEventListener('abort', abort, { once: true });
+    useConfirmStore.setState({ request: { ...opts, resolve: finish } });
   });
 }
 
@@ -62,7 +73,7 @@ export function ConfirmHost() {
       <DialogContent closeLabel={t('common.close')} data-testid="confirm-dialog" {...(hasPreferred ? { initialFocus: preferred } : {})}>
         <DialogTitle>{request.title}</DialogTitle>
         <DialogDescription>{request.body}</DialogDescription>
-        <DialogFooter>
+        <DialogFooter className="flex-wrap">
           {request.choices.filter((c) => c.aside).map((c) => (
             <Button key={c.id} variant={c.variant} size="lg" className="mr-auto" data-testid={c.testId} onClick={() => answer(c.id)}>
               {c.label}

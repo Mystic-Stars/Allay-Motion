@@ -193,12 +193,18 @@ const MENU_ITEMS: MenuItemDef[] = [
   // 文件
   { id: 'file.newPage', menu: 'file', group: 0, order: 0, command: 'newPage', testId: 'menu-new-page' },
   { id: 'file.new', menu: 'file', group: 0, order: 0.5, command: 'newProject', testId: 'project-new' },
+  { id: 'file.itemIntro', menu: 'file', group: 0, order: 0.75, command: 'itemIntro', testId: 'menu-item-intro' },
   { id: 'file.open', menu: 'file', group: 1, order: 1, command: 'openProject', titleKey: 'project.open', testId: 'project-open' },
   { id: 'file.recents', menu: 'file', group: 1, order: 2, icon: ClockCounterClockwise, component: RecentsMenu },
   { id: 'file.save', menu: 'file', group: 2, order: 0, command: 'saveProject', titleKey: 'project.save', testId: 'project-save' },
   { id: 'file.saveAs', menu: 'file', group: 2, order: 1, command: 'saveProjectAs', titleKey: 'project.saveAs', testId: 'project-save-as' },
+  { id: 'file.history', menu: 'file', group: 2, order: 1.2, command: 'saveHistory', testId: 'project-save-history' },
+  { id: 'file.drafts', menu: 'file', group: 2, order: 1.3, command: 'editorDrafts', testId: 'menu-editor-drafts' },
+  { id: 'file.media', menu: 'file', group: 2, order: 1.4, command: 'projectMedia', testId: 'menu-project-media' },
+  { id: 'file.archive', menu: 'file', group: 2, order: 1.5, command: 'projectArchive', testId: 'menu-project-archive' },
   { id: 'file.export', menu: 'file', group: 2, order: 2, command: 'export', testId: 'menu-export' },
   { id: 'file.templates', menu: 'file', group: 3, order: 0, icon: SquaresFour, component: TemplatesMenu },
+  { id: 'file.style', menu: 'file', group: 3, order: 1, command: 'channelStyle', testId: 'menu-channel-style' },
   // 编辑
   { id: 'edit.undo', menu: 'edit', group: 0, order: 0, command: 'undo', titleKey: 'topbar.undo' },
   { id: 'edit.redo', menu: 'edit', group: 0, order: 1, command: 'redo', titleKey: 'topbar.redo' },
@@ -242,7 +248,9 @@ export const optionalModules = new OptionalModuleManager(discoveredModules(), cr
 export function registerCore(): void {
   if (registered) return;
   registered = true;
-  for (const c of [...CORE_COMMANDS, ...DEV_COMMANDS, ...PROJECT_COMMANDS, ...OPEN_FILE_COMMANDS, ...CLOSE_COMMANDS]) registerCommand(c);
+  for (const c of [...CORE_COMMANDS, ...DEV_COMMANDS, ...PROJECT_COMMANDS, ...OPEN_FILE_COMMANDS, ...CLOSE_COMMANDS]) {
+    if (c.id !== 'editorDrafts' || window.allay?.editorDrafts) registerCommand(c);
+  }
   registerCommand(defineCommand({
     id: 'sdk.metadata', titleKey: 'command.items.sdkMetadata', effect: 'read', hideInPalette: true,
     output: SdkMetadataSchema,
@@ -262,7 +270,9 @@ export function registerCore(): void {
   registerPanel({ id: 'presets', titleKey: 'params.presets.title', region: 'left', order: 10, component: PresetsTab, modes: ['template'] });
   registerPanel({ id: 'props', titleKey: 'params.tabs.props', region: 'right', order: 0, component: PropsTab, actions: PropsActions, modes: ['template'] });
   registerPanel({ id: 'output', titleKey: 'params.tabs.output', region: 'right', order: 10, component: OutputTab });
-  for (const m of [...MENU_ITEMS, ...ANIMATION_MENU_ITEMS, ...COVER_MENU_ITEMS]) registerMenuItem(m);
+  for (const m of [...MENU_ITEMS, ...ANIMATION_MENU_ITEMS, ...COVER_MENU_ITEMS]) {
+    if (m.command !== 'editorDrafts' || window.allay?.editorDrafts) registerMenuItem(m);
+  }
   for (const p of SETTINGS_PAGES) registerSettingsPage(p);
   // “AI 与外部连接”：不需要开发模式；这次构建没有带本地服务（或在网页里）就没有这一页
   void window.allay?.host.services().then((services) => {

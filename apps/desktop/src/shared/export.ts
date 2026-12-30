@@ -2,9 +2,10 @@
 // 以及几个纯函数（偶数修正、文件名、体积估算）。主进程和渲染进程共用；进程边界用这里的 schema 校验。
 import { MAX_DURATION_SECONDS } from '@allay/template-sdk';
 import { z } from 'zod';
+import { ResumeIdSchema, type ResumeStatus, type ResumeWarning } from './export-resume';
 
-/** 四个预设，顺序就是对话框里格式卡片的顺序（5.3） */
-export const EXPORT_PRESETS = ['prores4444', 'png-sequence', 'webm-vp9', 'greenscreen-mp4'] as const;
+/** 预设的顺序就是对话框里格式卡片的顺序（5.3） */
+export const EXPORT_PRESETS = ['prores4444', 'png-sequence', 'webm-vp9', 'greenscreen-mp4', 'opaque-mp4'] as const;
 export const ExportPresetSchema = z.enum(EXPORT_PRESETS);
 export type ExportPreset = z.infer<typeof ExportPresetSchema>;
 
@@ -37,6 +38,17 @@ export const KeyColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const DEFAULT_KEY_COLOR = '#00FF00';
 export const KEY_COLOR_CHOICES = ['#00FF00', '#0000FF', '#000000'] as const;
 
+/** MP4 预设共用 H.264 探测、编码和可用性判断。 */
+export function isMp4Preset(preset: ExportPreset): boolean {
+  return preset === 'greenscreen-mp4' || preset === 'opaque-mp4';
+}
+
+/** 交给引擎在解析帧时合成，避免编码时直接丢掉透明通道。 */
+export function opaqueBackground(preset: ExportPreset, key: string): { key: string } | undefined {
+  if (preset === 'opaque-mp4') return { key: '#000000' };
+  return preset === 'greenscreen-mp4' ? { key } : undefined;
+}
+
 export const ExportStartSchema = z.strictObject({
   preset: ExportPresetSchema,
   width: Dimension,
@@ -52,6 +64,8 @@ export const ExportStartSchema = z.strictObject({
   suggestedName: z.string().min(1).max(120),
   /** 有音轨（5.5）：为真时主进程等 writeAudio 交来混音后才启动 FFmpeg。缺省为没有 */
   audio: z.boolean().optional(),
+  /** 只有用户启用断点续渲才传本次画面输入的摘要。 */
+  resume: ResumeIdSchema.optional(),
 });
 export type ExportStartRequest = z.infer<typeof ExportStartSchema>;
 
@@ -119,6 +133,7 @@ export const EXPORT_ERROR_CODES = [
   'render-out-of-memory',
   'render-device-lost',
   'asset-failed',
+  'sound-unavailable',
   'template-failed',
   'template-unresponsive',
 ] as const;
@@ -132,13 +147,15 @@ export interface ExportFailure {
 
 export interface ExportStarted {
   jobId: string;
+  resume?: ResumeStatus;
   /** 输出位置（显示用） */
   target: string;
-  /** 绿幕 MP4 用的 H.264 编码器；其他预设为 null */
+  /** 两个 MP4 预设用的 H.264 编码器；其他预设为 null */
   encoder: string | null;
 }
 
-export type ExportStepResult = { ok: true } | { ok: false; error: ExportFailure };
+export type ExportStepResult = { ok: true; resumeWarning?: ResumeWarning } | { ok: false; error: ExportFailure };
+export type ReplayFrameResult = { ok: true; hit: true; minAlpha: number | null } | { ok: true; hit: false } | { ok: false; error: ExportFailure };
 export type ExportFinishResult = { ok: true; path: string; frames: number } | { ok: false; error: ExportFailure };
 export type ExportStartResult = { ok: true; job: ExportStarted } | { ok: false; error: ExportFailure } | { ok: false; canceled: true };
 
@@ -149,7 +166,7 @@ export type ExportStartResult = { ok: true; job: ExportStarted } | { ok: false; 
  * h264_videotoolbox 是 macOS 的系统编码器（只在 macOS 的构建里有）；前四个只在 Windows 的构建里有，顺序互不影响。
  */
 /**
- * 绿幕 MP4 的 H.264 编码器候选及探测顺序（docs/05-export.md 5.3）。h264_amf 暂时拿掉：它的参数从没在 AMD 显卡上实测过，
+ * MP4 的 H.264 编码器候选及探测顺序（docs/05-export.md 5.3）。h264_amf 暂时拿掉：它的参数从没在 AMD 显卡上实测过，
  * CI 的机器上应用里的 AMF 能通过试编码、导出的帧却不稳定（末帧最大误差 42、79，首帧 6），见 docs/decisions.md。
  * 在 AMD 显卡上实测色彩和末帧都通过后再加回。探测时仍记一行它的诊断信息（H264_DIAGNOSTIC_ONLY），不参与选择
  */
@@ -196,7 +213,7 @@ export type PresetBlocker = 'ffmpeg-missing' | 'encoder-missing' | 'no-h264' | n
 export interface FfmpegInfo {
   available: boolean;
   version: string | null;
-  /** 绿幕 MP4 优先用已确认的编码器；仅有超时候选、或尚未试编码时不禁用 */
+  /** 两个 MP4 预设优先用已确认的编码器；仅有超时候选、或尚未试编码时不禁用 */
   presets: Record<ExportPreset, boolean>;
   /** 不可用的原因 */
   blockers: Record<ExportPreset, PresetBlocker>;
@@ -214,6 +231,7 @@ export const PRESET_EXTENSION: Record<ExportPreset, string> = {
   'png-sequence': 'png',
   'webm-vp9': 'webm',
   'greenscreen-mp4': 'mp4',
+  'opaque-mp4': 'mp4',
 };
 
 /** 文件名：{工程名}_{模板名}_{宽}x{高}_{帧率}fps（5.2）；扩展名由主进程按预设加 */
@@ -243,6 +261,7 @@ const BYTES_PER_PIXEL: Record<ExportPreset, readonly [number, number]> = {
   'png-sequence': [0.005, 0.4],
   'webm-vp9': [0.0001, 0.08],
   'greenscreen-mp4': [0.0001, 0.08],
+  'opaque-mp4': [0.0001, 0.08],
 };
 
 /** 估算的文件大小区间（字节） */

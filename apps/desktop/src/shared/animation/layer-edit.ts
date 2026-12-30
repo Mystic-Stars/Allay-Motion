@@ -64,6 +64,13 @@ export function splitLayers(doc: AnimationDoc, ids: readonly string[], t: number
     if (copy.matte) copy.matte.source = copies.get(copy.matte.source) ?? copy.matte.source;
     if (l.parent) copy.parent = copies.get(l.parent) ?? l.parent;
     if (roots.some((root) => root.id === l.id)) {
+      if (l.type === 'template' && copy.type === 'template') {
+        const [a, b] = l.sourceRange ?? [0, 1];
+        const from = l.from ?? 0;
+        const cut = a + (b - a) * ((t - from) / ((l.to ?? duration) - from));
+        l.sourceRange = [a, cut];
+        copy.sourceRange = [cut, b];
+      }
       l.to = t;
       copy.from = t;
       copy.name = l.name.slice(0, 60 - suffix.length) + suffix;
@@ -112,7 +119,7 @@ export function alignLayers(doc: AnimationDoc, ids: readonly string[], alignment
     let delta = position - edge(min, max);
     if (Math.abs(delta) < 1e-6) continue;
     // 移动跟踪目标也会改变镜头，不能在固定投影下求解。
-    if (cameraTargets(doc).some((aim) => group.has(aim))) return { error: 'cameraTarget' };
+    if (cameraTargets(stageTime?.raw ?? doc, stageTime?.outer ?? t, docDuration(doc)).some((aim) => group.has(aim))) return { error: 'cameraTarget' };
     const layer = next.layers[frame.index]!;
     const offsets = { x: 0, y: 0 };
     // 倾斜镜头下平移还会改变深度和投影尺寸。用实际四角的残差修正位移，不能收敛就整次拒绝。

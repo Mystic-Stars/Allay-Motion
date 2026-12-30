@@ -7,13 +7,17 @@
     "en": "Illustrated Scroll"
   },
   "description": {
-    "zh-CN": "横卷从近处缩入，纸页往上下展开，露出图片和题签。",
-    "en": "A rolled page settles into view and opens vertically to reveal an image and a caption."
+    "zh-CN": "横卷从近处缩入，纸页往上下展开，露出视频或图片和题签。",
+    "en": "A rolled page settles into view and opens vertically to reveal a video or image above a caption."
   },
   "license": "MIT",
   "category": "overlay",
   "tags": [
-    "image"
+    "image",
+    "video",
+    "视频",
+    "scroll",
+    "卷轴"
   ],
   "groups": [
     {
@@ -61,6 +65,17 @@
       },
       "group": "look",
       "default": true
+    },
+    {
+      "key": "video",
+      "type": "video",
+      "label": { "zh-CN": "卷轴视频", "en": "Scroll video" },
+      "hint": {
+        "zh-CN": "画面随卷轴展开，按比例裁满图窗。未选择或缺失时显示下方图片。",
+        "en": "The clip fills the image window as the scroll opens. If it is missing or cleared, the image below is used."
+      },
+      "group": "content",
+      "default": null
     },
     {
       "key": "image",

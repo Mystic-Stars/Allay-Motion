@@ -1,5 +1,5 @@
 // MCP 2025-11-25 的有状态 stdio 子集。工具表是白名单，永远不把客户端的字符串当成宿主命令。
-import type { LocalServiceHost } from '@allay/host-api';
+import type { LocalServiceHost, LocalToolOutcome } from '@allay/host-api';
 import { z } from 'zod';
 import { animationTools, callTool, isTool, MAX_DOCUMENT_MESSAGE, MAX_MESSAGE, toolOf } from './animation';
 
@@ -28,7 +28,13 @@ function error(id: string | number | null, code: number, message: string) {
   return { jsonrpc: '2.0', id, error: { code, message } };
 }
 
-export function createSession(read: LocalServiceHost['sdkMetadata'], connected: () => void = () => undefined, animation?: LocalServiceHost['animation'], templateDev: LocalServiceHost['templateDev'] = () => false) {
+export function createSession(
+  read: LocalServiceHost['sdkMetadata'],
+  connected: () => void = () => undefined,
+  animation?: LocalServiceHost['animation'],
+  templateDev: LocalServiceHost['templateDev'] = () => false,
+  beginTool?: LocalServiceHost['beginTool'],
+) {
   let phase: 'new' | 'initializing' | 'ready' = 'new';
   const receive = async (line: string) => {
     let raw: unknown;
@@ -58,21 +64,43 @@ export function createSession(read: LocalServiceHost['sdkMetadata'], connected: 
     if (phase !== 'ready') return error(id, -32002, 'Server not initialized');
     if (method === 'tools/list') return Options.optional().safeParse(params).success ? result({ tools: [...(templateDev() ? [TOOL] : []), ...(animation ? animationTools : [])] }) : invalid();
     if (method !== 'tools/call') return error(id, -32601, 'Method not found');
-    const call = Call.safeParse(params);
-    if (!call.success) return invalid();
-    const { name, arguments: args = {} } = call.data;
-    if (Buffer.byteLength(line) > MAX_MESSAGE && !(isTool(name) && toolOf(name).largeInput)) return error(id, -32600, 'Message too large');
+    // 每次调用各自持有结束回调。客户端可重复使用请求号，工具名也可能夹带路径等私密内容。
+    let finish: ((outcome: LocalToolOutcome) => void) | undefined;
+    const label = typeof params === 'object' && params !== null && 'name' in params ? params.name : null;
     try {
+      finish = beginTool?.(typeof label === 'string' && (label === TOOL.name || isTool(label)) ? label : 'unknown');
+    } catch {
+      // 界面提示失败不应影响客户端，也不向它暴露错误信息。
+    }
+    let outcome: LocalToolOutcome = 'denied';
+    try {
+      const call = Call.safeParse(params);
+      if (!call.success) return invalid();
+      const { name, arguments: args = {} } = call.data;
+      if (Buffer.byteLength(line) > MAX_MESSAGE && !(isTool(name) && toolOf(name).largeInput)) {
+        outcome = 'failed';
+        return error(id, -32600, 'Message too large');
+      }
       if (name !== TOOL.name) {
         if (!isTool(name) || !animation) return invalid();
-        return result(await callTool(name, args, animation));
+        return result(await callTool(name, args, animation, (status) => { outcome = status; }));
       }
       if (!templateDev() || !Empty.safeParse(args).success) return invalid();
       const data = Metadata.parse(await read());
+      outcome = 'ok';
       return result({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data });
     } catch {
+      outcome = 'failed';
       // 不透传 IPC 错误、路径和宿主输出。
       return result({ isError: true, content: [{ type: 'text', text: 'Tool unavailable' }] });
+    } finally {
+      if (finish) {
+        try {
+          void Promise.resolve(finish(outcome)).catch(() => undefined);
+        } catch {
+          // 轨迹是旁路提示，窗口关闭等情况不能改变原响应。
+        }
+      }
     }
   };
   /** 下一行最多多少字节：握手完成之前一律用小的上限；之后先按大的收，是不是能带整份文档的工具解析后再查 */

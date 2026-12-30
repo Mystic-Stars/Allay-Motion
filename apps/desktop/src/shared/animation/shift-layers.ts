@@ -2,6 +2,7 @@
 // 文档是编辑器看到的那份（时刻都按当前打开的合成算，见 composition-time.ts）。
 import { cloneJson } from './share';
 import { timeShifts } from './resolve';
+import { groupKeys } from './shots';
 import { descendants } from './layers';
 import { isKeyed, MAX_ANIMATION_DURATION, type AnimationDoc, type Layer } from './schema';
 
@@ -40,7 +41,8 @@ export function shiftTargets(doc: Pick<AnimationDoc, 'layers'>, ids: readonly st
 
 const trackTimes = (l: Layer): number[] => [
   ...Object.values(l.props).flatMap((p) => (isKeyed(p) ? p.keys.map((k) => k.t) : [])),
-  ...(l.type === 'group' ? [...(l.remap?.keys ?? []), ...(l.camera?.motion?.keys ?? [])].map((k) => k.t) : []),
+  ...(l.type === 'player' || l.type === 'entity' ? [...(l.motionClips ?? []), ...(l.overlays ?? [])].map((o) => o.at) : []),
+  ...(l.type === 'group' ? groupKeys(l).map((k) => k.t) : []),
 ];
 
 /**
@@ -75,6 +77,7 @@ export function shiftLayers(doc: AnimationDoc, targets: readonly string[], dt: n
   if (targets.length === 0 || Math.abs(by) < 1e-9) return null;
   const next = cloneJson(doc);
   const ids = new Set(targets);
+  let shifts: Map<string, number> | undefined;
   for (const l of next.layers) {
     if (!ids.has(l.id)) continue;
     const from = (l.from ?? 0) + by;
@@ -84,11 +87,23 @@ export function shiftLayers(doc: AnimationDoc, targets: readonly string[], dt: n
     // 没设结尾的一直到最后，移动后仍然到最后
     if (l.to !== undefined) l.to += by;
     if (!options.contents) continue;
+    if (l.type === 'player' || l.type === 'entity') {
+      for (const o of l.motionClips ?? []) o.at += by;
+      for (const o of l.overlays ?? []) o.at += by;
+    }
     for (const p of Object.values(l.props)) if (isKeyed(p)) for (const k of p.keys) k.t += by;
+    // 连同口型自动键的基准一起平移。被手动删掉的键也有基准，过界的不能挡住其余键移动。
+    if (l.type === 'player' && l.lipSync) {
+      shifts ??= timeShifts(doc, options.inside);
+      const base = shifts.get(l.id) ?? 0;
+      for (const prop of ['mouthOpen', 'mouthWide'] as const) {
+        l.lipSync[prop] = l.lipSync[prop].map((k) => ({ t: k.t + by, v: k.v }))
+          .filter((k) => k.t >= base && k.t <= base + MAX_ANIMATION_DURATION);
+      }
+    }
     if (l.type !== 'group' || !l.composite) continue;
-    for (const k of l.camera?.motion?.keys ?? []) k.t += by;
-    if (l.remap) for (const k of l.remap.keys) k.t += by;
-    else {
+    for (const k of groupKeys(l)) k.t += by;
+    if (!l.remap) {
       const offset = (l.offset ?? 0) + by;
       if (Math.abs(offset) < 1e-9) delete l.offset;
       else l.offset = offset;

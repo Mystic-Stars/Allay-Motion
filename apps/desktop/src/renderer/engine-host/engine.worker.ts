@@ -15,7 +15,7 @@ const engine = new Engine(async () => (await import('@allay/engine/path-trace'))
 
 const api: EngineWorkerApi = {
   setShader: (settings, data) => engine.setShader(settings, data),
-  init: (opts, host) => engine.init(opts, host),
+  init: (opts, host) => engine.init({ ...opts, compileOnFirstFrame: z.boolean().default(false).parse(opts.compileOnFirstFrame) }, host),
   load: (req) => engine.load(req),
   setParams: (params, script) => engine.setParams(params, script),
   scriptReport: () => engine.scriptReport(),

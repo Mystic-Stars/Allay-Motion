@@ -1,4 +1,8 @@
 {
+  "agentTrace": {
+    "show": "Show agent cursor",
+    "hint": "A translucent cursor points to where the agent is working. Your mouse stays under your control."
+  },
   "connections": {
     "title": "AI & connections",
     "description": "Let an AI client on this computer read and edit your animations. Off by default. You approve every start.",
@@ -732,6 +736,7 @@
       "ellipse": "Ellipse",
       "line": "Line",
       "image": "Image",
+      "template": "Template",
       "adjust": "Adjustment",
       "shape": "Shape",
       "structure": "Structure",
@@ -1043,7 +1048,7 @@
       "zoomFit": "Show whole clip",
       "zoomHint": "Zoom in (Ctrl + wheel zooms at the pointer, Shift + wheel scrolls sideways)",
       "scroll": "Scroll the timeline",
-      "workArea": "Work area: the preview loops within this range (export is not affected)",
+      "workArea": "Preview loops within the work area. Export defaults to the whole clip. Choose Work area to export this range.",
       "barHint": "Drag to move the layer and its keyframes. Hold Ctrl to move only when it is visible.",
       "clips": "Clips",
       "clipsHint": "Motion clips: put ready-made moves on a character",
@@ -1065,6 +1070,7 @@
       "short": "Code",
       "hint": "Applies when you pause · Ctrl+S applies now",
       "close": "Close animation code",
+      "tooLong": "“{{tab}}” allows up to {{limit}} characters. This edit was too long, so your previous text was kept.",
       "invalid": "The code has a problem; the preview keeps the last working version:",
       "tabs": {
         "doc": "Whole animation",

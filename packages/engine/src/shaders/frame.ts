@@ -6,7 +6,8 @@
 // 透视相机只换深度的两行，屏幕位置不变。正交相机换成一台等效的透视相机，顶点程序再按深度缩放 xy（warp）把透视抵消掉，
 // 每个顶点的屏幕位置与原来相同，所以仍能和 Three 画出的覆盖率对齐。
 import * as THREE from 'three';
-import type { ShaderScene } from '@allay/template-sdk';
+import type { ShaderDimension, ShaderScene } from '@allay/template-sdk';
+import { BIOME_CLIMATES, biomePreset } from '@allay/assets';
 import type { Draw } from './scene';
 
 /** 游戏里手持物以外的近裁面 */
@@ -115,7 +116,7 @@ function skyAngle(worldTime: number): number {
  * 太阳、月亮和阴影矩阵，公式照 Iris 的 CelestialUniforms 和 ShadowMatrices。阴影矩阵以相机为原点。
  * 不做 Iris 按 shadowIntervalSize 的对齐：那是为了减少实时移动时的闪烁，会让阴影随镜头跳动。
  */
-export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath: number, distance: number, planes: readonly [number, number] = SHADOW_PLANES) {
+export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath: number, distance: number, planes: readonly [number, number] = SHADOW_PLANES, dimension: ShaderDimension = 'overworld') {
   const { start, speed } = settings.worldTime ?? { start: 6000, speed: 0 };
   const ticks = Math.floor(start + t * speed);
   const worldTime = THREE.MathUtils.euclideanModulo(ticks, 24000);
@@ -134,7 +135,17 @@ export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath:
     .multiply(new THREE.Matrix4().makeRotationZ(-turn * 360 * RAD))
     .multiply(new THREE.Matrix4().makeRotationX(sunPath * RAD));
   const shadowProjection = new THREE.Matrix4().makeOrthographic(-distance, distance, distance, -distance, planes[0], planes[1]);
-  const daylight = THREE.MathUtils.clamp((sun.y / 100) * 4 + 0.4, 0.06, 1);
+  const overworld = dimension === 'overworld', nether = dimension === 'the_nether';
+  const climate = settings.climate;
+  const biome = BIOME_CLIMATES[biomePreset(climate?.biome ?? '') ?? (overworld ? 'plains' : nether ? 'nether_wastes' : 'the_end')];
+  const weather = climate?.weather;
+  const rainStrength = overworld && weather && weather !== 'clear' && weather !== 'animation' ? climate.strength : 0;
+  const thunderStrength = weather === 'thunder' ? rainStrength : 0;
+  const snow = weather === 'snow' && rainStrength > 0;
+  const daylight = overworld ? THREE.MathUtils.clamp((sun.y / 100) * 4 + 0.4, 0.06, 1) : 0;
+  const skyLight = overworld ? 240 : 0;
+  const skyColor = overworld ? [0.47 * daylight, 0.655 * daylight, daylight] : nether ? [0.2, 0.035, 0.02] : [0.055, 0.03, 0.09];
+  const fogColor = overworld ? [0.753 * daylight, 0.847 * daylight, daylight] : nether ? [0.32, 0.075, 0.035] : [0.08, 0.05, 0.12];
   const light = settings.light?.position ?? [0, 0, 0];
   const color = new THREE.Color(settings.light?.color ?? '#ffffff');
   const block = (settings.light?.level ?? 0) * 16;
@@ -144,16 +155,17 @@ export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath:
       worldTime, worldDay: Math.floor(ticks / 24000), moonPhase: THREE.MathUtils.euclideanModulo(Math.floor(ticks / 24000), 8), sunAngle, shadowAngle,
       sunPosition, moonPosition, shadowLightPosition: day ? sunPosition : moonPosition,
       upPosition: new THREE.Vector3(0, 100, 0).applyMatrix4(view.rotation),
-      skyColor: [0.47 * daylight, 0.655 * daylight, daylight], fogColor: [0.753 * daylight, 0.847 * daylight, daylight],
-      eyeBrightness: [block, 240], eyeBrightnessSmooth: [block, 240],
+      skyColor, fogColor, rainStrength, thunderStrength, wetness: snow ? 0 : rainStrength,
+      eyeBrightness: [block, skyLight], eyeBrightnessSmooth: [block, skyLight],
       amLightPosition: [light[0] * view.scale, light[1] * view.scale, light[2] * view.scale + view.shift],
       amLightLevel: settings.light?.level ?? 0, amLightColor: color.toArray(),
       shadowModelView: shadowView, shadowModelViewInverse: shadowView.clone().invert(),
       shadowProjection, shadowProjectionInverse: shadowProjection.clone().invert(),
-      // 主世界、平原、晴天，生存模式满状态。没给的 uniform 是 0，包会当作没有天空光或者站在世界底部。
-      eyeAltitude: position.y, isEyeInWater: 0, hasSkylight: true, hasCeiling: false, ambientLight: 0,
-      bedrockLevel: -64, heightLimit: 384, logicalHeightLimit: 384, cloudHeight: 192.33, seaLevel: 63,
-      biome: 1, biome_category: 5, biome_precipitation: 1, temperature: 0.8, rainfall: 0.4,
+      eyeAltitude: position.y, isEyeInWater: 0, hasSkylight: overworld, hasCeiling: nether, ambientLight: nether ? 0.1 : 0,
+      bedrockLevel: overworld ? -64 : 0, heightLimit: overworld ? 384 : 256, logicalHeightLimit: overworld ? 384 : nether ? 128 : 256, cloudHeight: 192.33, seaLevel: nether ? 32 : 63,
+      biome: biome.id, biome_category: biome.category,
+      biome_precipitation: !overworld ? 0 : snow ? 2 : rainStrength ? 1 : !biome.rainfall ? 0 : biome.temperature < 0.15 ? 2 : 1,
+      temperature: snow ? Math.min(0.1, biome.temperature) : biome.temperature, rainfall: biome.rainfall,
       currentPlayerHealth: 1, maxPlayerHealth: 20, currentPlayerHunger: 1, maxPlayerHunger: 20, currentPlayerArmor: 0, maxPlayerArmor: 50,
       currentPlayerAir: 1, maxPlayerAir: 300, is_on_ground: true, firstPersonCamera: false, eyePosition: position,
       isRightHanded: true, ambientOcclusionLevel: 1, centerDepthSmooth: focusDepth(view),

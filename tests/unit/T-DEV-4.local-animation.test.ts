@@ -5,7 +5,11 @@ import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { defineCommand, dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { renderFrames } from '../../apps/desktop/src/renderer/app/localFrames';
 import { localAnimationCommand } from '../../apps/desktop/src/renderer/app/localAnimation';
+import * as structureClient from '../../apps/desktop/src/renderer/engine-host/structure-client';
+import type { BakedBlock } from '../../packages/assets/src';
+import { reviewExternalExport } from '../../apps/desktop/src/renderer/features/export/external';
 import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
+import { CodeSync } from '../../apps/desktop/src/renderer/features/animation/codeText';
 import { draftRef, setAnimationText, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { previewEngine } from '../../apps/desktop/src/renderer/features/preview/previewEngine';
 import { saveProject } from '../../apps/desktop/src/renderer/features/project/actions';
@@ -14,6 +18,7 @@ import { AnimationDocSchema, newAnimationDoc, type AnimationDoc } from '../../ap
 import { AnimationAction, type LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
 
 vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { retry: vi.fn(), requestRender: vi.fn() } }));
+vi.mock('../../apps/desktop/src/renderer/features/export/external', () => ({ reviewExternalExport: vi.fn(async () => true) }));
 vi.mock('../../apps/desktop/src/renderer/app/localFrames', () => ({ renderFrames: vi.fn(async () => ({ width: 64, height: 36, frames: [{ t: 0, mimeType: 'image/png', data: 'AAAA' }] })) }));
 vi.mock('../../apps/desktop/src/renderer/features/project/actions', async (load) => ({ ...await load<object>(), saveProject: vi.fn() }));
 
@@ -34,6 +39,21 @@ const get = async (args = {}) => z.object({ revision: z.number(), animation: z.r
 const edit = (operations: object[], revision = project().revision) => invoke(AnimationAction.parse({ name: 'edit_layers', args: { revision, operations } }));
 const save = () => invoke({ name: 'save_animation', args: {} });
 const rect = { op: 'add', layer: { type: 'rect', width: 100, height: 50 } };
+
+/** 保持在“已经输入、还没到解析时间”的窗口内，退出时和编辑器失去焦点一样交回文本。 */
+async function whileTyping(text: string, run: () => Promise<void>) {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', vi.fn());
+  const editor = new CodeSync(project().template!.animation!.text, () => undefined);
+  try {
+    editor.typed(text);
+    await run();
+  } finally {
+    editor.flush();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+}
 
 beforeAll(async () => {
   await initI18n('en');
@@ -236,6 +256,33 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(await edit([{ op: 'add', layer: { type: 'null', id: 'n' } }, { op: 'setIk', id: 'b', target: 'n' }])).not.toHaveProperty('notes');
   });
 
+  it('T-ANIM-CONTACTS 单独调用 plantFeet 也先读地面模型，与检查器的目标键一致', async () => {
+    const source = AnimationDocSchema.parse({ ...newAnimationDoc('Walk'), duration: 2, layers: [
+      { id: 'room', name: 'Room', type: 'group', composite: true, scene3d: true },
+      { id: 'tile', name: 'Tile', parent: 'room', type: 'block', size: 400, props: { y: 50 }, block: 'test:platform', state: { type: 'bottom' } },
+      { id: 'a', name: 'A', type: 'player', parent: 'room', action: 'walk', size: 100, props: { y: 100, z: { keys: [{ t: 0, v: -100 }, { t: 2, v: 100 }] } } },
+    ] });
+    open('Walk', source);
+    await grant();
+    const face = { dir: 'up', pos: [0, 0.5, 0, 0, 0.5, 1, 1, 0.5, 1, 1, 0.5, 0] };
+    const block = { parts: [{ choices: [{ quads: [face] }] }] } as unknown as BakedBlock;
+    const bake = vi.spyOn(structureClient, 'bakeStatesForEditor').mockResolvedValue({ baked: [block], warnings: [] });
+    try {
+      expect(await edit([{ op: 'plantFeet', id: 'a' }])).toHaveProperty('revision');
+      expect(bake).toHaveBeenCalledWith(['test:platform[type=bottom]']);
+      const result = doc();
+      expect(result.layers[2]!.props.leftFootGoalY).toHaveProperty('keys.0.v', 50);
+      undo();
+      expect(doc()).toEqual(source);
+      expect(await dispatch('animPlantFeet', { layer: 'a' })).toBe(true);
+      expect(doc()).toEqual(result);
+      undo();
+      expect(doc()).toEqual(source);
+    } finally {
+      bake.mockRestore();
+    }
+  });
+
   it('属性链接的算式：写得进去，写错指到算式；某些时刻除以零时在返回里说', async () => {
     open();
     await grant();
@@ -359,6 +406,68 @@ describe('T-DEV-4 读写当前动画', () => {
     const seen = await get();
     expect(seen.codeEditPending).toBe(true);
     expect(JSON.stringify(seen)).not.toContain('secret');
+    expect(await save()).toEqual({ error: 'busy' });
+    expect(saveProject).not.toHaveBeenCalled();
+  });
+
+  it('代码等待解析时仍可授权和读取上次合法稿，不能写入、替用户保存或切换工作区；输入生效后恢复编辑', async () => {
+    open();
+    const before = project();
+    await whileTyping(JSON.stringify({ ...doc(), name: 'New draft' }), async () => {
+      expect((await grant()).title).toBe('Local');
+      expect(await get()).toMatchObject({ revision: before.revision, unsaved: true, codeEditPending: true, animation: { name: 'Local' } });
+      expect(await invoke({ name: 'get_editor_state', args: {} })).toMatchObject({ busy: true });
+      expect(await edit([rect])).toEqual({ error: 'busy' });
+      expect(await create()).toEqual({ error: 'busy' });
+      expect(await invoke({ name: 'select_layers', args: { ids: [] } })).toEqual({ error: 'busy' });
+      expect(await invoke({ name: 'undo_last_edit', args: { revision: before.revision } })).toEqual({ error: 'busy' });
+      expect(await save()).toEqual({ error: 'busy' });
+      expect(saveProject).not.toHaveBeenCalled();
+      expect(project()).toBe(before);
+    });
+    expect(await get()).toMatchObject({ codeEditPending: false, animation: { name: 'New draft' } });
+    expect(await invoke({ name: 'get_editor_state', args: {} })).toMatchObject({ busy: false });
+    expect(await edit([rect])).toHaveProperty('revision');
+  });
+
+  it('输入期间打开同标识的新副本，旧面板不阻挡新授权和编辑，也不能在失焦时覆盖副本', async () => {
+    open();
+    const template = project().template!;
+    await whileTyping('{ "fromPreviousProject":', async () => {
+      project().reset({ template, name: 'Copy', handle: null });
+      await grant();
+      expect(await get()).toMatchObject({ codeEditPending: false, unsaved: false });
+      expect(await edit([rect])).toHaveProperty('revision');
+    });
+    expect(doc().layers).toHaveLength(1);
+    expect(project().template!.animation!.issues).toEqual([]);
+  });
+
+  it('刚输入还没交回工程时，客户端用仍相同的修订号也不能写入', async () => {
+    open();
+    await grant();
+    const seen = await get();
+    await whileTyping('{ "unfinished":', async () => {
+      expect(await edit([rect], seen.revision)).toEqual({ error: 'busy' });
+      expect(project().revision).toBe(seen.revision);
+    });
+    expect(project().template?.animation?.text).toBe('{ "unfinished":');
+    expect(doc().layers).toHaveLength(0);
+  });
+
+  it('客户端正在等待保存回执时用户开始打字，再问仍是同一次保存，并告知已有未保存输入', async () => {
+    open();
+    await grant();
+    let finish!: (result: Awaited<ReturnType<typeof saveProject>>) => void;
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = save();
+    await whileTyping('{', async () => {
+      const again = save();
+      finish({ handle: randomUUID(), current: false });
+      expect(await first).toEqual({ saved: true, unsaved: true });
+      expect(await again).toEqual({ saved: true, unsaved: true });
+      expect(saveProject).toHaveBeenCalledOnce();
+    });
   });
 
   it('取帧的时刻不能超过时长；画完之前撤权就不返回画面', async () => {
@@ -523,6 +632,35 @@ describe('T-DEV-4 读写当前动画', () => {
     }
   });
 
+  it('T-EXP-PREFLIGHT 等待风险确认期间若撤权或工程被修改，不启动外部导出', async () => {
+    const begin = vi.fn(() => ({ taskId: randomUUID() }));
+    const remove = registerCommand(defineCommand({ id: 'exportTask.start', titleKey: 'test', effect: 'read', run: begin }));
+    try {
+      open();
+      await grant();
+      Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
+      vi.mocked(reviewExternalExport).mockImplementationOnce(async () => {
+        project().setExportSettings({ shutterAngle: 17 });
+        return true;
+      });
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'busy' });
+      let started!: () => void;
+      const ready = new Promise<void>((done) => { started = done; });
+      vi.mocked(reviewExternalExport).mockImplementationOnce((signal) => new Promise((done) => {
+        signal.addEventListener('abort', () => done(true), { once: true });
+        started();
+      }));
+      const waiting = invoke({ name: 'start_export', args: {} });
+      await ready;
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'busy' });
+      await invoke('revoke');
+      expect(await waiting).toEqual({ error: 'inactive' });
+      expect(begin).not.toHaveBeenCalled();
+    } finally {
+      remove();
+    }
+  });
+
   it('仅返回本次任务的进度，撤权只取消本连接的导出', async () => {
     const taskId = randomUUID();
     const cancel = vi.fn((_input: { taskId: string }) => undefined);
@@ -538,6 +676,9 @@ describe('T-DEV-4 读写当前动画', () => {
       await grant();
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ error: 'unavailable' });
       Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
+      vi.mocked(reviewExternalExport).mockResolvedValueOnce(false);
+      expect(await invoke({ name: 'start_export', args: {} })).toEqual({ error: 'unavailable' });
+      expect(await invoke({ name: 'get_export', args: {} })).toEqual({ error: 'unavailable' });
       expect(await invoke({ name: 'start_export', args: {} })).toEqual({ ok: true });
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ status: 'rendering', progress: 0.5 });
       // 失败时说原因，不带原文里的路径

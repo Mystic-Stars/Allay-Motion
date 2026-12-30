@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "category": "overlay",
-  "tags": ["items", "map"],
+  "tags": ["items", "map", "video", "视频"],
   "groups": [
     { "key": "route", "label": { "zh-CN": "路线", "en": "Route" } },
     { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
@@ -20,6 +20,17 @@
   "params": [
     { "key": "points", "type": "text", "multiline": true, "maxLength": 600, "label": { "zh-CN": "路线", "en": "Route" }, "hint": { "zh-CN": "一行一个点“x, y”，地图像素：左上角 0, 0、右下角 128, 128；至少两个点，最多 32 个", "en": "One “x, y” point per line in map pixels: top left 0, 0, bottom right 128, 128; at least two points, up to 32" }, "group": "route", "default": "18, 108\n40, 88\n34, 58\n66, 44\n94, 66\n110, 28" },
     { "key": "showTarget", "type": "boolean", "label": { "zh-CN": "终点红叉", "en": "Red X at the end" }, "group": "route", "default": true },
+    {
+      "key": "video",
+      "type": "video",
+      "label": { "zh-CN": "地图视频", "en": "Map video" },
+      "hint": {
+        "zh-CN": "视频居中裁成正方形，路线、玩家和标记保留在上面。未选择或缺失时使用地图图片。",
+        "en": "The map shows a centered square crop beneath the route and markers. If the clip is missing or cleared, the map image is used."
+      },
+      "group": "look",
+      "default": null
+    },
     { "key": "image", "type": "texture", "allowFile": true, "label": { "zh-CN": "地图内容", "en": "Map content" }, "hint": { "zh-CN": "用自己的图当地图上的地形（铺满内容区 128 × 128）；留空就是空白的纸", "en": "Your own picture as the map's terrain (fills the 128 × 128 content area); empty leaves blank paper" }, "group": "look", "default": "" },
     { "key": "mapTint", "type": "color", "label": { "zh-CN": "纸的颜色", "en": "Paper tint" }, "hint": { "zh-CN": "乘在地图纸面上；白色是原样", "en": "Multiplied onto the map paper; white keeps it as is" }, "group": "look", "default": "#FFFFFF" },
     { "key": "routeColor", "type": "color", "label": { "zh-CN": "虚线颜色", "en": "Route color" }, "group": "look", "default": "#6B2B14" },

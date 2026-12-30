@@ -1,4 +1,7 @@
 import { Button } from '@allay/ui/components/button';
+import { ICON } from '@allay/ui/lib/icons';
+import { FolderPlus, X } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useResourceStore } from '../../stores/resourceStore';
 import { usePaintSession } from '../animation/paintSession';
@@ -8,18 +11,35 @@ import { VanillaSourceActions } from './VanillaSourceActions';
 // 没有任何素材层（原版层、资源包都没有）时，预览区上方的引导状态（decisions.md M2b）。
 // 不是错误：模板照常装载，缺的贴图显示为占位。
 
-export function ResourceOnboarding() {
+export function ResourceOnboarding({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(!compact);
+  if (!expanded) return (
+    <Button
+      variant="secondary"
+      size="sm"
+      data-testid="resources-onboarding"
+      className="absolute top-12 right-3 z-20 max-w-[calc(100%-64px)] shadow-float"
+      aria-expanded={false}
+      onClick={() => setExpanded(true)}
+    >
+      <FolderPlus size={ICON.sm} />
+      <span className="truncate">{t('saveFlow.addAssets')}</span>
+    </Button>
+  );
   return (
     <div
       role="region"
       aria-labelledby="onboarding-title"
       data-testid="resources-onboarding"
-      className="absolute top-12 left-1/2 z-10 flex w-[min(520px,calc(100%-48px))] -translate-x-1/2 flex-col gap-3 rounded-xl bg-surface-2 p-4 shadow-float"
+      className="absolute top-12 left-1/2 z-30 flex max-h-[calc(100%-60px)] w-[min(520px,calc(100%-48px))] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-xl bg-surface-2 p-4 shadow-float"
     >
-      <h2 id="onboarding-title" className="text-base font-semibold">
-        {t('resources.onboarding.title')}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="onboarding-title" className="text-base font-semibold">{t('resources.onboarding.title')}</h2>
+        <Button size="sm" variant="ghost" data-testid="resources-collapse" aria-label={t('common.close')} onClick={() => setExpanded(false)}>
+          <X size={ICON.sm} />
+        </Button>
+      </div>
       <p className="text-sm text-fg-muted">{t('resources.onboarding.body', { name: t('brand.name') })}</p>
       <VanillaSourceActions />
       <div className="flex flex-col gap-2 border-t border-divider pt-3">

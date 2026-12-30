@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 import { randomUUID } from 'node:crypto';
-import type { LocalService, LocalServiceHost, LocalServiceModule } from '@allay/host-api';
+import type { LocalService, LocalServiceHost, LocalServiceModule, LocalToolOutcome } from '@allay/host-api';
 import { AnimationAction, AnimationResult, type LocalAnimationRequest } from '../shared/local-animation';
 import { ServiceId, ServiceMessages, type ServiceAction, type ServiceInfo } from '../shared/local-services';
+import { activityDetail, ServiceActivity, ServiceTool, type ActivityDetail } from '../shared/service-activity';
 
 type Entry = { messages: ServiceInfo['messages']; load: () => Promise<LocalServiceModule> };
 
@@ -21,10 +22,12 @@ export function discoverServices(
   return entries;
 }
 
-type Session = { status: ServiceInfo['status']; service?: LocalService; copying?: boolean; connection?: string; granting?: boolean; grant?: string };
+type ActiveCall = { tool: ServiceTool; detail?: ActivityDetail };
+type Session = { status: ServiceInfo['status']; service?: LocalService; copying?: boolean; connection?: string; granting?: boolean; grant?: string; call?: ActiveCall };
 
 export class LocalServices {
   private readonly sessions = new Map<string, Session>();
+  private sequence = 0;
 
   constructor(private readonly entries: ReadonlyMap<string, Entry>, private readonly host: {
     /** 主窗口还在 */
@@ -35,6 +38,7 @@ export class LocalServices {
     animation(request: LocalAnimationRequest): Promise<AnimationResult>;
     copy(id: string, environment: Record<string, string>): Promise<void>;
     sdkMetadata: LocalServiceHost['sdkMetadata'];
+    activity?: { enabled(): boolean; send(event: ServiceActivity): void };
     changed(): void;
   }) {}
 
@@ -58,7 +62,35 @@ export class LocalServices {
     if (connection) void this.host.animation({ connection, action: 'revoke' }).catch(() => undefined);
   }
 
-  private revoke(session: Session): void {
+  /** 光标不参与授权或命令执行。窗口关闭、通知失败也不能改变客户端的调用结果。 */
+  private report(event: ServiceActivity): void {
+    try {
+      if (this.host.enabled() && this.host.activity?.enabled()) this.host.activity.send(ServiceActivity.parse(event));
+    } catch {
+      // 只显示在本次连接的窗口中，不写日志，不重发。
+    }
+  }
+
+  private beginTool(id: string, session: Session, name: string): ((phase: LocalToolOutcome) => void) | undefined {
+    const connection = session.connection;
+    if (!connection || this.sessions.get(id) !== session || !this.host.enabled() || !this.host.activity?.enabled()) return;
+    const parsed = ServiceTool.safeParse(name);
+    const call: ActiveCall = { tool: parsed.success ? parsed.data : 'unknown' };
+    session.call = call;
+    const sequence = ++this.sequence;
+    this.report({ type: 'call', service: id, sequence, tool: call.tool, phase: 'running' });
+    let ended = false;
+    return (phase) => {
+      if (ended || this.sessions.get(id) !== session || session.connection !== connection) return;
+      ended = true;
+      if (session.call === call) session.call = undefined;
+      this.report({ type: 'call', service: id, sequence, tool: call.tool, phase, ...(phase === 'ok' && call.detail && { detail: call.detail }) });
+    };
+  }
+
+  private revoke(id: string, session: Session): void {
+    if (session.connection) this.report({ type: 'clear', service: id });
+    session.call = undefined;
     session.connection = undefined;
     session.granting = false;
     this.release(session);
@@ -68,7 +100,7 @@ export class LocalServices {
     const session = this.sessions.get(id);
     if (!session) return;
     this.sessions.delete(id);
-    this.revoke(session);
+    this.revoke(id, session);
     session.service?.dispose();
     this.host.changed();
   }
@@ -90,7 +122,7 @@ export class LocalServices {
     };
     const failed = () => {
       if (!current() || session.status === 'failed') return;
-      this.revoke(session);
+      this.revoke(id, session);
       const service = session.service;
       session.service = undefined;
       change('failed');
@@ -107,6 +139,7 @@ export class LocalServices {
         if (!current()) return;
         const service = await module.activate({
           templateDev: () => current() && this.host.templateDev(),
+          beginTool: (tool) => this.beginTool(id, session, tool),
           sdkMetadata: () => {
             if (!this.host.templateDev() || !current() || !this.host.enabled() || !session.connection) throw new Error('Inactive service');
             return this.host.sdkMetadata();
@@ -116,6 +149,8 @@ export class LocalServices {
             const allowed = () => current() && this.host.enabled() && session.grant === connection && session.status === 'editing';
             if (!connection || !allowed()) return { error: 'inactive' };
             const action = AnimationAction.parse(raw);
+            // 只从已经过授权和参数校验的操作提取落点。连接一次处理一条请求。
+            if (session.call?.tool === action.name) session.call.detail = activityDetail(action);
             if (action.name === 'start_export') {
               const approved = await this.host.confirm(entry.messages, 'export');
               if (!approved || !allowed()) return { error: 'unavailable' };
@@ -135,7 +170,7 @@ export class LocalServices {
           },
           disconnected: () => {
             if (!current() || !session.connection) return;
-            this.revoke(session);
+            this.revoke(id, session);
             change('listening');
           },
           failed,
@@ -170,7 +205,7 @@ export class LocalServices {
         this.release(session);
         change('connected');
       } else if (action === 'disconnect' && session.connection) {
-        this.revoke(session);
+        this.revoke(id, session);
         session.service?.disconnect();
         change('listening');
       }

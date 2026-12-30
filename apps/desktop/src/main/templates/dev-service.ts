@@ -5,16 +5,18 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ANIMATION_FILE_NAME, animationTemplateFiles } from '../../shared/animation/compile';
-import { layerImage, MAX_ANIMATION_CHARS, parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
+import { MAX_ANIMATION_CHARS, parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
+import { activeCoverDoc } from '../../shared/animation/cover-versions';
+import { animationImageSlots } from '../../shared/project-media';
 import { analyzeTemplateCode, TemplateCodeError } from '../../shared/template-code';
 import { TEMPLATE_API_DTS_NAME, TEMPLATE_JSCONFIG_NAME, templateJsconfigText } from '../../shared/template-dev';
 import type { CreateFromAnimationResult, ReadAnimationResult, ReadSourceResult, UpdateFromAnimationRequest, TemplateDevChange, TemplateDevResult, WriteSourceRequest, WriteSourceResult } from '../../shared/templates';
 import { errorCode, replaceFiles, RollbackError } from '../atomic-write';
 import type { Logger } from '../logger';
 import type { TrustedScripts } from '../trusted-scripts';
-import { hashTemplateDir, type TemplateWatcher } from './dev-watcher';
-import { readImageFile, type TemplateService } from './service';
-import type { TemplateEntry } from '../../shared/templates';
+import { hashTemplateDir, type TemplateChangeEvent, type TemplateSnapshot, type TemplateWatcher } from './dev-watcher';
+import { imageExtension, readImageFile, type TemplateService } from './service';
+import { MAX_PACKAGE_BYTES, MAX_PACKAGE_ENTRIES, type TemplateEntry } from '../../shared/templates';
 
 export interface TemplateDevServiceOptions {
   templates: TemplateService;
@@ -61,7 +63,7 @@ export class TemplateDevService {
   async start(): Promise<void> {
     const { watcher, templates } = this.opts;
     templates.setWriteGuard((id, version, fn) => watcher.ownWrite(id, version, fn));
-    this.unsubscribe = watcher.onChange((event) => void this.forward(event));
+    this.unsubscribe = watcher.onChange((event, snapshot) => void this.forward(event, snapshot));
     await watcher.start();
   }
 
@@ -167,10 +169,10 @@ export class TemplateDevService {
    * 自建动画转为模板：主进程自己解析和校验动画文档、生成 manifest.json、template.js、animation.json，
    * 新 id 是 user.<6 位随机十六进制>.<名字>，版本 1.0.0。再写好类型定义，方便之后用外部编辑器改。
    */
-  async createFromAnimation(text: string, resolveFile: (ref: string) => string | null = () => null): Promise<CreateFromAnimationResult> {
+  async createFromAnimation(text: string, resolveFile: (ref: string) => string | null = () => null, assetSource?: { id: string; version: string }): Promise<CreateFromAnimationResult> {
     const parsed = parseAnimation(text);
     if (!parsed.ok) return { ok: false, error: 'invalid', detail: parsed.issues.map((i) => `${i.path}: ${i.message}`).join('; ').slice(0, 2000) };
-    const assets = await this.collectImages(parsed.doc, resolveFile);
+    const assets = await this.collectImages(activeCoverDoc(parsed.doc), resolveFile, assetSource);
     if (!Array.isArray(assets)) return assets;
     const slug = parsed.doc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'animation';
     const ref = { id: `user.${randomBytes(3).toString('hex')}.${slug}`, version: '1.0.0' };
@@ -213,7 +215,7 @@ export class TemplateDevService {
     if (!dir.ok) return { ok: false, error: 'invalid', detail: 'not a user template' };
     const parsed = parseAnimation(req.text);
     if (!parsed.ok) return { ok: false, error: 'invalid', detail: parsed.issues.map((i) => `${i.path}: ${i.message}`).join('; ').slice(0, 2000) };
-    const assets = await this.collectImages(parsed.doc, resolveFile);
+    const assets = await this.collectImages(activeCoverDoc(parsed.doc), resolveFile, { id: req.id, version: req.version }, true);
     if (!Array.isArray(assets)) return assets;
     const files = animationTemplateFiles(parsed.doc, { id: req.id, version: req.version });
     try {
@@ -236,19 +238,46 @@ export class TemplateDevService {
 
   // ---- 内部 ----
 
-  /** 图片图层的本机图片（file: 引用只在这次运行有效）：读出来，文档里换成 asset: 引用（同派生模板，4.7）。读不出的整个拒绝 */
-  private async collectImages(doc: AnimationDoc, resolveFile: (ref: string) => string | null): Promise<{ name: string; bytes: Uint8Array }[] | { ok: false; error: 'invalid'; detail: string }> {
+  /** 只复制当前稿引用的图片。另存模板也要把原模板图片复制到新目录；绝不把包内路径用作写入路径。 */
+  private async collectImages(doc: AnimationDoc, resolveFile: (ref: string) => string | null, source?: { id: string; version: string }, updating = false): Promise<{ name: string; bytes: Uint8Array }[] | { ok: false; error: 'invalid'; detail: string }> {
     const assets: { name: string; bytes: Uint8Array }[] = [];
-    for (const l of doc.layers) {
-      const slot = layerImage(l);
-      const m = slot && /^file:([0-9a-fA-F-]{36})$/.exec(slot.get());
-      if (!m) continue;
-      const path = resolveFile(m[1]!);
-      const image = path ? await readImageFile(path) : null;
-      if (!image) return { ok: false, error: 'invalid', detail: `layer "${l.name}": the image cannot be read` };
-      const name = `image-${l.id}.${image.ext}`;
+    const slots = animationImageSlots(doc);
+    for (const p of doc.params) if (p.type === 'texture' && p.default.startsWith('asset:')) {
+      slots.push({ slot: 'param-' + p.key, label: p.key, get: () => p.default, set: (v) => { p.default = v; } });
+    }
+    for (const layer of doc.layers) if (layer.type === 'fx' && layer.texture?.startsWith('asset:')) {
+      slots.push({ slot: layer.id, label: layer.name, get: () => layer.texture ?? '', set: (v) => { layer.texture = v; } });
+    }
+    const names = new Set(updating ? slots.map((s) => s.get()).filter((s) => s.startsWith('asset:')).map((s) => s.slice(6).toLowerCase()) : []);
+    const copied = new Map<string, string>();
+    let bytesTotal = 0;
+    for (const slot of slots) {
+      const value = slot.get();
+      if (!value.startsWith('asset:') && !value.startsWith('file:')) continue;
+      const nested = slot.slot.includes(':');
+      const memo = (nested ? 'child:' : 'main:') + value;
+      const known = copied.get(memo);
+      if (known) { slot.set(known); continue; }
+      let image: Awaited<ReturnType<typeof readImageFile>> = null;
+      if (value.startsWith('asset:')) {
+        const bytes = source && await this.opts.templates.readAsset(source, value.slice(6));
+        const ext = bytes && imageExtension(bytes);
+        if (bytes && ext) image = { bytes, ext };
+        if (updating && image) continue;
+      } else {
+        const path = resolveFile(value.slice(5));
+        image = path ? await readImageFile(path) : null;
+      }
+      if (!image) return { ok: false, error: 'invalid', detail: `layer "${slot.label}": the image cannot be read` };
+      bytesTotal += image.bytes.byteLength;
+      if (bytesTotal > MAX_PACKAGE_BYTES || assets.length >= MAX_PACKAGE_ENTRIES - 5) return { ok: false, error: 'invalid', detail: 'too many or too large image assets' };
+      const base = (nested ? 'layer-image-' : 'image-') + slot.slot.replace(':', '-');
+      let name = base + '.' + image.ext;
+      for (let i = 2; names.has(name.toLowerCase()); i++) name = base + '-' + i + '.' + image.ext;
+      names.add(name.toLowerCase());
       assets.push({ name, bytes: image.bytes });
       slot.set(`asset:${name}`);
+      copied.set(memo, slot.get());
     }
     return assets;
   }
@@ -261,13 +290,14 @@ export class TemplateDevService {
     return { ok: true, path };
   }
 
-  private async forward(event: { id: string; version: string; change: TemplateDevChange['change']; hash: string | null }): Promise<void> {
+  private async forward(event: TemplateChangeEvent, snapshot: TemplateSnapshot): Promise<void> {
     let entry: TemplateEntry | null = null;
     try {
-      entry = await this.opts.templates.refreshUser(event.id, event.version);
+      entry = await this.opts.templates.refreshUser(event.id, event.version, snapshot);
     } catch (error) {
       this.opts.log.warn('templates', 'refresh after external change failed', { id: event.id, version: event.version, error: String(error) });
     }
+    if (!snapshot.isCurrent()) return;
     const out: TemplateDevChange = { ...event, valid: entry !== null };
     for (const l of this.listeners) {
       try {

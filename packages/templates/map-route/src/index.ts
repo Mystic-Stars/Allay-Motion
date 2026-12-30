@@ -5,6 +5,7 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { anchorTopLeft, fitScale, guiLayout, type Anchor } from '../../_lib/src/gui';
 import { bool, num, rgbOf, str } from '../../_lib/src/gui-kit';
+import { videoPlane } from '../../_lib/src/channel-image';
 import { DECORATION_SIZE, decorationMesh, INK_PLAIN, loadDecoration, MAP_FULL, MAP_INNER, mapPaper, mapParts } from '../../_lib/src/item-map';
 import { eased, overlayWindows } from '../../_lib/src/timing';
 import { along, arrivePulse, cumulative, dashes, dashesShown, markerHeading, parseRoute, walked, WALK } from './layout';
@@ -44,9 +45,16 @@ const template: TemplateModule = {
     holder.add(paper.object);
     const at = paper.at;
 
-    // 用自己的图当地图内容：铺在内容区 128 × 128 上
+    // 视频和静图都在路线下面。视频裁成正方形，静图保留旧工程铺满内容区的方式。
+    const video = params.video ? await ctx.resources.video(params.video) : null;
+    const movingMap = video && videoPlane(ctx, video, MAP_INNER * u, MAP_INNER * u);
+    if (movingMap) {
+      movingMap.object.position.z = 0.5;
+      movingMap.object.renderOrder = 1;
+      holder.add(movingMap.object);
+    }
     const imageId = str(params.image, '').trim();
-    const image = imageId !== '' ? await ctx.resources.texture(imageId, { optional: true }) : null;
+    const image = !movingMap && imageId !== '' ? await ctx.resources.texture(imageId, { optional: true }) : null;
     if (image) {
       const geometry = new THREE.PlaneGeometry(MAP_INNER * u, MAP_INNER * u);
       const material = new THREE.MeshBasicMaterial({ map: image, transparent: true, depthWrite: false });
@@ -128,6 +136,7 @@ const template: TemplateModule = {
         const k = a * (1 - b);
         holder.position.set(offX + (restX - offX) * k, offY + (restY - offY) * k, 0);
         holder.rotation.z = (t <= win.out.start ? tilt * (1 - a) : -tilt * b) * DEG;
+        movingMap?.update(t, t > win.in.start && t < win.out.end ? 1 : 0);
 
         // 走路
         const h = holdLen > 0 ? Math.min(1, Math.max(0, (t - win.in.end) / holdLen)) : t >= win.in.end ? 1 : 0;
@@ -141,6 +150,7 @@ const template: TemplateModule = {
         if (target) target.scale.setScalar(arrivePulse(t - arriveAt));
       },
       dispose() {
+        movingMap?.dispose();
         parts.dispose();
       },
     };

@@ -1,6 +1,6 @@
 # 05 导出
 
-导出的产物是一个带透明通道的短视频（或图片序列），用户把它放到剪辑软件里两段素材的上方轨道，对齐剪辑点。
+透明短片、图片序列和绿幕短片用于在剪辑软件里叠加，放到两段素材的上方轨道对齐剪辑点。成片 MP4 供直接播放和分享。
 
 本文的命令行已在 FFmpeg 8.1.2（Windows x64）上用合成画面实测过，结论记在 5.9 节。实现时把这些实测脚本改写成自动化测试。脚本在 `docs/reference/ffmpeg-checks/`，需要 Node 和 PATH 里的 FFmpeg。它们把临时文件写到自身目录下的 `out*` 文件夹，其中第二个脚本会写出约 1 GB，跑完记得删。
 
@@ -13,15 +13,17 @@
 
 1. **准备**（主进程）：校验输出路径可写；确认 FFmpeg 可用；需要时探测 H.264 编码器；渲染进程用 `OfflineAudioContext` 混好音频，主进程写成临时 WAV。
 2. **渲染帧**：渲染进程新建导出 Worker 并 `load`。然后对 `i = 0 … 总帧数 − 1` 逐帧握手：
-   `pixels = await engine.renderFrame(i, quality, opaque)`，再按帧号顺序调用 `window.allay.export.writeFrame(jobId, pixels)`。只有绿幕预设传 `opaque`。
+   `pixels = await engine.renderFrame(i, quality, opaque)`，再按帧号顺序调用 `window.allay.export.writeFrame(jobId, pixels)`。两个 MP4 预设都传 `opaque`，其余预设输出直通 alpha。
    写不必等回执：最多 3 帧同时在路上（`exportRunner.ts` 的 `WRITES_IN_FLIGHT`），并且合计不超过 128 MiB（4096×4096 只放 2 帧），主进程按到达顺序写；渲染或写失败时报帧号最靠前的那个错误。原因和实测见 `docs/decisions.md`“2026-12-22 导出提速”。
-   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。这样内存里最多只有三四帧，不会随片长增加。
+   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。通常只需三四帧在内存中。Intel QSV 的 MP4 任务仅在整段原始画面合计不超过 16 MiB 时另留一份限于本次任务的内存副本。
 3. **封装**：关闭 stdin，等 FFmpeg 以退出码 0 结束。输出先写到 `<目标>.partial`，成功后改名。
+   若 QSV 在帧全部交齐后明确报告 `Invalid FrameType:0` 并失败，只有在可以取得全部原始帧时，才用相同编码器、色彩参数、末帧关键帧和音轨重试一次。较大任务需用户已启用续渲，按原任务逐帧复核缓存，不改变进度。取消、磁盘或权限问题不重试。仅在编码线程已报告失败且异常退出清理超过 2 秒时终止该次 QSV 子进程，正常编码没有新增时限。
 4. **完成**：界面显示文件位置和剪辑点。
 
-- 总帧数和每一帧的时间按 `02-engine.md` 2.6 的定义：首帧在 `t = 0`，末帧在 `t = duration`，两端都渲染。所以导出的片段比 `duration` 长一帧，首尾两帧是全透明的。
+- 总帧数和每一帧的时间按 `02-engine.md` 2.6 定义。首帧在 `t = 0`，末帧在 `t = duration`，两端都渲染。转场的全透明首末帧在两个 MP4 预设里显示为对应底色。
 - 导出期间用 `powerSaveBlocker` 阻止系统休眠。
 - 导出是模态的：对话框盖住主界面，预览 Worker 暂停。
+- 也可以按工作区、镜头、指定帧范围或单帧导出，按列表依次处理多个规格。原片帧号、区间音轨、磁盘预检、暂停和中断恢复见[交付与队列](creator/delivery.md)。
 
 ## 5.2 输出设置
 
@@ -56,7 +58,7 @@ ffmpeg -hide_banner -loglevel error -y
   [-i {mix.wav}]
 ```
 
-四个预设的 ID 依次是 `prores4444`、`png-sequence`、`webm-vp9`、`greenscreen-mp4`，工程文件和设置里用这些 ID。
+五个预设的 ID 依次是 `prores4444`、`png-sequence`、`webm-vp9`、`greenscreen-mp4`、`opaque-mp4`，工程文件和设置里用这些 ID。
 
 色彩滤镜链记作 `{CS:<像素格式>}`，展开为：
 
@@ -64,7 +66,7 @@ ffmpeg -hide_banner -loglevel error -y
 scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709
 ```
 
-**① 透明 MOV，ProRes 4444（默认）**。Premiere、DaVinci Resolve、Final Cut、After Effects 都能直接导入。
+**① 透明 MOV，ProRes 4444（默认）**。导入前确认剪辑软件支持 ProRes 4444 的直通透明通道。实际兼容性按软件和版本分别记录，见 [导入兼容性验收](creator/encode.md)。
 
 ```
   -vf "{CS:yuva444p10le}"
@@ -75,7 +77,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 
 不要设 `-qscale:v`。默认质量下像素边缘的误差最大 3/255；调低质量会在像素画的硬边上出现明显振铃（见 5.9）。
 
-**② PNG 序列**。无损，兼容性最广，体积最小。
+**② PNG 序列**。每帧一张无损图片。导入时按图片序列解释，帧率设成导出时的值。
 
 ```
   -c:v png -start_number 0 {目录}/{name}_%05d.png
@@ -93,6 +95,8 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 ```
 
 **④ 绿幕 MP4，H.264**。给不方便处理透明通道的剪辑软件。引擎用不透明模式渲染，底色默认 `#00FF00`，可选 `#0000FF`、`#000000` 或自定义。
+
+**⑤ 成片 MP4，H.264**。直接播放和分享。保留工程已有背景，将其余透明区域在线性空间合成到黑底，不读取或修改绿幕预设保存的底色。两个 MP4 共用下列编码参数和探测缓存，没有可用编码器时一起禁用。音频仍按需写入。
 
 ```
   -vf "{CS:yuv420p}"
@@ -153,6 +157,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 
 ## 5.6 FFmpeg 二进制
 
+- Windows CI 与打包工作流用 `ALLAY_FFMPEG_CACHE_DIR` 指向运行器的临时缓存，只保存原始 ZIP。缓存命中、从上游下载和 `pnpm ffmpeg:fetch --from <zip>` 都校验固定的 SHA-256，校验失败不会替换现有工具。没有缓存且上游已移除构建时，可手动指定同一原包。换版本还需更新 `scripts/ffmpeg-build.ts`、运行 `pnpm licenses:gen` 并重新验收编码回读。
 - 应用以**独立进程**调用 ffmpeg 编解码视频，调用同一构建的 ffprobe 读取导入视频的元数据。
 - Windows 的 `scripts/fetch-ffmpeg.ts` 下载固定构建并校验 SHA-256。macOS 从固定版本、经过 SHA-256 校验的官方源码按 LGPL 配置编译（`scripts/ffmpeg-macos.ts`，见 `docs/decisions.md`“macOS 构建”）。electron-builder 的 `extraResources` 将两项工具、`LICENSE.txt` 和 `build.json` 一起放入 `process.resourcesPath` 下的 `ffmpeg/<平台>-<架构>/`。Windows 的工具名带 `.exe` 后缀。二进制不进仓库。
 - 默认用 **LGPL 构建**，这样项目无论开源还是闭源都能分发。LGPL 构建里没有 `libx264`，所以 H.264 走上面的探测顺序。具体选哪个发行渠道和变体见 `09-compliance.md`。
@@ -167,13 +172,13 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 - FFmpeg 非零退出：取 stderr 最后 20 行，界面给出一句人话（磁盘满、路径不可写、编码器不可用各有对应文案），并提供“复制诊断信息”。
 - 模板在导出中抛错或超时：同样走失败流程，说明是哪一帧。
 - 素材读取失败、显存不够、显卡中断时停在那一帧并说明原因，不写出缺了东西的画面（`02-engine.md` 2.14）。
-- 引用的素材不在本机时照常导出，完成页写明有几个没画出来。
+- 导出面板先列出缺失或变化的引用，允许打开素材管理定位。用户明确接受替代画面或缺声后可继续。完成页保留实际未绘制、超限和静音的数量。
 - 任何结局都不留下临时文件。
 
 ## 5.8 剪辑点
 
 - 完成页显示：“剪辑点：第 {n} 帧（{时间码}）。把片段放在上方轨道，让这一帧对齐两段素材的接缝。”其中 `n = round(cutTime × fps)`。
-- 导出前自动做一次**遮盖检查**：按输出分辨率渲染 `cutTime` 这一帧，最小 alpha 不到 255 就在对话框里警告“这一刻画面没有完全遮住，接缝会露出来”，但不阻止导出。
+- 导出前按输出分辨率渲染剪辑点那一帧。最小 alpha 不到 255 时先提示接缝风险，用户确认后可继续。透明输出的实际渲染帧若有露缝，完成页显示最低 alpha。成片 MP4、分通道输出和不含剪辑点的区间不显示对齐指引。
 - 文件里用 `-metadata comment="cut_frame={n}"` 记一份。
 
 ## 5.9 实测记录
@@ -212,6 +217,8 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 | WebM（VP9） | 0.0002（Boss 栏） | 0.002 | 0.044（显像管） | 0.0001–0.08 |
 | 绿幕 MP4 | 0.0002（Boss 栏） | 0.007 | 0.025（故障色块）；换一台机器的 `h264_nvenc` 是 0.044 | 0.0001–0.08 |
 
+成片 MP4 与绿幕 MP4 共用编码参数，暂用同一估算区间。上表实测数据来自绿幕版本。
+
 - `qtrle` 对没有运动模糊的像素画很划算，但各剪辑软件的支持情况没有验证，v1 不做成预设。
 - 3840×2160 的 ProRes 4444 管道编码约 7 帧/秒。
 
@@ -219,15 +226,16 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 
 | 编号 | 内容 | 判定 |
 |---|---|---|
-| T-EXP-1 | 每个预设用八色块测试画面编码再解码 | ①：颜色误差 ≤ 4、alpha 误差 ≤ 1；②：0；③：alpha 误差 ≤ 16、平坦区域颜色误差 ≤ 6；④：平坦区域颜色误差 ≤ 4 |
+| T-EXP-1 | 每个预设用八色块测试画面编码再解码 | ①：颜色误差 ≤ 4、alpha 误差 ≤ 1；②：0；③：alpha 误差 ≤ 16、平坦区域颜色误差 ≤ 6；④⑤：平坦区域颜色误差 ≤ 4 |
 | T-EXP-2 | ① 的输出解成原始 `yuva444p10le` | 纯红色块的 Y 为 250 ± 2 |
-| T-EXP-3 | 对 ①③④ 跑 ffprobe | 色彩标记为 bt709 / bt709 / bt709，范围 tv；帧数等于 `frameCount(duration, fps)`；帧率精确 |
+| T-EXP-3 | 对 ①③④⑤ 跑 ffprobe | 色彩标记为 bt709 / bt709 / bt709，范围 tv；帧数等于 `frameCount(duration, fps)`；帧率精确 |
 | T-EXP-4 | 有 cue 和没有 cue 各导出一次 | 有：存在 48 kHz 立体声音轨，时长与视频相差不到 1 帧；没有：没有音轨 |
 | T-EXP-5 | 导出到一半取消 | `.partial` 和临时文件都不存在；没有残留的 FFmpeg 进程 |
 | T-EXP-6 | 让 FFmpeg 失败（不可写路径、伪造的坏二进制） | 界面出现对应文案；没有残留文件 |
 | T-EXP-7 | 端到端：T1 默认参数，1080p60，标准画质，① | 总耗时在预算内；解码后第 `n` 帧的最小 alpha 为 255；首末帧最大 alpha 为 0 |
 | T-EXP-8 | 自定义分辨率 1001×563 | 被修正为偶数，④ 导出成功 |
 | T-EXP-9 | 编码器探测，候选里混入一个必然失败的 | 跳过它，选中下一个可用的 |
-| T-EXP-10 | 十个画面差别大的内置模板，四种格式各导一次 | 实际大小都落在对话框写的区间里 |
+| T-EXP-10 | 十个画面差别大的内置模板，五个预设各导一次 | 实际大小都落在对话框写的区间里 |
+| T-EXP-MP4 | 从自定义底色切换到成片 MP4，保存重开。禁用 H.264 再试。生成并回读验收样片 | 透明区铺黑，绿幕底色保留，旧工程正常。探测失败时两个 MP4 都禁用。自动回读与人工导入分开记录 |
 | T-EXP-RENDER | 有没有开光影各打开一次导出面板；开着时选高质量导出 | 没开时没有“渲染方式”；开着时显示预计总时长；高质量导出成功，选择留在工程里 |
 | T-EXP-PIPE | 不等回执连续发来多帧；中途某一帧写失败；排队时取消 | 帧的顺序和内容不变；报最先失败的那一帧；所有写都结束，没有残留文件和进程 |

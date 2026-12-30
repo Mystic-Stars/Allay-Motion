@@ -1,0 +1,23 @@
+{
+  "resumeFlow": {
+    "title": "Resumable rendering",
+    "brief": "Keep rendered frames if interrupted. Retrying can save render time and uses extra disk space.",
+    "hint": "Reopen the same project and export with this option and the same settings. Changes to visuals or assets trigger a fresh render. The cache clears on success. Older records expire after {{days}} days or as needed within a {{limit}} GiB limit.",
+    "manage": "Cache ({{total}}) · {{size}}",
+    "refresh": "Refresh",
+    "range": "Frames {{first}}–{{last}}",
+    "progress": "{{frames}} / {{total}} frames",
+    "active": "In use",
+    "confirm": "Delete these frames?",
+    "keep": "Keep",
+    "delete": "Delete cache",
+    "discardName": "Delete cached frames for “{{name}}”",
+    "restore": "Apply export settings",
+    "restoreName": "Apply the export settings for “{{name}}”",
+    "listError": "Couldn’t read the render cache.",
+    "deleteError": "Couldn’t delete these frames. They may be in use.",
+    "disk": "Cache limit reached or disk space low. Export will continue without caching new frames.",
+    "busy": "Another job is using the render cache. This export will continue without it.",
+    "unavailable": "Frame caching is unavailable. This export will continue."
+  }
+}

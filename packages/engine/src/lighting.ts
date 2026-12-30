@@ -354,7 +354,7 @@ float litShadow(vec3 n, float slope) {
 // 照到这一点的光（线性）。emission 是自发光
 vec3 litLight(float emission) {
   if (uLitMode < 2) return vec3(1.0 + emission);
-  if (uLitMode == 3 || uLitMode == 5) return vec3(0.0);
+  if (uLitMode == 3 || uLitMode >= 5) return vec3(0.0);
   highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
   highp float len = length(c);
   vec3 n = len > 0.0 ? c / len : vec3(0.0, 1.0, 0.0);
@@ -400,7 +400,24 @@ vec3 litLight(float emission) {
 /** 描边：面法线（八面体编码）和材质编号。alpha 总是 1，混合着画的材质写进去也是原样 */
 const FRAGMENT_LINE = (tiles: boolean) => /* glsl */ `
 uniform float uLitLine;
+uniform highp vec2 uLitPassRange;
 ${tiles ? 'flat varying float vLitLineId;\n' : ''}void litLine() {
+  // 合成通道和描边共用实际几何、贴图裁剪和逐实例可见性。6 深度，7 相机空间面法线，8 白色遮罩。
+  if (uLitMode >= 6) {
+    if (gl_FragColor.a < 0.25) discard;
+    highp vec3 data = vec3(1.0);
+    if (uLitMode == 6) {
+      highp float d = -(viewMatrix * vec4(vLitPos, 1.0)).z;
+      data = vec3(clamp((uLitPassRange.y - d) / (uLitPassRange.y - uLitPassRange.x), 0.0, 1.0));
+    } else if (uLitMode == 7) {
+      highp vec3 face = mat3(viewMatrix) * cross(dFdx(vLitPos), dFdy(vLitPos));
+      highp float magnitude = length(face);
+      data = 0.5 + 0.5 * (magnitude > 0.0 ? face / magnitude : vec3(0.0, 0.0, 1.0));
+    }
+    // 数值是 PNG 中期望读到的分量，先还原到线性缓冲，仍由主管线做超采样和 sRGB 直通输出。
+    gl_FragColor = vec4(mix(data / 12.92, pow((data + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), data)), 1.0);
+    return;
+  }
   float id = ${tiles ? 'sign(uLitLine) * vLitLineId' : 'uLitLine'};
   if (id == 0.0 || gl_FragColor.a < 0.25) discard;
   highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
@@ -463,6 +480,7 @@ export class LightRig {
   /** 所有改过的材质共用的统一变量；Compositor 画每个合成之前设好，画完放回 0 */
   private readonly uniforms: Record<string, IUniform> = {
     uLitMode: { value: 0 },
+    uLitPassRange: { value: new Vector2(0, 1) },
     uLitAmbient: { value: new Vector3() },
     uLitDirCount: { value: 0 },
     uLitDir: { value: Array.from({ length: LIGHT_LIMITS.directional }, () => new Vector3(0, 1, 0)) },
@@ -546,7 +564,7 @@ export class LightRig {
       const copies = f.includes(COPY_FADE_LINE);
       if (copies) f = swap(f, COPY_FADE_LINE, `if (uLitMode == 0) ${COPY_FADE_LINE}`);
       const each = copies ? ' * vCopyOpacity' : '';
-      const skip = line ? '' : '\n  if (uLitMode == 5) discard;';
+      const skip = line ? '' : '\n  if (uLitMode >= 5) discard;';
       if (shaderMaterial) {
         f = swap(head + f, 'void main() {', `void main() {${skip}\n  if (uLitMode != 0) litDither(uLitSurface.x${each});`);
         if (glint) {
@@ -557,7 +575,7 @@ export class LightRig {
         } else if (lit) {
           v = swap(VARYING + v, 'void main() {', 'void main() {\n  vec4 litAt = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n  litAt = instanceMatrix * litAt;\n#endif\n  vLitPos = (modelMatrix * litAt).xyz;');
           f = swap(f, ENTITY_SHADE_LINE, `${ENTITY_SHADE_LINE}\n  if (uLitMode >= 2) l = 1.0;`);
-          f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = gl_FragColor.rgb; gl_FragColor.rgb *= litLight(${emission}); gl_FragColor.rgb += litGloss(litBase); }` : `gl_FragColor.rgb *= litLight(${emission});`}\n  #include <colorspace_fragment>\n  if (uLitMode == 5) litLine();`);
+          f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = gl_FragColor.rgb; gl_FragColor.rgb *= litLight(${emission}); gl_FragColor.rgb += litGloss(litBase); }` : `gl_FragColor.rgb *= litLight(${emission});`}\n  #include <colorspace_fragment>\n  if (uLitMode >= 5) litLine();`);
         }
       } else {
         const instanced = f.includes('vInstanceOpacity');
@@ -589,7 +607,7 @@ else if (uLitMode != 0) litDither(opacity * uLitSurface.x${each}${instanced ? ' 
 ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}${tiles ? '  vLitLineId = lineId;\n' : ''}}`,
           );
           f = swap(f, '#include <opaque_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = outgoingLight; outgoingLight *= litLight(${emission}); outgoingLight += litGloss(litBase); }` : `outgoingLight *= litLight(${emission});`}\n#include <opaque_fragment>`);
-          if (line) f = swap(f, '#include <dithering_fragment>', '#include <dithering_fragment>\nif (uLitMode == 5) litLine();');
+          if (line) f = swap(f, '#include <dithering_fragment>', '#include <dithering_fragment>\nif (uLitMode >= 5) litLine();');
         }
       }
       shader.vertexShader = v;
@@ -662,6 +680,12 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}${tiles ? '  vLitLineId
   /** 半透明的东西这一遍按什么阈值取舍 */
   setFade(p: FadePass): void {
     (this.uniforms.uLitCut!.value as Vector4).set(p.base, p.quad, p.fine, p.turn);
+  }
+
+  /** 合成通道不用光照结果，仍保留原材质里的镂空和透明度取舍。画完由调用者 reset。 */
+  setRenderPass(kind: 'depth' | 'normal' | 'mask', near = 0, far = 1): void {
+    this.uniforms.uLitMode!.value = kind === 'depth' ? 6 : kind === 'normal' ? 7 : 8;
+    (this.uniforms.uLitPassRange!.value as Vector2).set(near, far);
   }
 
   /**

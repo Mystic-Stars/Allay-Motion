@@ -72,6 +72,19 @@ export function cameraPoseAt(motion, time, out) {
   return out;
 }
 
+/** 固定在主时间轴上的硬切。当前帧属于最后一个已经开始的、未被片尾裁掉的镜头。 */
+export function cameraCutIndex(cuts, time, duration) {
+  let lo = 0;
+  let hi = cuts.length;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >>> 1;
+    const at = cuts[mid].t;
+    if (at <= time && at < duration) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** 环绕围绕目标或世界原点旋转，跟踪使用本帧的世界坐标。旋转顺序 YXZ。 */
 export function cameraViewAt(camera, t, height, tx, ty, tz, out) {
   const rad = Math.PI / 180;

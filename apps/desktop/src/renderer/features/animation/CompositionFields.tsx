@@ -28,14 +28,14 @@ export function CompositionFields({ doc, layer, look = true }: { doc: AnimationD
   if (layer.type === 'group') return (
     <>
       <Row label={t('anim.composition.composite')}>
-        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, scene3d: null, look: null, camera: null, offset: null, length: null, remap: null })} />
+        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, scene3d: null, look: null, camera: null, shots: null, offset: null, length: null, remap: null })} />
       </Row>
       {layer.composite && (
         <Row label={t('anim.scene3d.name')}>
-          <Switch checked={!!layer.scene3d} aria-label={t('anim.scene3d.name')} data-testid="anim-group-scene3d" onCheckedChange={(on) => patchLayer(layer.id, on ? { scene3d: true } : { scene3d: null, look: null, camera: null })} />
+          <Switch checked={!!layer.scene3d} aria-label={t('anim.scene3d.name')} data-testid="anim-group-scene3d" onCheckedChange={(on) => patchLayer(layer.id, on ? { scene3d: true } : { scene3d: null, look: null, camera: null, shots: null })} />
         </Row>
       )}
-      {layer.scene3d && <p className="pb-1 text-xs leading-snug text-fg-subtle">{t(doc.camera.type === 'ortho' ? 'anim.scene3d.hintOrtho' : 'anim.scene3d.hint')}</p>}
+      {layer.scene3d && <p className="pb-1 text-xs leading-snug text-fg-subtle">{t(!layer.camera && doc.camera.type === 'ortho' ? 'anim.scene3d.hintOrtho' : 'anim.scene3d.hint')}</p>}
       {layer.scene3d && <SceneCameraFields doc={doc} layer={layer} />}
       {look && layer.scene3d && <LookFields doc={doc} layer={layer} />}
       {layer.composite && <GroupClockFields doc={doc} layer={layer} />}

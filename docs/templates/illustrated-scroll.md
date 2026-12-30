@@ -1,6 +1,6 @@
 # C307 图鉴卷页 `allay.builtin.illustrated-scroll`
 
-横卷从近处缩入，纸页往上下展开，露出图片和题签。 overlay，`cutTime = null`。参考片 349，60 fps，共 245 帧，首末留透明帧。分段边界在第 72、185 帧，三段独立伸缩。以下按帧号从 0 解码，坐标以 640 × 360 左上角为原点。预览棋盘和水印不入画。
+横卷从近处缩入，纸页往上下展开，露出视频或图片和题签。 overlay，`cutTime = null`。参考片 349，60 fps，共 245 帧，首末留透明帧。分段边界在第 72、185 帧，三段独立伸缩。以下按帧号从 0 解码，坐标以 640 × 360 左上角为原点。预览棋盘和水印不入画。
 
 ## 量测与实现
 
@@ -15,6 +15,7 @@
 | 键 | 用途 | 类型 | 默认 |
 |---|---|---|---|
 | `motionBlur` | 动态模糊 | boolean | 开 |
+| `video` | [卷轴视频](../creator/video.md)，与图片共用 192 × 181 图窗，未选或缺失时显示图片 | video | 空 |
 | `image` | 图片 | texture | 空 |
 | `caption` | 题签 | text | Your Text |
 | `titleFont` | 题签字体 | font | minecraft:default |

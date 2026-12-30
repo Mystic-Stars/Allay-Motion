@@ -30,6 +30,52 @@ describe('T-GAL-6 封面调度：只做可见范围附近的，先可见后附�
     plan.setView([]);
     expect(plan.next()).toBeNull();
   });
+  it('T-GAL-11 连续滚动时不启动路过卡片的绘制，停下先画最后一屏，悬停能插队', () => {
+    const plan = new CoverPlan();
+    plan.setView([{ key: 'a', lane: 'visible' }]);
+    const first = plan.next()!;
+    expect(plan.renderDelay(first, 0)).toBe(0);
+    plan.scrolled(10, true);
+    expect(plan.renderDelay(first, 60)).toBeGreaterThan(0);
+    plan.scrolled(85);
+    plan.setView([{ key: 'b', lane: 'near' }, { key: 'c', lane: 'visible' }]);
+    expect(plan.wanted('cover', 'a')).toBe(false);
+    const last = plan.next()!;
+    expect(last.key).toBe('c');
+    expect(plan.renderDelay(last, 145)).toBeGreaterThan(0);
+    expect(plan.renderDelay(last, 210)).toBe(0);
+    plan.firstScreenReady(220);
+    expect(plan.renderDelay(last, 230)).toBe(0);
+    const near = plan.next((job) => job.key === 'b')!;
+    expect(plan.renderDelay(near, 230)).toBeGreaterThan(0);
+    expect(plan.renderDelay(near, 500)).toBe(0);
+    plan.setHover('c');
+    expect(plan.renderDelay(plan.next()!, 230)).toBe(0);
+  });
+  it('T-GAL-11 单次翻页尽快恢复绘制，连续触摸滚动等待最后一次移动', () => {
+    const plan = new CoverPlan();
+    plan.setView([{ key: 'a', lane: 'near' }]);
+    plan.firstScreenReady(300);
+    const job = plan.next()!;
+    plan.scrolled(370);
+    expect(plan.renderDelay(job, 411)).toBe(0);
+    plan.scrolled(425);
+    expect(plan.renderDelay(job, 500)).toBeGreaterThan(0);
+    plan.scrolled(505);
+    expect(plan.renderDelay(job, 610)).toBeGreaterThan(0);
+    expect(plan.renderDelay(job, 625)).toBe(0);
+  });
+
+  it('T-GAL-11 后台任务在没有模板滚动的独立窗口无需等候', () => {
+    const plan = new CoverPlan();
+    plan.addBackground(['web']);
+    expect(plan.renderDelay(plan.next()!, 0)).toBe(0);
+    plan.setView([{ key: 'a', lane: 'visible' }]);
+    plan.scrolled(25);
+    plan.setView([]);
+    expect(plan.next()?.key).toBe('web');
+    expect(plan.renderDelay(plan.next()!, 26)).toBe(0);
+  });
   it('悬停预览只在悬停时要；移开就不要了（正在做的据此停下）', () => {
     const plan = new CoverPlan();
     plan.setView([{ key: 'a', lane: 'visible' }]);

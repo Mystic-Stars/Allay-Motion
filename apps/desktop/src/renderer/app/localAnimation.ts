@@ -2,7 +2,7 @@
 // 授权针对用户在确认框里点过的那一条动画：同一条动画里用户自己改、保存都不撤销，靠修订号防止覆盖；
 // 换成别的工程就撤销。没授权时不读工程的任何字段（只有确认框要写的动画名交给主进程，不交给客户端）。
 import i18next from 'i18next';
-import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS, type AnimationAction, type LayerOperation } from '../../shared/local-animation';
+import { AnimationResult, AnimationReviewPage, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS, type AnimationAction, type LayerOperation } from '../../shared/local-animation';
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
@@ -19,6 +19,8 @@ import { docDuration, resolveShared } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc, type AnimationDoc } from '../../shared/animation/schema';
 import { viewScene } from '../../shared/animation/view-from';
 import { ServicesSchema } from '../../shared/local-services';
+import { pendingCode } from '../features/animation/codeText';
+import { currentReview, runReview, safeQualityResult } from '../features/animation/qualityReview';
 import { easeEval } from '../features/animation/easeEval';
 import { clearHistory, isDirty, useProjectStore, withOrigin } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
@@ -26,9 +28,11 @@ import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
 import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
-import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
+import { reviewExternalExport } from '../features/export/external';
+import { withReviewedSounds } from '../features/export/soundApproval';
+import { currentStamp, useResourceStore } from '../stores/resourceStore';
 import { useModelTool } from '../features/models/modelTool';
 import { madeByClient, replacedByClient, sweepClientModels } from '../features/models/clientModels';
 import { clientSkin, dropSkin } from '../features/skins/clientSkins';
@@ -42,10 +46,11 @@ import type { MeasuredBounds, SocketMatrix } from '../../shared/animation/stage-
 import { saveProject } from '../features/project/actions';
 import { recordClientStep, undoClientStep } from '../features/animation/clientEdits';
 import { loadStructureForEngine } from '../engine-host/structure-client';
-import { groundStructures, type GroundStructure } from '../../shared/animation/ground';
+import { groundBlocks, groundStructures, type GroundStructure } from '../../shared/animation/ground';
+import { loadGroundBlocks } from '../features/animation/groundBlocks';
 import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d';
 import { usePreviewStore } from '../stores/previewStore';
-import { editorState, selectForUser, userBusy } from './localEditor';
+import { changesEditingLayer, editorState, selectForUser, userBusy, userEditing } from './localEditor';
 import { listAssets } from './localAssets';
 import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
@@ -68,15 +73,21 @@ type Access = {
   /** 本连接请用户存过的文件：再存时不用重新选位置 */
   savedHandle?: string | null;
   taskId?: string;
+  reviewing?: AbortController;
+  checking?: AbortController;
   unsubscribe?: () => void;
 };
 let access: Access | undefined;
+/** 主进程每次确认都分配新编号。确认时看到的工程实例也要一致，避免同句柄的恢复稿继承授权。 */
+let grantRequest: { connection: string; epoch: number } | undefined;
 /** 客户端请求的保存还没结束（用户可能还在选位置）：这时不接受别的写入，写进文件的和现在的才对得上 */
 let saving: { owner: Access; result: Promise<AnimationResult> } | null = null;
 /** 保存没结束时怎么答：自己发起的可以接着等，别的连接留下的只能稍后再试 */
 const pending = (owner: Access): AnimationResult => ({ error: saving?.owner === owner ? 'waiting' : 'busy' });
 /** 等用户选位置最多这么久就先答复：客户端自己的时限通常是一分钟 */
 const SAVE_WAIT_MS = 45_000;
+/** 留时间给主进程的 60 秒命令时限。即使某一笔素材查询没有返回也能结束调用。 */
+const REVIEW_WAIT_MS = 45_000;
 
 const animationId = (p: Project) => (p.template?.animation ? p.template.ref.id : null);
 const targetOf = (p: Project) => (p.template?.animation ? `${p.template.ref.id}@${p.handle ?? ''}` : null);
@@ -87,6 +98,8 @@ function release(owner: Access) {
   if (access !== owner) return;
   access = undefined;
   owner.unsubscribe?.();
+  owner.reviewing?.abort();
+  owner.checking?.abort();
   stopHigh(owner);
   letGo();
   if (owner.taskId) void dispatch('exportTask.cancel', { taskId: owner.taskId }, { source: 'main' }).catch(() => undefined);
@@ -103,8 +116,8 @@ function releaseByUser(owner: Access) {
 
 function watch(owner: Access) {
   owner.unsubscribe = useProjectStore.subscribe((state, prev) => {
-    // 还没有动画时任何变动都撤销；有动画时看是不是还是那一条：换了标识，或者连文件带内容一起换掉（打开了副本）
-    const same = owner.animation !== null && animationId(state) === owner.animation && (state.handle === prev.handle || state.template === prev.template);
+    // 恢复副本可能与原工程的标识、句柄都相同。每次重开都要重新授权，普通保存不改变 epoch。
+    const same = state.epoch === prev.epoch && owner.animation !== null && animationId(state) === owner.animation && (state.handle === prev.handle || state.template === prev.template);
     if (!same) releaseByUser(owner);
   });
 }
@@ -113,16 +126,9 @@ const invalid = (path: string, message: string): AnimationResult => ({ error: 'i
 const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: 'invalid', issues: issues.map((i) => ({ path: i.path.slice(0, 300), message: i.message.slice(0, 500) })).slice(0, 20) });
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
-/**
- * 用户正在拖动，或者变换已经开始、还没记撤销：用工具按住画面还没拖动，或刚按下 G / R / S 的那一帧。
- * 后一种已经记下了开始时的整份动画，一动就拿它替换，这时写进去的会被盖掉。
- * 画皮肤、改模型不算，它们只管自己那个图层
- */
-const userEditing = () => useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
-
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
   if (saving) return pending(owner);
-  if (userEditing() || exportTaskActive()) return { error: 'busy' };
+  if (userBusy() || exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -157,6 +163,8 @@ function blocksOf(doc: AnimationDoc, id: string): string[] {
 async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
   const ids = operations.flatMap((op) => (op.op === 'ground' || op.op === 'plantFeet' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : op.op === 'blockMotion' ? blocksOf(doc, op.id) : []));
   const out = new Map<string, GroundStructure>();
+  const roles = new Set(operations.flatMap((op) => op.op === 'ground' || op.op === 'plantFeet' ? [op.id] : []));
+  await loadGroundBlocks([...roles].flatMap((id) => groundBlocks(resolveShared(doc), id).map((b) => b.state)), out);
   for (const id of new Set(ids)) {
     const structure = await loadStructureForEngine(id);
     if (structure) out.set(id, structure);
@@ -226,6 +234,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
     }
     const refused = scriptGate(animation.doc, next);
     if (refused) return refused;
+    if (changesEditingLayer(animation.doc, next)) return { error: 'busy' };
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
     if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
@@ -405,8 +414,9 @@ function read(owner: Access, project: Project, { outline, layers }: Extract<Anim
     ? picked.map((l) => ({ id: l.id, name: l.name, type: l.type, ...(l.parent !== undefined && { parent: l.parent }), ...(l.from !== undefined && { from: l.from }), ...(l.to !== undefined && { to: l.to }), ...(l.hidden && { hidden: true }) }))
     : picked;
   const { width, height, fps } = project.output;
+  const codeEditPending = !!pendingCode() || issues.length > 0;
   return AnimationResult.parse({
-    revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: isDirty(project), codeEditPending: issues.length > 0,
+    revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: codeEditPending || isDirty(project), codeEditPending,
     // 经 JSON 去掉值为 undefined 的字段
     animation: owner.refs.hide(JSON.parse(JSON.stringify({ ...doc, layers: shown })), AnimationDocShape),
   });
@@ -426,18 +436,61 @@ async function saveFor(owner: Access, project: Project): Promise<AnimationResult
   if (access !== owner) return { error: 'inactive' };
   if (file?.current) owner.savedHandle = file.handle;
   // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
-  return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
+  return { saved: file !== null, unsaved: !!pendingCode() || isDirty(useProjectStore.getState()) };
+}
+
+/** 仅检查本次授权的动画。翻页按当前素材重新检查，客户端不能指定路径或提交修正。 */
+async function reviewFor(owner: Access, project: Project, doc: AnimationDoc, args: Extract<AnimationAction, { name: 'review_animation' }>['args']): Promise<AnimationResult> {
+  if (doc.cover) return { error: 'unavailable' };
+  if (args.revision !== undefined && args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
+  const busy = () => userBusy() || exportTaskActive() || !!useProjectStore.getState().template?.animation?.issues.length;
+  if (owner.checking || busy()) return { error: 'busy' };
+  const source = { doc, output: project.output, revision: project.revision, stamp: currentStamp() };
+  const ctrl = new AbortController();
+  owner.checking = ctrl;
+  const stopped = new Promise<null>((resolve) => ctrl.signal.addEventListener('abort', () => resolve(null), { once: true }));
+  const deadline = performance.now() + REVIEW_WAIT_MS;
+  const timer = setTimeout(() => ctrl.abort(), REVIEW_WAIT_MS);
+  const invalidate = () => { if (!currentReview(source)) ctrl.abort('conflict'); };
+  const offProject = useProjectStore.subscribe(invalidate);
+  const offResources = useResourceStore.subscribe(invalidate);
+  const active = () => access === owner && !ctrl.signal.aborted && performance.now() < deadline;
+  try {
+    const result = await Promise.race([
+      runReview(source, { from: 0, to: docDuration(doc) }, active, () => {}).catch(() => null),
+      stopped,
+    ]);
+    if (access !== owner) return { error: 'inactive' };
+    if (ctrl.signal.reason === 'conflict' || !currentReview(source)) return { error: 'conflict', revision: useProjectStore.getState().revision };
+    if (!active()) return { error: 'timeout' };
+    if (busy()) return { error: 'busy' };
+    if (!result || !currentReview(result)) return { error: 'failed' };
+    return AnimationReviewPage.parse(safeQualityResult(result, args.limit, args.offset));
+  } catch {
+    return { error: 'failed' };
+  } finally {
+    clearTimeout(timer);
+    offProject();
+    offResources();
+    ctrl.abort();
+    delete owner.checking;
+  }
 }
 
 async function run({ connection, action }: LocalAnimationRequest): Promise<AnimationResult> {
   const project = useProjectStore.getState();
   if (action === 'describe') {
+    grantRequest = undefined;
     if (!grantable(project)) return { error: 'inactive' };
+    grantRequest = { connection, epoch: project.epoch };
     return { target: targetOf(project), title: project.template?.animation?.doc.name ?? null };
   }
   if (typeof action === 'object' && 'grant' in action) {
     // 确认框开着的时候换了工程：用户同意的不是现在这一条
-    if (access || !grantable(project) || action.grant !== targetOf(project)) return { error: 'inactive' };
+    if (grantRequest?.connection !== connection) return { error: 'inactive' };
+    const { epoch } = grantRequest;
+    grantRequest = undefined;
+    if (access || project.epoch !== epoch || !grantable(project) || action.grant !== targetOf(project)) return { error: 'inactive' };
     access = { connection, animation: animationId(project), refs: new LocalRefs() };
     watch(access);
     return { ok: true };
@@ -481,6 +534,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
   switch (action.name) {
     case 'get_animation':
       return read(owner, project, action.args);
+    case 'review_animation':
+      return reviewFor(owner, project, template.animation.doc, action.args);
     case 'set_animation':
     case 'update_animation':
     case 'set_canvas':
@@ -488,7 +543,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     case 'edit_layers': {
       const { operations } = action.args;
       const library = operations.some((op) => (op.op === 'placeClip' || op.op === 'addOverlay') && MotionIdSchema.safeParse(op.clip).success);
-      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'attach' || op.op === 'blockMotion')) return write(owner, project, action);
+      if (!library && !operations.some((op) => op.op === 'ground' || op.op === 'plantFeet' || op.op === 'attach' || op.op === 'blockMotion')) return write(owner, project, action);
       if (library) await loadMotions();
       const structures = await structuresFor(template.animation.doc, operations);
       const sockets = await socketsFor(template.animation.doc, operations);
@@ -561,6 +616,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return stopHigh(owner) ? { ok: true } : { error: 'unavailable' };
     case 'save_animation': {
       // 上一次还在等用户选位置：接着等同一次，不再弹一个窗口
+      if (!saving && (pendingCode() || template.animation.issues.length)) return { error: 'busy' };
       saving ??= { owner, result: saveFor(owner, project).finally(() => { saving = null; }) };
       if (saving.owner !== owner) return { error: 'busy' };
       const result = await Promise.race([saving.result, new Promise<AnimationResult>((done) => setTimeout(done, SAVE_WAIT_MS, { error: 'waiting' }))]);
@@ -590,7 +646,23 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
         previewEngine.requestRender(action.args.t);
         return { time: useTransportStore.getState().time };
       }
-      const task = await invoke('exportTask.start') as { taskId: string };
+      if (owner.reviewing || userBusy()) return { error: 'busy' };
+      const stamp = currentStamp();
+      const current = () => {
+        const now = useProjectStore.getState();
+        return held() && now.revision === project.revision && now.exportSettings === project.exportSettings
+          && currentStamp() === stamp && !userBusy() && !exportTaskActive();
+      };
+      const ctrl = new AbortController();
+      owner.reviewing = ctrl;
+      // 预检无需外部客户端参与。等待期间撤权、改动工程或本机启动导出都不能继续。
+      let reviewedSounds: readonly string[] = [];
+      const accepted = await reviewExternalExport(ctrl.signal, current, (events) => { reviewedSounds = events; }).catch(() => false);
+      delete owner.reviewing;
+      if (!held()) return { error: 'inactive' };
+      if (!current()) return { error: 'busy' };
+      if (!accepted) return { error: 'unavailable' };
+      const task = await withReviewedSounds(reviewedSounds, () => invoke('exportTask.start')) as { taskId: string };
       if (!held()) {
         await invoke('exportTask.cancel', task);
         return { error: 'inactive' };
@@ -614,6 +686,7 @@ const EXPORT_REASONS: Record<ExportErrorCode, string> = {
   'render-out-of-memory': 'The graphics card ran out of memory. A lower resolution or a simpler scene helps.',
   'render-device-lost': 'The graphics card stopped rendering.',
   'asset-failed': 'A model, structure or texture could not be read, so the export was stopped rather than leaving it out.',
+  'sound-unavailable': 'Missing audio requires review. Reconnect the audio or confirm the omission in the export dialog.',
   'template-failed': 'The animation failed while drawing a frame.',
   'template-unresponsive': 'A frame took too long and the export was stopped.',
 };

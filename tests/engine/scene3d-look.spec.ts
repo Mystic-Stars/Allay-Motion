@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Harness } from './harness/harness';
 import { connectNative, native } from './native-bridge';
+import type { ShaderDimension, ShaderSettings } from '../../packages/template-sdk/src';
 import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -400,6 +401,47 @@ test('T-ENG-LOOK-14N 光影由独立的 OpenGL 进程画时，setLook 照 T-ENG-
       expect(r.premul, `frame ${r.index}`).toBeLessThanOrEqual(1);
     }
   } finally { await stop(); }
+});
+
+/** 直接把天气 uniform 画成颜色。所有维度共用一个光影包，只有目录不同，能识别拿错程序或没传天气。 */
+async function climatePixels(useNative: boolean) {
+  const pack = PACK({}, useNative);
+  const files: Record<string, string> = {};
+  for (const [folder, color] of [['world0', 'rainStrength,thunderStrength,wetness'], ['world-1', 'rainStrength,1.0,0.0'], ['world1', 'rainStrength,0.0,1.0']] as const) {
+    files[`${folder}/gbuffers_textured.vsh`] = '#version 120\nvoid main(){gl_Position=ftransform();}';
+    files[`${folder}/gbuffers_textured.fsh`] = `#version 120
+uniform float rainStrength;
+uniform float thunderStrength;
+uniform float wetness;
+void main(){gl_FragData[0]=vec4(${color},1.0);}`;
+    if (useNative) files[`${folder}/setup.csh`] = pack.data.files['setup.csh']!;
+  }
+  const data = { ...pack.data, files };
+  const stop = useNative ? await connectNative(page, data) : undefined;
+  const check = async (dimension: ShaderDimension, weather: NonNullable<ShaderSettings['climate']>['weather'], rgb: number[]) => {
+    const shader = { data, settings: { ...pack.settings, dimension, climate: { weather, strength: 1 } } };
+    const before = native.frames;
+    const result = await call('compFrames', CODE, 'pack ', OUT, N1, [6], [at(0, 0)], [], false, undefined, shader);
+    expect(result.phase, result.message).toBe('ok');
+    if (useNative) expect(native.frames).toBeGreaterThan(before);
+    const actual = result.frames[0]!.pixels[0]!;
+    [...rgb, 255].forEach((value, i) => expect(Math.abs(actual[i]! - value), `${dimension} ${weather} ${actual}`).toBeLessThanOrEqual(2));
+  };
+  try {
+    await check('overworld', 'thunder', [255, 255, 255]);
+    await check('overworld', 'snow', [255, 0, 0]);
+    await check('the_nether', 'rain', [0, 255, 0]);
+    await check('the_end', 'rain', [0, 0, 255]);
+  } finally { await stop?.(); }
+}
+
+test('T-ENG-SHADER-CLIMATE WebGL2 用当前维度的程序画出天气参数', async () => {
+  await climatePixels(false);
+});
+
+test('T-ENG-SHADER-CLIMATE 原生 OpenGL 使用相同维度与天气', async () => {
+  test.skip(process.platform !== 'win32' || process.arch !== 'x64', '独立的 OpenGL 进程只在 64 位 Windows 上有');
+  await climatePixels(true);
 });
 
 test('T-ENG-LOOK-15 开光影时附魔光效照原样加在物品上，不会盖成白板', async () => {

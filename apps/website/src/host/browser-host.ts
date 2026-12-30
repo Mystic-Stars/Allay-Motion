@@ -10,11 +10,12 @@
 // - 文件、工程、资源包、游戏目录这类需要本机文件系统的操作：不做，通知落地页给出“下载桌面版”的引导。
 // 这里不发任何网络请求（AGENTS.md 硬性规则 10）。
 import type { AllayApi } from '../../../desktop/src/preload/api';
-import { EXPORT_PRESETS, type ExportPreset, type FfmpegInfo, type H264Probe, type PresetBlocker } from '../../../desktop/src/shared/export';
+import { EXPORT_PRESETS, isMp4Preset, type ExportPreset, type FfmpegInfo, type H264Probe, type PresetBlocker } from '../../../desktop/src/shared/export';
 import type { MotionEntry } from '../../../desktop/src/shared/motions';
 import type { ResourceState } from '../../../desktop/src/shared/resources';
 import { UiSettingsPatchSchema, applyUiPatch, defaultUiSettings, type UiSettings, type UiSettingsPatch } from '../../../desktop/src/shared/settings';
 import type { PresetEntry } from '../../../desktop/src/shared/templates';
+import type { ChannelStyleEntry } from '../../../desktop/src/shared/channel-styles';
 import { resolveUpdateSource, type UpdateState } from '../../../desktop/src/shared/updates';
 import desktopPackage from '../../../desktop/package.json';
 import type { DesktopOnlyFeature, SiteLanguage } from './bridge';
@@ -93,6 +94,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
   let thumbBytes = 0;
   const motions: MotionEntry[] = [];
   const presets: PresetEntry[] = [];
+  const styles = new Map<string, ChannelStyleEntry>();
   const jobs = new Map<string, { preset: ExportPreset; frames: number }>();
 
   const desktopOnly = (feature: DesktopOnlyFeature) => opts.onDesktopOnly?.(feature);
@@ -217,7 +219,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         const jobId = crypto.randomUUID();
         jobs.set(jobId, { preset: req.preset, frames: 0 });
         const lang = siteLanguage(settings);
-        return { ok: true, job: { jobId, target: opts.messages.exportTarget[lang], encoder: req.preset === 'greenscreen-mp4' ? h264.encoder : null } };
+        return { ok: true, job: { jobId, target: opts.messages.exportTarget[lang], encoder: isMp4Preset(req.preset) ? h264.encoder : null } };
       },
       writeFrame: async (jobId, pixels) => {
         const job = jobs.get(jobId);
@@ -225,6 +227,10 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         job.frames++;
         return { ok: true };
       },
+      replayFrame: async () => ({ ok: true, hit: false }),
+      updateResume: async () => ({ available: 0, reason: 'unavailable' }),
+      listResumes: async () => null,
+      discardResume: async () => false,
       writeAudio: async (jobId) => (jobs.has(jobId) ? { ok: true } : { ok: false, error: { code: 'ffmpeg-failed', detail: 'unknown job' } }),
       finish: async (jobId) => {
         const job = jobs.get(jobId);
@@ -238,6 +244,8 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       ffmpegInfo: async () => ffmpegInfo(),
       probeEncoders: async () => h264,
       outputFolder: async () => null,
+      freeSpace: async () => null,
+      queue: async () => null,
       chooseFolder: async () => {
         desktopOnly('folder');
         return { canceled: true };
@@ -249,6 +257,12 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
     },
     // 封面的保存要写本机文件（docs/cover-maker.md 6），网页里只提示下载桌面版
     cover: {
+      beginBatch: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      writeBatch: async () => ({ canceled: true }),
+      finishBatch: async () => undefined,
       save: async () => {
         desktopOnly('files');
         return { canceled: true };
@@ -414,6 +428,22 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       },
       onChanged: () => () => undefined,
     },
+    channelStyles: {
+      list: async () => [...styles.values()].reverse().map(({ id, style }) => ({ id, name: style.name })),
+      read: async (id) => structuredClone(styles.get(id) ?? null),
+      save: async (req) => {
+        const entry: ChannelStyleEntry = { id: req.id ?? randomHex(16), style: structuredClone(req.style), missing: [] };
+        styles.delete(entry.id);
+        styles.set(entry.id, entry);
+        return structuredClone(entry);
+      },
+      remove: async (id) => styles.delete(id),
+      skinTexture: async () => null,
+      pickImages: async () => {
+        desktopOnly('files');
+        return null;
+      },
+    },
     presets: {
       list: async () => structuredClone(presets),
       save: async (req) => {
@@ -439,6 +469,14 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
     // 动作库只在内存里，关掉页面就没了；导入导出要读写本机文件
     motions: {
       list: async () => structuredClone(motions),
+      importPack: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      exportPack: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
       save: async (motion) => {
         const entry: MotionEntry = { ...structuredClone(motion), id: randomHex(16), createdAt: new Date().toISOString() };
         motions.push(entry);
@@ -465,12 +503,18 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         return { canceled: true };
       },
     },
+    editorDrafts: null,
     project: {
+      archive: async () => {
+        desktopOnly('project');
+        return { status: 'error', error: 'unsupported' };
+      },
       // 网页上没有恢复文件
       writeRecovery: async () => undefined,
       recoveryInfo: async () => null,
+      recoveryList: async () => [],
       restoreRecovery: async () => ({ ok: false, error: 'missing' }),
-      discardRecovery: async () => undefined,
+      discardRecovery: async () => false,
       open: async () => {
         desktopOnly('project');
         return { canceled: true };
@@ -492,6 +536,13 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         return { canceled: true };
       },
       recents: async () => [],
+      inspectImages: async () => [],
+      relinkFolder: async () => {
+        desktopOnly('project');
+        return { canceled: true };
+      },
+      versions: async () => [],
+      openVersion: async () => ({ ok: false, error: 'missing' }),
     },
     host: {
       onCommand: () => () => undefined,
@@ -499,6 +550,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       services: async () => [],
       serviceAction: async () => undefined,
       onServicesChanged: () => () => undefined,
+      onServiceActivity: () => () => undefined,
       ready: async () => undefined,
     },
     folders: {

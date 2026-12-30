@@ -18,10 +18,11 @@ import { useTranslation } from 'react-i18next';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useUiStore } from '../../stores/uiStore';
-import { previewAudio } from '../../audio/app-audio';
+import { previewAudio, useLongAudition } from '../../audio/app-audio';
 import { importSounds, prepareSound, removeImportedSound, useSoundLibraryStore } from '../../audio/sound-library';
 import { thumbnails } from '../thumbnails/thumbnails';
 import { useGameLangTables } from '../structure-editor/item-names';
+import { VideoField } from '../videos/VideoField';
 import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, GAME_FONTS, ITEM_GROUPS, sourceGroups } from './picker-catalog';
 
 /**
@@ -59,29 +60,30 @@ const TEXTURE_IDS = (() => {
 const previewCache = new Map<string, Promise<string | null>>();
 let previewStamp = '';
 
-async function loadTexturePreview(value: string): Promise<string | null> {
+async function loadTexturePreview(value: string, layer?: { id: string; version: string }): Promise<string | null> {
   let bytes: Uint8Array | null;
   if (value.startsWith('file:')) bytes = await window.allay.files.read(value.slice(5)).catch(() => null);
   else if (value.startsWith('asset:')) {
     const t = useProjectStore.getState().template;
-    const src = t?.assets;
+    const src = layer ?? t?.assets;
     bytes = src ? await window.allay.templates.readAsset(src, value.slice(6)).catch(() => null) : null;
   } else bytes = (await window.allay.resources.readTexture(value).catch(() => null))?.png ?? null;
   if (!bytes) return null;
   return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
 }
 
-function texturePreview(value: string): Promise<string | null> {
+export function texturePreview(value: string, layer?: { id: string; version: string }, revision = ''): Promise<string | null> {
   const stamp = useResourceStore.getState().state?.stamp ?? '';
   if (stamp !== previewStamp) {
     for (const p of previewCache.values()) void p.then((u) => u && URL.revokeObjectURL(u));
     previewCache.clear();
     previewStamp = stamp;
   }
-  const key = value.startsWith('asset:') ? `${useProjectStore.getState().template?.ref.id}|${value}` : value;
+  const scope = layer ? `${layer.id}@${layer.version}:${revision}` : useProjectStore.getState().template?.ref.id;
+  const key = value.startsWith('asset:') ? `${scope}|${value}` : value;
   let p = previewCache.get(key);
   if (!p) {
-    p = loadTexturePreview(value);
+    p = loadTexturePreview(value, layer);
     previewCache.set(key, p);
   }
   return p;
@@ -91,7 +93,10 @@ function texturePreview(value: string): Promise<string | null> {
 function useUserFonts(): [UserFontInfo[], () => Promise<string | null>] {
   const { t } = useTranslation();
   const [fonts, setFonts] = useState<UserFontInfo[]>([]);
+  const managing = useUiStore((s) => s.dialog === 'projectMedia');
   useEffect(() => {
+    // 素材管理器可以一次重连多张字体，关掉后统一刷新。
+    if (managing) return;
     let alive = true;
     void window.allay.fonts
       .list()
@@ -100,7 +105,7 @@ function useUserFonts(): [UserFontInfo[], () => Promise<string | null>] {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [managing]);
   const importFont = useCallback(async (): Promise<string | null> => {
     const r = await window.allay.fonts.import().catch(() => null);
     if (!r || 'canceled' in r) return null;
@@ -215,6 +220,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
   const recent = useUiStore((s) => s.settings.editor.recent);
   const soundEvents = useSoundLibraryStore((s) => s.events);
   const soundsLoading = useSoundLibraryStore((s) => s.loading);
+  const playing = useLongAudition((s) => s.id);
   const spatial = useUiStore((s) => s.settings.editor.spatialAudio);
   const structures = useStructureServices(stamp);
   const skins = useSkinServices();
@@ -247,6 +253,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
       textureIds: TEXTURE_IDS,
       sounds: { library: soundEvents, common: SOUND_EVENTS, loading: soundsLoading },
       previewSound: (id) => void previewAudio.preview(id),
+      ...(playing && { playingSound: { id: playing, stopLabel: t('audioEdit.stopPreview'), stop: () => previewAudio.stopPreview() } }),
       prepareSound: (id) => void prepareSound(id),
       importSounds,
       removeImportedSound: (id) => void removeImportedSound(id),
@@ -279,6 +286,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
       },
       structures,
       skins,
+      ...(window.allay.videos && { VideoField }),
       structureEditorView: lastEditorView,
       pickerLoader: (loading) => (
         <div className="pointer-events-none absolute inset-0" data-testid="picker-loading-layer">
@@ -288,6 +296,6 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
         </div>
       ),
     };
-  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins, catalog, layers]);
+  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, playing, spatial, userFonts, importFont, structures, skins, catalog, layers]);
   return <EditorProvider value={value}>{children}</EditorProvider>;
 }

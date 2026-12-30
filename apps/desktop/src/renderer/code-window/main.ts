@@ -15,6 +15,7 @@ import { loadCodeView } from '../app/codeViewLoader';
 import { compileScript } from '../../shared/animation/script';
 import { scriptNames } from '../features/animation/scriptNames';
 import { APPLY_MS, INVALID_MS } from '../features/animation/code-timing';
+import { rejectLongInput } from '../features/animation/codeInput';
 import { initI18n } from '../i18n';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -56,10 +57,13 @@ async function bootstrap(): Promise<void> {
   scriptBody.dataset.testid = 'code-window-script';
   const issuesList = el('ul', 'hidden max-h-28 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-3.5 py-2 text-xs');
   issuesList.dataset.testid = 'code-window-issues';
+  const limitAlert = el('p', 'hidden shrink-0 px-3.5 py-2 text-xs text-danger');
+  limitAlert.dataset.testid = 'code-window-input-limit';
+  limitAlert.setAttribute('role', 'alert');
   const liveLabel = el('div', 'hidden h-6 shrink-0 items-center truncate border-t border-divider px-3.5 text-[11px] text-primary-text num');
   liveLabel.dataset.testid = 'code-window-live-label';
   const logBox = el('pre', 'num hidden max-h-28 shrink-0 overflow-auto border-t border-divider px-3.5 py-2 text-[11px] whitespace-pre-wrap text-fg-muted');
-  panel.append(head, body, scriptBody, liveLabel, issuesList, logBox);
+  panel.append(head, body, scriptBody, limitAlert, liveLabel, issuesList, logBox);
   root.append(panel);
 
   let handle: CodeViewHandle | null = null;
@@ -83,6 +87,19 @@ async function bootstrap(): Promise<void> {
   let scriptShown = '';
   let scriptText: string | null = null;
   let scriptTimer: ReturnType<typeof setTimeout> | null = null;
+  let alertTimer: ReturnType<typeof setTimeout> | undefined;
+  const tooLong = (target: typeof tab, text: string) => {
+    const issue = rejectLongInput(target, text, () => {
+      if (target === 'doc') handle?.setValue(shown ?? '');
+      else script?.setValue(scriptShown);
+    });
+    clearTimeout(alertTimer);
+    limitAlert.classList.toggle('hidden', !issue);
+    if (!issue) return false;
+    limitAlert.textContent = issue;
+    alertTimer = setTimeout(() => limitAlert.classList.add('hidden'), 6000);
+    return true;
+  };
   const flushScript = () => {
     if (scriptTimer) clearTimeout(scriptTimer);
     scriptTimer = null;
@@ -161,6 +178,7 @@ async function bootstrap(): Promise<void> {
           value: m.text ?? '',
           label: i18next.t('anim.code.title'),
           onChange: (v) => {
+            if (tooLong('doc', v)) return;
             shown = v;
             pendingText = v;
             reparse(v);
@@ -186,6 +204,7 @@ async function bootstrap(): Promise<void> {
           label: i18next.t('anim.script.title'),
           names: scriptNames(m.language, () => rawDoc),
           onChange: (v) => {
+            if (tooLong('script', v)) return;
             scriptShown = v;
             scriptText = v;
             if (scriptTimer) clearTimeout(scriptTimer);

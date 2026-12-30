@@ -202,7 +202,7 @@ export class RemoteShader {
     }
     return {
       type: 'frame', seq: ++this.seq, width: this.width, height: this.height, camera: { projection: [...camera.projectionMatrix.elements], world: [...camera.matrixWorld.elements] },
-      scene: { light: settings.light, worldTime: settings.worldTime }, t, fps, warmup: this.warmup, sampling, fresh, opaque, points: points.map((p) => p.toArray()), geometries, textures, draws: out,
+      scene: { light: settings.light, worldTime: settings.worldTime, climate: settings.climate }, t, fps, warmup: this.warmup, sampling, fresh, opaque, points: points.map((p) => p.toArray()), geometries, textures, draws: out,
     };
   }
   /** 同一份几何配上不同的方块对照表，在那边算两份 */

@@ -54,14 +54,14 @@ export interface FfmpegJobSpec {
    * PNG 序列不经 FFmpeg 封装音频（WAV 另存到同一目录，5.3 ②），这里忽略。
    */
   audio?: string | null;
-  /** 绿幕 MP4 用的 H.264 编码器（探测结果） */
+  /** MP4 用的 H.264 编码器（探测结果） */
   h264Encoder?: string | null;
-  /** 总帧数：绿幕 MP4 把最后一帧编成关键帧（lastKeyframeArgs） */
+  /** 总帧数：两个 MP4 预设都把最后一帧编成关键帧（lastKeyframeArgs） */
   totalFrames?: number;
 }
 
 /**
- * 绿幕 MP4 的末帧强制编成关键帧（docs/decisions.md“绿幕 MP4 末帧编成关键帧”）：转场的末帧是纯底色、紧跟在运动之后，
+ * MP4 的末帧强制编成关键帧（docs/decisions.md“绿幕 MP4 末帧编成关键帧”）：转场的末帧是纯底色、紧跟在运动之后，
  * 编成 P 帧时有的编码器留着上一帧的残影（libopenh264 在 T1 1080p60 上末帧最大误差 75）；编成 I 帧就是一张干净的纯色。
  * 首帧本来就是关键帧。只有一帧时不用加。
  */
@@ -96,6 +96,7 @@ export const PRESET_AUDIO_ARGS: Record<ExportPreset, string[]> = {
   'png-sequence': [],
   'webm-vp9': ['-c:a', 'libopus', '-b:a', '160k'],
   'greenscreen-mp4': ['-c:a', 'aac', '-b:a', '192k'],
+  'opaque-mp4': ['-c:a', 'aac', '-b:a', '192k'],
 };
 
 /** 每个预设的音频编码器（5.6）；PNG 序列的音频是另存的 WAV，不经 FFmpeg 编码 */
@@ -104,6 +105,7 @@ export const PRESET_AUDIO_ENCODER: Record<ExportPreset, string | null> = {
   'png-sequence': null,
   'webm-vp9': 'libopus',
   'greenscreen-mp4': 'aac',
+  'opaque-mp4': 'aac',
 };
 
 export function ffmpegArgs(spec: FfmpegJobSpec): string[] {
@@ -120,9 +122,10 @@ export function ffmpegArgs(spec: FfmpegJobSpec): string[] {
       return [...args, '-c:v', 'png', '-start_number', '0', '-f', 'image2', spec.output];
     case 'webm-vp9':
       return [...args, '-vf', colorFilter('yuva420p'), '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '24', '-row-mt', '1', '-auto-alt-ref', '0', ...a, ...meta, '-f', 'webm', spec.output];
+    case 'opaque-mp4':
     case 'greenscreen-mp4': {
       const encoder = spec.h264Encoder;
-      if (!encoder) throw new Error('greenscreen-mp4 needs an H.264 encoder');
+      if (!encoder) throw new Error(`${spec.preset} needs an H.264 encoder`);
       return [
         ...args,
         '-vf',
@@ -146,7 +149,7 @@ export function ffmpegArgs(spec: FfmpegJobSpec): string[] {
 }
 
 /**
- * 每个预设需要的编码器（5.6）。绿幕 MP4 的 H.264 编码器另外探测（encoder-probe.ts），这里只列固定的；
+ * 每个预设需要的编码器（5.6）。MP4 的 H.264 编码器另外探测（encoder-probe.ts），这里只列固定的；
  * 音频编码器（PRESET_AUDIO_ENCODER）缺了只影响带音轨的导出：导出服务在有音轨时另外检查。
  */
 export const PRESET_ENCODERS: Record<ExportPreset, string[]> = {
@@ -154,4 +157,5 @@ export const PRESET_ENCODERS: Record<ExportPreset, string[]> = {
   'png-sequence': ['png'],
   'webm-vp9': ['libvpx-vp9'],
   'greenscreen-mp4': [],
+  'opaque-mp4': [],
 };

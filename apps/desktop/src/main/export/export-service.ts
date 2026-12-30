@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { app, clipboard, powerSaveBlocker, shell, type BrowserWindow } from 'electron';
 import {
   PRESET_EXTENSION,
+  isMp4Preset,
   sanitizeFileName,
   type ChooseFolderResult,
   type ExportFailure,
@@ -14,11 +15,14 @@ import {
   type ExportStartRequest,
   type ExportStartResult,
   type ExportStepResult,
+  type ReplayFrameResult,
   type FfmpegInfo,
   type H264Probe,
   H264_PROBE_CHECK,
   H264_DIAGNOSTIC_ONLY,
 } from '../../shared/export';
+import type { ResumeStatus, ResumeUpdate } from '../../shared/export-resume';
+import { ResumeCache } from './resume-cache';
 import type { Logger } from '../logger';
 import type { SettingsStore } from '../settings-store';
 import type { FolderService } from '../folders';
@@ -26,6 +30,8 @@ import { diagnoseEncoder, probeH264 } from './encoder-probe';
 import { buildInfo, locateFfmpeg, probeCaps, type FfmpegCaps } from './ffmpeg-locate';
 import { ExportJob, ExportJobError, uniquePath } from './export-job';
 import { PRESET_AUDIO_ENCODER } from './ffmpeg-args';
+import { spaceRisk } from '../../shared/export-space';
+import { exportSpace } from './space';
 
 export interface ExportServiceOptions {
   log: Logger;
@@ -44,6 +50,9 @@ export interface ExportServiceOptions {
 interface Running {
   job: ExportJob;
   blocker: number;
+  resume: boolean;
+  replaying: boolean;
+  cutFrame: number | null;
 }
 
 /** 记住最近完成的输出，“在文件夹中显示”只能显示这里面的 */
@@ -51,13 +60,28 @@ const MAX_REMEMBERED_OUTPUTS = 20;
 
 export class ExportService {
   private readonly jobs = new Map<string, Running>();
+  private readonly closing = new Set<Promise<void>>();
   private readonly outputs = new Map<string, string>();
   private caps: Promise<FfmpegCaps> | null = null;
   private probing: Promise<H264Probe | null> | null = null;
   private provisionalProbe: H264Probe | null = null;
   private logged = false;
+  private cache: ResumeCache | null = null;
+  private generation = 0;
 
   constructor(private readonly opts: ExportServiceOptions) {}
+
+  private resumes(): ResumeCache {
+    return this.cache ??= new ResumeCache(join(app.getPath('userData'), 'render-cache'), app.getVersion());
+  }
+
+  listResumes() {
+    return this.resumes().list();
+  }
+
+  discardResume(id: string) {
+    return this.resumes().discard(id);
+  }
 
   /** resources/ffmpeg：打包后在安装目录的 resources 下，开发时在仓库根目录 */
   private resourcesDir(): string {
@@ -128,6 +152,11 @@ export class ExportService {
     }
   }
 
+  /** 只查已授权的输出目录和临时目录，不接受页面传来的路径。 */
+  async freeSpace() {
+    return exportSpace(this.opts.testTarget ?? await this.opts.folders.usable('export'));
+  }
+
   /** 主进程的文件夹对话框；选中的文件夹可写才记进设置（选了不能写的文件夹算取消，设置页会说明原因） */
   async chooseFolder(): Promise<ChooseFolderResult> {
     const result = await this.opts.folders.choose('export');
@@ -136,13 +165,14 @@ export class ExportService {
   }
 
   async start(req: ExportStartRequest): Promise<ExportStartResult> {
+    const generation = this.generation;
     const ffmpeg = this.ffmpegPath();
     const info = await this.ffmpegInfo();
     if (!ffmpeg || !info.available) return { ok: false, error: { code: 'ffmpeg-missing', detail: 'ffmpeg executable not found or not runnable' } };
     if (info.blockers[req.preset] === 'encoder-missing') return { ok: false, error: { code: 'encoder-unavailable', detail: `encoder for ${req.preset} not in ffmpeg -encoders` } };
 
     let h264Encoder: string | null = null;
-    if (req.preset === 'greenscreen-mp4') {
+    if (isMp4Preset(req.preset)) {
       // 首次需要时探测（5.1 第 1 步）
       const probe = await this.probeEncoders(false);
       if (!probe?.encoder) {
@@ -165,9 +195,13 @@ export class ExportService {
       if (chosen.canceled) return { ok: false, canceled: true };
       folder = chosen.folder;
     }
+    // 实际启动时再检查一次。此时已知有没有非静音的混音，能算出临时 WAV 的确切长度。
+    const risk = spaceRisk(await exportSpace(folder), [req], true);
+    if (risk === 'output-full' || risk === 'temp-full') return { ok: false, error: { code: 'disk-full', detail: risk } };
     const name = sanitizeFileName(req.suggestedName);
     const wanted = req.preset === 'png-sequence' ? join(folder, name) : join(folder, `${name}.${PRESET_EXTENSION[req.preset]}`);
     const target = await uniquePath(wanted);
+    if (this.generation !== generation) return { ok: false, canceled: true };
 
     const job = new ExportJob({ ffmpeg, preset: req.preset, width: req.width, height: req.height, fps: req.fps, totalFrames: req.totalFrames, cutFrame: req.cutFrame, target, h264Encoder, audio: req.audio === true });
     try {
@@ -175,11 +209,19 @@ export class ExportService {
     } catch (error) {
       return { ok: false, error: this.failure(error, 'start') };
     }
+    if (this.generation !== generation) {
+      await job.cancel();
+      return { ok: false, canceled: true };
+    }
     const jobId = randomUUID();
     const blocker = powerSaveBlocker.start('prevent-app-suspension');
-    this.jobs.set(jobId, { job, blocker });
+    const running: Running = { job, blocker, resume: !!req.resume, replaying: false, cutFrame: req.cutFrame };
+    this.jobs.set(jobId, running);
+    const resume = req.resume ? await this.resumes().begin(jobId, req, folder) : undefined;
+    if (resume?.reason) running.resume = false;
+    if (!this.jobs.has(jobId)) return { ok: false, canceled: true };
     this.opts.log.info('export', 'job started', { jobId, pid: job.pid, sleepBlocked: powerSaveBlocker.isStarted(blocker), preset: req.preset, encoder: h264Encoder, width: req.width, height: req.height, fps: req.fps, frames: req.totalFrames, audio: req.audio === true });
-    return { ok: true, job: { jobId, target, encoder: h264Encoder } };
+    return { ok: true, job: { jobId, target, encoder: h264Encoder, ...(resume && { resume }) } };
   }
 
   /** 交来混好的 WAV（5.5）；主进程写临时文件（PNG 序列直接写进输出目录）后才启动 FFmpeg */
@@ -189,47 +231,82 @@ export class ExportService {
       await running.job.writeAudio(wav);
       return { ok: true };
     } catch (error) {
-      this.end(jobId);
+      await this.end(jobId);
       return { ok: false, error: this.failure(error, 'audio') };
     }
   }
 
   async writeFrame(jobId: string, pixels: Uint8Array): Promise<ExportStepResult> {
     const running = this.require(jobId);
+    if (running.replaying) throw new UnknownJobError();
     try {
-      await running.job.writeFrame(pixels);
+      const wrote = running.job.writeFrame(pixels);
+      if (running.resume) {
+        // 两个消费者只读同一帧，分别按到达顺序写。等两边完成才回执，沿用原来的在途帧上限。
+        const [, resumeWarning] = await Promise.all([wrote, this.resumes().write(jobId, pixels)]);
+        return { ok: true, resumeWarning };
+      }
+      await wrote;
       return { ok: true };
     } catch (error) {
-      this.end(jobId);
+      await this.end(jobId);
       return { ok: false, error: this.failure(error, 'write') };
+    }
+  }
+
+  async updateResume(jobId: string, update: ResumeUpdate, videoStamp: (id: string) => Promise<string | null>): Promise<ResumeStatus> {
+    if (!this.require(jobId).resume) return { available: 0, reason: 'unavailable' };
+    return this.resumes().update(jobId, update, videoStamp);
+  }
+
+  async replayFrame(jobId: string, index: number): Promise<ReplayFrameResult> {
+    const running = this.require(jobId);
+    if (!running.resume || running.replaying || index !== running.job.framesWritten) return { ok: true, hit: false };
+    running.replaying = true;
+    try {
+      const pixels = await this.resumes().read(jobId, index);
+      if (!pixels || !this.jobs.has(jobId)) return { ok: true, hit: false };
+      let minAlpha: number | null = null;
+      if (index === running.cutFrame) {
+        minAlpha = 255;
+        for (let i = 3; i < pixels.length && minAlpha; i += 4) minAlpha = Math.min(minAlpha, pixels[i]!);
+      }
+      await running.job.writeFrame(pixels);
+      return { ok: true, hit: true, minAlpha };
+    } catch (error) {
+      await this.end(jobId);
+      return { ok: false, error: this.failure(error, 'replay') };
+    } finally {
+      running.replaying = false;
     }
   }
 
   async finish(jobId: string): Promise<ExportFinishResult> {
     const running = this.require(jobId);
     try {
-      const path = await running.job.finish();
+      const path = await running.job.finish(running.resume ? (index) => this.resumes().readCompleted(jobId, index) : undefined);
       this.remember(jobId, path);
       this.opts.log.info('export', 'job finished', { jobId, frames: running.job.framesWritten });
       return { ok: true, path, frames: running.job.framesWritten };
     } catch (error) {
       return { ok: false, error: this.failure(error, 'finish') };
     } finally {
-      this.end(jobId);
+      if (running.job.retriedQsv) this.opts.log.info('export', 'QSV retry', { jobId, status: running.job.status });
+      await this.end(jobId, running.job.status === 'done');
     }
   }
 
   async cancel(jobId: string): Promise<void> {
-    const running = this.jobs.get(jobId);
-    if (!running) return;
-    this.end(jobId);
-    await running.job.cancel();
+    if (!this.jobs.has(jobId)) return;
+    await this.end(jobId);
     this.opts.log.info('export', 'job canceled', { jobId });
   }
 
   /** 退出应用时：取消全部任务，不留临时文件 */
   async cancelAll(): Promise<void> {
-    await Promise.all([...this.jobs.keys()].map((id) => this.cancel(id)));
+    this.generation++;
+    // 渲染进程退出与应用退出可能紧挨着发生。第二次也必须等第一次的收尾工作完成。
+    await Promise.all([...this.closing, ...[...this.jobs.keys()].map((id) => this.cancel(id))]);
   }
 
   /** 是否有进行中的任务（powerSaveBlocker 是否开着，测试用） */
@@ -260,11 +337,19 @@ export class ExportService {
     return running;
   }
 
-  private end(jobId: string): void {
+  private async end(jobId: string, success = false): Promise<void> {
     const running = this.jobs.get(jobId);
     if (!running) return;
     this.jobs.delete(jobId);
     if (powerSaveBlocker.isStarted(running.blocker)) powerSaveBlocker.stop(running.blocker);
+    // 即使 IPC 调用顺序异常导致提前失败，仍要回收已建好的输出和子进程。cancel 可以重复调用。
+    const cleanup = Promise.all([success ? undefined : running.job.cancel(), running.resume ? this.resumes().end(jobId, success) : undefined]).then(() => undefined);
+    this.closing.add(cleanup);
+    try {
+      await cleanup;
+    } finally {
+      this.closing.delete(cleanup);
+    }
   }
 
   private failure(error: unknown, stage: string): ExportFailure {

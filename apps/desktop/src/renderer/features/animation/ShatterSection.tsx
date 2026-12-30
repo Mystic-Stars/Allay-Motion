@@ -1,12 +1,17 @@
 // 检查器里的“碎裂”一组（docs/animation-editor.md 第 14 节）：方块、物品、文字、结构、模型在某一刻碎开。
 import { ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { Switch } from '@allay/ui/components/switch';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { propValue } from '../../../shared/animation/edit';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { ShatterSchema, type Layer, type Shatter } from '../../../shared/animation/schema';
 import { easeEval } from './easeEval';
 import { Group, patchLayer, Row } from './InspectorFields';
+import { checkStructureLayers, structureIssueText, type StructureIssue } from '../../engine-host/structure-check';
+import { useProjectStore } from '../../stores/projectStore';
+import { currentStamp } from '../../stores/resourceStore';
+import { notify } from '../../stores/noticeStore';
 
 type Shatterable = Extract<Layer, { type: 'block' | 'item' | 'text' | 'structure' | 'model' }>;
 type NumberKey = 'at' | 'pieces' | 'speed' | 'lift' | 'gravity' | 'spin' | 'bounce' | 'ground' | 'life';
@@ -40,6 +45,45 @@ export function ShatterSection({ layer, resolved }: { layer: Shatterable; resolv
   const s = layer.shatter;
   const label = (key: string) => t(`anim.shatter.${key}`);
   const blocked = !s && (!!layer.repeat || (layer.type === 'text' && !!layer.chars));
+  const pending = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [issue, setIssue] = useState<StructureIssue | null>(null);
+  useEffect(() => () => pending.current?.abort(), [layer.id]);
+  const toggle = async (on: boolean) => {
+    setIssue(null);
+    const { template, params, revision } = useProjectStore.getState();
+    if (on && resolved.type === 'structure' && resolved.structure && template?.animation) {
+      const stamp = currentStamp();
+      pending.current?.abort();
+      const controller = new AbortController();
+      pending.current = controller;
+      setChecking(true);
+      try {
+        const [problem] = await checkStructureLayers(template, controller.signal, params, undefined, layer.id);
+        if (controller.signal.aborted) return;
+        if (revision !== useProjectStore.getState().revision || stamp !== currentStamp()) {
+          notify('info', t('worldFlow.changed'));
+          return;
+        }
+        if (problem?.code === 'budget') {
+          setIssue(problem);
+          notify('error', t('worldFlow.blocked', { name: problem.name }));
+          return;
+        }
+        // 缺了素材也允许编辑图层，只有确定超出预算才拦住这次开关。
+        if (problem) notify('error', structureIssueText(problem));
+      } catch {
+        if (!controller.signal.aborted) notify('error', t('worldFlow.failed', { name: layer.name }));
+        return;
+      } finally {
+        if (pending.current === controller) {
+          pending.current = null;
+          setChecking(false);
+        }
+      }
+    }
+    patchLayer(layer.id, { shatter: on ? ShatterSchema.parse({}) : undefined });
+  };
   const patch = (fields: Partial<Shatter>) => s && patchLayer(layer.id, { shatter: Object.fromEntries(Object.entries({ ...s, ...fields }).filter(([, v]) => v !== undefined)) });
   const number = (key: NumberKey, value: number) => (
     <Row key={key} label={label(key)}>
@@ -56,8 +100,14 @@ export function ShatterSection({ layer, resolved }: { layer: Shatterable; resolv
   );
   return (
     <Group id="shatter" title={label('title')} extra={
-      <Switch checked={!!s} disabled={blocked} title={blocked ? label('noRepeat') : undefined} aria-label={label('title')} data-testid="anim-shatter" onCheckedChange={(on) => patchLayer(layer.id, { shatter: on ? ShatterSchema.parse({}) : undefined })} />
+      <Switch checked={!!s} disabled={blocked || checking} title={blocked ? label('noRepeat') : undefined} aria-label={label('title')} data-testid="anim-shatter" onCheckedChange={(on) => void toggle(on)} />
     }>
+      {checking && <p className="text-xs text-fg-muted" role="status">{t('worldFlow.checking')}</p>}
+      {issue?.layerId === layer.id && !s && resolved.type === 'structure' && issue.structure === resolved.structure && (
+        <p className="text-xs leading-snug text-warning" data-testid="anim-shatter-budget">
+          {structureIssueText({ ...issue, shatter: false })}
+        </p>
+      )}
       {s && (
         <>
           {number('at', s.at)}

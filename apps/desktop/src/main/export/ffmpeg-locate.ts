@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { EXPORT_PRESETS, H264_ENCODERS, H264_PROBE_CHECK, type ExportPreset, type FfmpegInfo, type H264Probe, type PresetBlocker } from '../../shared/export';
+import { EXPORT_PRESETS, H264_ENCODERS, H264_PROBE_CHECK, isMp4Preset, type ExportPreset, type FfmpegInfo, type H264Probe, type PresetBlocker } from '../../shared/export';
 import { PRESET_ENCODERS } from './ffmpeg-args';
 
 const run = promisify(execFile);
@@ -64,7 +64,7 @@ export async function probeCaps(ffmpeg: string | null): Promise<FfmpegCaps> {
 }
 
 /**
- * 每个预设能不能用、不能用的原因。绿幕 MP4：有探测结果时看它；还没探测过时，只要列表里有任何一个候选就先算可用
+ * 每个预设能不能用、不能用的原因。MP4：有探测结果时看它；还没探测过时，只要列表里有任何一个候选就先算可用
  * （真正导出前一定会探测，5.3“首次需要时”）。
  */
 export function buildInfo(caps: FfmpegCaps, h264: H264Probe | null, candidates: readonly string[] = H264_ENCODERS): FfmpegInfo {
@@ -75,7 +75,7 @@ export function buildInfo(caps: FfmpegCaps, h264: H264Probe | null, candidates: 
     let blocker: PresetBlocker = null;
     if (!caps.available) blocker = 'ffmpeg-missing';
     else if (!PRESET_ENCODERS[p].every((e) => caps.encoders.has(e))) blocker = 'encoder-missing';
-    else if (p === 'greenscreen-mp4') {
+    else if (isMp4Preset(p)) {
       if (usableProbe) blocker = usableProbe.encoder ? null : 'no-h264';
       else blocker = candidates.some((e) => caps.encoders.has(e)) ? null : 'no-h264';
     }

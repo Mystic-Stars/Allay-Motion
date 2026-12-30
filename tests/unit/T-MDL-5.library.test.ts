@@ -131,10 +131,18 @@ describe('T-MDL-5 模型库', () => {
   it('IPC 只收 ID 和显示名，不收路径', () => {
     const id = 'f'.repeat(64);
     expect(IPC_ARGS['models:import'].safeParse(['x.bbmodel']).success).toBe(false);
-    for (const method of ['models:read', 'models:remove', 'models:replace'] as const) {
+    for (const method of ['models:read', 'models:remove'] as const) {
       expect(IPC_ARGS[method].safeParse([id]).success).toBe(true);
       expect(IPC_ARGS[method].safeParse(['../x']).success).toBe(false);
     }
+    const request = { id, epoch: 1, revision: 7 };
+    const approval = { ...request, ticket: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', scope: 'library' };
+    expect(IPC_ARGS['models:previewReplacement'].safeParse([request]).success).toBe(true);
+    expect(IPC_ARGS['models:previewReplacement'].safeParse([{ ...request, path: 'other.bbmodel' }]).success).toBe(false);
+    expect(IPC_ARGS['models:replace'].safeParse([id]).success).toBe(false);
+    expect(IPC_ARGS['models:replace'].safeParse(['../x']).success).toBe(false);
+    expect(IPC_ARGS['models:replace'].safeParse([approval]).success).toBe(false);
+    expect(IPC_ARGS['models:replace'].safeParse([{ ...approval, confirmShared: true }]).success).toBe(true);
     expect(IPC_ARGS['models:rename'].safeParse([id, ' ']).success).toBe(false);
   });
 });

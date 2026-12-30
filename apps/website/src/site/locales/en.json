@@ -115,7 +115,7 @@
     "getDesktop": "Get desktop app",
     "dismiss": "Dismiss notice",
     "exportDoneTitle": "Rehearsed all {{frames}} frames",
-    "exportDone": "Finished rendering the \"{{format}}\" pass with {{mascot}} delivery choreography. Install the desktop app to encode real alpha-channel files via FFmpeg.",
+    "exportDone": "The simulator finished rendering \"{{format}}\" with {{mascot}}. The desktop app can save the result locally using its built-in FFmpeg.",
     "keepTrying": "Keep exploring"
   },
   "host": {
@@ -163,19 +163,21 @@
       "same": "Identical frames"
     },
     "formats": {
-      "title": "Formats editors actually expect",
-      "body": "Straight/premultiplied alpha codecs for NLE timelines, plus green-screen H.264 for lightweight editors.",
+      "title": "Formats for overlays and finished videos",
+      "body": "Keep transparency or use a green screen for overlays. Choose a finished MP4 for playback. Import support varies by editor.",
       "names": {
         "prores": "ProRes 4444 (with Alpha)",
         "png": "PNG Transparent Sequence",
         "webm": "WebM VP9 (with Alpha)",
-        "greenscreen": "Green-Screen MP4 (H.264)"
+        "greenscreen": "Green-screen MP4 (H.264)",
+        "opaque": "Finished MP4 (H.264)"
       },
       "apps": {
-        "prores": "Premiere Pro · DaVinci Resolve · Final Cut Pro · After Effects",
-        "png": "Any NLE or compositing software supporting image sequences",
-        "webm": "OBS Studio · Premiere Pro · DaVinci Resolve · Web overlays",
-        "greenscreen": "CapCut · mobile editors & timelines without alpha tracks"
+        "prores": "For editors that support ProRes 4444 with alpha",
+        "png": "Import as an image sequence with a separate WAV if audio is present",
+        "webm": "For browsers and streaming tools that support VP9 with alpha",
+        "greenscreen": "Remove the solid background in an editor with chroma keying",
+        "opaque": "Transparent areas appear black. Play in an H.264 player."
       }
     },
     "stack": {

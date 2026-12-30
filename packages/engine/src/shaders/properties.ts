@@ -9,6 +9,7 @@
 // - 方块 / 物品 / 实体 ID：同一个名字出现多次时取第一次（OptiFine 先到先得）。数字形式的旧 ID、标签（# / % 开头）跳过。
 // - 自定义 uniform：variable.* 只在内部用，uniform.* 才输出；按依赖排序求值，循环依赖的项丢弃并写进 diagnostics。
 
+import type { ShaderDimension } from '@allay/template-sdk';
 import { compileExpression, evaluateCondition, type CompiledExpression, type ExpressionEnv, type ExpressionValue } from './expression';
 import { TEMPORAL_OPTIONS } from './preprocess';
 
@@ -589,18 +590,22 @@ export function parseProperties(
 // ── 程序源码里的指令 ─────────────────────────────────
 
 /**
- * 主世界用哪个目录，结尾带斜杠，空串是根目录。dimension.properties 指定，没写就看有没有 world0。
+ * 当前维度用哪个目录，结尾带斜杠，空串是根目录。dimension.properties 指定，没写就按三个常规目录找。
  * 选中的目录自成一套，不和根目录合并。
  */
-export function overworldFolder(files: Record<string, string>, macros: ExpressionEnv): string {
+export function dimensionFolder(files: Record<string, string>, macros: ExpressionEnv, dimension: ShaderDimension): string {
   const has = (folder: string) => Object.keys(files).some((file) => file.startsWith(`${folder}/`) && /^[^/]+\.(?:fsh|csh)$/.test(file.slice(folder.length + 1)));
   const text = files['dimension.properties'];
   const entries = text === undefined ? [] : parsePropertiesText(text, Object.assign(dict<ExpressionValue>(), macros), 'dimension.properties', []);
   const folders = entries.flatMap(([key, value]) => key.startsWith('dimension.') ? [{ folder: key.slice(10), ids: value.split(/\s+/) }] : []);
   const folder = folders.length
-    ? (folders.find(({ ids }) => ids.includes('minecraft:overworld') || ids.includes('overworld')) ?? folders.find(({ ids }) => ids.includes('*')))?.folder
-    : 'world0';
+    ? (folders.find(({ ids }) => ids.includes(`minecraft:${dimension}`) || ids.includes(dimension)) ?? folders.find(({ ids }) => ids.includes('*')))?.folder
+    : { overworld: 'world0', the_nether: 'world-1', the_end: 'world1' }[dimension];
   return folder && has(folder) ? `${folder}/` : '';
+}
+
+export function overworldFolder(files: Record<string, string>, macros: ExpressionEnv): string {
+  return dimensionFolder(files, macros, 'overworld');
 }
 
 /** 按不在括号里的逗号切分 */

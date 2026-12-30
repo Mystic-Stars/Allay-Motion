@@ -38,7 +38,8 @@ import { cameraSpec, dragKind, fitOrbit, orbitPosition, panOrbit, projectPoint, 
 import { cellIndex, pickCell, type Pick } from './pick';
 import { placementState } from './states';
 import { boxSize } from './selection';
-import { clearSelection, clickSelect, closeStructureEditor, hasUnsavedWork, copySelection, cutSelection, displayedBlockCount, fillSelection, newStructure, openStructureEditor, pasteAt, placeAt, redo, registerViewSink, removeAt, canReplace, exportStructure, saveStructure, syncHeldBlock, type SaveMode, sendToAnimation, setProjection, setTool, transformSelection, undo, useFirstPerson, useHistory, useSelection, useStructureEditor } from './store';
+import { clearSelection, clickSelect, closeStructureEditor, hasUnsavedWork, copySelection, cutSelection, displayedBlockCount, fillSelection, newStructure, openStructureEditor, pasteAt, placeAt, redo, registerViewSink, removeAt, canReplace, exportStructure, saveStructure, setStructureName, syncHeldBlock, type SaveMode, sendToAnimation, setProjection, setTool, transformSelection, undo, useFirstPerson, useHistory, useSelection, useStructureEditor } from './store';
+import { DraftStatus } from '../drafts/DraftStatus';
 import { createViewHost, type ViewHost } from './view-host';
 
 /** 第一人称里开着界面（创造模式物品栏或生存背包）：按键和鼠标归界面，人不动 */
@@ -918,12 +919,11 @@ function SaveControls() {
   const structure = useStructureEditor((s) => s.structure);
   const edits = useStructureEditor((s) => s.edits);
   const savedEdits = useStructureEditor((s) => s.savedEdits);
-  const [name, setName] = useState('');
+  const name = useStructureEditor((s) => s.draftName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const revision = useStructureEditor((s) => s.revision);
   useEffect(() => {
-    setName(useStructureEditor.getState().structure?.data.name ?? '');
     setError(null);
   }, [revision]);
   if (!structure) return null;
@@ -937,7 +937,9 @@ function SaveControls() {
     setError(null);
     const message = await fn().catch(() => t('structureEditor.save.failed'));
     setBusy(false);
-    setError(message);
+    // 旧操作的提示不能盖到刚打开的结构上。
+    const current = useStructureEditor.getState();
+    if (current.open && !current.loading && current.revision === revision && current.structure?.data === structure.data) setError(message);
   };
   const save = (mode: SaveMode) =>
     run(async () => {
@@ -947,21 +949,24 @@ function SaveControls() {
   const exportAs = (format: ExportFormat) =>
     run(async () => {
       const r = await exportStructure(label, format);
-      if ('canceled' in r) return null;
+      if ('canceled' in r) return useStructureEditor.getState().edits === edits ? null : t('structureEditor.save.changed');
       if (r.ok) {
         notify('info', t('structureEditor.export.done'));
         return null;
       }
       return t(r.error === 'unsupported' ? 'structureEditor.export.unsupported' : 'structureEditor.export.failed');
     });
-  const sendIt = () => run(async () => ((await sendToAnimation(label, i18n.language)) ? null : t('structureEditor.save.useFailed')));
+  const sendIt = () => run(async () => {
+    if (await sendToAnimation(label, i18n.language)) return null;
+    return t(useStructureEditor.getState().edits !== edits ? 'structureEditor.save.changed' : 'structureEditor.save.useFailed');
+  });
   // 没有方块时保存、导出、用在动画里都不能点：按钮上说明为什么
   const emptyTitle = empty ? t('structureEditor.save.emptyHint') : undefined;
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Input
         value={name}
-        onChange={(e) => setName(e.currentTarget.value)}
+        onChange={(e) => setStructureName(e.currentTarget.value)}
         placeholder={t('structureEditor.untitled')}
         aria-label={t('structureEditor.save.name')}
         className="h-7 w-48"
@@ -1073,7 +1078,7 @@ export function StructureEditor() {
             {t('structureEditor.new')}
           </Button>
           <div className="w-64">
-            <StructureField value={structure?.sourceId ?? ''} onChange={(id) => void openStructureEditor(id)} label={t('structureEditor.open')} testId="structure-editor-open" editorActions={false} />
+            <StructureField value={structure?.sourceId ?? ''} onChange={(id) => void confirmDropWork(t).then((ok) => { if (ok) void openStructureEditor(id); })} label={t('structureEditor.open')} testId="structure-editor-open" editorActions={false} />
           </div>
         </div>
       </header>
@@ -1088,6 +1093,7 @@ export function StructureEditor() {
         {structure && <span data-testid="structure-editor-count">{t('structureEditor.blockCount', { count: displayedBlockCount(structure.data) })}</span>}
         {stats && <span>{t('structureEditor.triangles', { count: stats.triangles })}</span>}
         {stats && stats.warnings.length > 0 && <span title={stats.warnings.join('\n')}>{t('structureEditor.warnings', { count: stats.warnings.length })}</span>}
+        <DraftStatus slot="structure" />
       </footer>
     </div>
   );

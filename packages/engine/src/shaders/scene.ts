@@ -31,8 +31,8 @@ export class SceneControls {
   constructor(private readonly project: () => ShaderScene | undefined) {}
   readonly api: Pick<SetupContext, 'setShaderScene' | 'setShaderLayer' | 'getShaderScene'> = {
     getShaderScene: () => {
-      const { light, interval, worldTime } = this.project() ?? {};
-      return shaderSceneSchema.parse({ light, interval, worldTime });
+      const { light, interval, worldTime, climate } = this.project() ?? {};
+      return shaderSceneSchema.parse({ light, interval, worldTime, climate });
     },
     setShaderScene: (value) => { this.value = value; },
     setShaderLayer: (object, layer, id) => { markLayer(object, layer, id); },

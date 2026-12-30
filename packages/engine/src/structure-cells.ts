@@ -1,6 +1,6 @@
 // 结构里能单独动的格子（docs/structures.md 6.6）：StructureOptions.movable 列出的格子不进整个结构的网格，各画各的一小份，
 // 有自己的位置、旋转、缩放、不透明度，能开合、换状态。没列出的格子和没有这个选项的结构走原来的路径，一点不多花。
-import { canonicalBlockState, missingBlockModel, parseBlockState, pickWeighted, positionHash, type BakedBlock, type BakedQuad } from '@allay/assets';
+import { canonicalBlockState, missingBlockModel, parseBlockState, pickWeighted, positionHash, type BiomeGrid, type BakedBlock, type BakedQuad } from '@allay/assets';
 import type { StructureCell, StructureOptions } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { withBlockEntities } from './block-entities';
@@ -171,10 +171,10 @@ async function lookBlocks(state: string, [x, y, z]: At, seed: number, given: Bak
 }
 
 /** 第二步：各自规划网格。没有邻居挡着，六面都画 */
-export function planMovable(size: At, resolved: Awaited<ReturnType<typeof resolveMovable>>, opts: Pick<PlanOptions, 'shading' | 'renderOf' | 'luminanceOf'>): MovablePlan {
+export function planMovable(size: At, resolved: Awaited<ReturnType<typeof resolveMovable>>, opts: Pick<PlanOptions, 'shading' | 'renderOf' | 'luminanceOf'>, biomes?: BiomeGrid): MovablePlan {
   const plan = (block: BakedBlock | null, at: At): StructurePlan | null => {
     if (!block) return null;
-    const p = planStructureMesh({ size, palette: ['minecraft:air', block.state], blocks: { length: size[0] * size[1] * size[2], [cellOf(size, at)]: 1 } }, [null, block], { ...opts, region: { min: at, max: [at[0] + 1, at[1] + 1, at[2] + 1] } });
+    const p = planStructureMesh({ size, biomes, palette: ['minecraft:air', block.state], blocks: { length: size[0] * size[1] * size[2], [cellOf(size, at)]: 1 } }, [null, block], { ...opts, region: { min: at, max: [at[0] + 1, at[1] + 1, at[2] + 1] } });
     return p.blockCount > 0 ? p : null;
   };
   const cells = resolved.groups.map((g): CellPlan => ({

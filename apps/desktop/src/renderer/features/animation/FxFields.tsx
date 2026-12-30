@@ -13,6 +13,7 @@ import { isHost } from '../../../shared/animation/attach';
 import { useModelBones } from '../models/modelBones';
 import { partName } from './AttachFields';
 import { Row } from './InspectorFields';
+import { ExplosionAudio } from './ExplosionAudio';
 
 /** 没选目标。图层 id 里不会有下划线 */
 const NONE = '__none__';
@@ -89,6 +90,7 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
       <Row label={label('kind')}>
         <EnumField value={layer.kind} label={label('kind')} testId="anim-fx-kind" options={FX_KINDS.map((k) => ({ value: k, label: label(`kinds.${k}`) }))} onChange={(v) => pick(FX_KINDS.find((k) => k === v) ?? 'explosion')} />
       </Row>
+      {layer.kind === 'explosion' && !doc.cover && <ExplosionAudio key={layer.id} layer={layer.id} />}
       {usesBlock(layer.kind) && (
         <Row label={label('block')}>
           <BlockPicker value={layer.block ?? 'minecraft:stone'} onChange={(v) => set({ block: v, state: undefined })} label={label('block')} testId="anim-fx-block" />

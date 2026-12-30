@@ -11,6 +11,9 @@ import {
   evenDimension,
   exportBaseName,
   frameTimecode,
+  isMp4Preset,
+  opaqueBackground,
+  PRESET_EXTENSION,
   sanitizeFileName,
   H264_DIAGNOSTIC_ONLY,
   H264_ENCODERS,
@@ -98,12 +101,27 @@ describe('FFmpeg 命令行（5.3）', () => {
     expect(() => ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial' })).toThrow();
   });
 
-  it('④ 绿幕 MP4 给了总帧数时末帧编成关键帧，加在编码器参数之后；其他预设不加', () => {
+  it('T-EXP-MP4 两个 MP4 的末帧编成关键帧，加在编码器参数之后；其他预设不加', () => {
     const args = ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial', h264Encoder: 'libopenh264', totalFrames: 67 });
     expect(args.join(' ')).toContain('-c:v libopenh264 -b:v 20000000 -force_key_frames expr:eq(n,66) -bsf:v');
     expect(ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial', h264Encoder: 'libopenh264', totalFrames: 1 })).not.toContain('-force_key_frames');
-    for (const preset of EXPORT_PRESETS.filter((p) => p !== 'greenscreen-mp4')) {
+    for (const preset of EXPORT_PRESETS.filter((p) => !isMp4Preset(p))) {
       expect(ffmpegArgs({ ...base, preset, output: 'x', h264Encoder: 'h264_mf', totalFrames: 67 })).not.toContain('-force_key_frames');
+    }
+  });
+
+  it('T-EXP-MP4 成片和绿幕的封装、色彩、音轨、末帧关键帧一致，成片不沿用绿幕底色', () => {
+    for (const audio of [null, 'mix.wav']) {
+      const options = { ...base, totalFrames: 67, audio, output: 'o.mp4.partial', h264Encoder: 'libopenh264' };
+      expect(ffmpegArgs({ ...options, preset: 'opaque-mp4' })).toEqual(ffmpegArgs({ ...options, preset: 'greenscreen-mp4' }));
+    }
+    expect(ffmpegArgs({ ...base, preset: 'opaque-mp4', output: 'x', totalFrames: 1, h264Encoder: 'h264_nvenc' })).not.toContain('-force_key_frames');
+    expect(() => ffmpegArgs({ ...base, preset: 'opaque-mp4', output: 'x' })).toThrow('H.264');
+    expect(opaqueBackground('opaque-mp4', '#0000FF')).toEqual({ key: '#000000' });
+    expect(opaqueBackground('greenscreen-mp4', '#0000FF')).toEqual({ key: '#0000FF' });
+    for (const p of EXPORT_PRESETS) {
+      expect(isMp4Preset(p)).toBe(PRESET_EXTENSION[p] === 'mp4');
+      if (PRESET_EXTENSION[p] !== 'mp4') expect(opaqueBackground(p, '#0000FF')).toBeUndefined();
     }
   });
 
@@ -120,6 +138,7 @@ describe('FFmpeg 命令行（5.3）', () => {
       'png-sequence': [],
       'webm-vp9': ['-c:a', 'libopus', '-b:a', '160k'],
       'greenscreen-mp4': ['-c:a', 'aac', '-b:a', '192k'],
+      'opaque-mp4': ['-c:a', 'aac', '-b:a', '192k'],
     });
   });
 
@@ -174,24 +193,24 @@ describe('预设可用性', () => {
   });
   it('缺编码器的预设禁用', () => {
     const info = buildInfo(caps(['prores_ks', 'png', 'h264_mf']), null);
-    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': false, 'greenscreen-mp4': true });
+    expect(info.presets).toEqual({ prores4444: true, 'png-sequence': true, 'webm-vp9': false, 'greenscreen-mp4': true, 'opaque-mp4': true });
     expect(info.blockers['webm-vp9']).toBe('encoder-missing');
   });
-  it('绿幕：没有候选 → no-h264；探测全部失败 → no-h264；探测成功 → 可用；FFmpeg 版本变了缓存作废', () => {
-    expect(buildInfo(caps(['prores_ks']), null).blockers['greenscreen-mp4']).toBe('no-h264');
-    expect(buildInfo(caps(['h264_amf']), probe(null)).blockers['greenscreen-mp4']).toBe('no-h264');
+  it.each(['greenscreen-mp4', 'opaque-mp4'] as const)('T-EXP-MP4 %s 无候选或全部失败禁用，探测成功可用，旧缓存作废', (preset) => {
+    expect(buildInfo(caps(['prores_ks']), null).blockers[preset]).toBe('no-h264');
+    expect(buildInfo(caps(['h264_amf']), probe(null)).blockers[preset]).toBe('no-h264');
     const ok = buildInfo(caps(['h264_mf']), probe('h264_mf'));
-    expect(ok.presets['greenscreen-mp4']).toBe(true);
+    expect(ok.presets[preset]).toBe(true);
     expect(ok.h264?.encoder).toBe('h264_mf');
     const stale = buildInfo(caps(['h264_mf']), probe(null, 'ffmpeg version n8'));
     expect(stale.h264).toBeNull();
-    expect(stale.presets['greenscreen-mp4']).toBe(true);
+    expect(stale.presets[preset]).toBe(true);
     // 旧的探测方法（不核对画质）写下的缓存没有 check：当作过期，导出前重新探测
     const legacy = probe('h264_amf');
     delete legacy.check;
     const unchecked = buildInfo(caps(['h264_amf', 'h264_mf']), legacy);
     expect(unchecked.h264).toBeNull();
-    expect(unchecked.presets['greenscreen-mp4']).toBe(true);
+    expect(unchecked.presets[preset]).toBe(true);
   });
   it('设置文件：导出这一项坏了只回退它自己', () => {
     const parsed = SettingsFileSchema.parse({ ...defaultSettingsFile(), export: { folder: 42, h264: null } });
@@ -220,6 +239,15 @@ describe('输出设置（5.2）', () => {
     expect(sanitizeFileName('..\\..\\Windows\\x')).toBe('.._.._Windows_x');
     expect(sanitizeFileName('CON')).toBe('export');
     expect(sanitizeFileName('name. ')).toBe('name');
+  });
+
+  it('T-EXP-MP4 主进程接受成片，但不接受渲染进程指定路径、编码器或奇数宽高', () => {
+    const req = { ...base, preset: 'opaque-mp4', totalFrames: 67, suggestedName: 'finished', audio: true };
+    expect(ExportStartSchema.parse(req)).toEqual(req);
+    for (const extra of [{ encoder: 'h264_nvenc' }, { path: 'x.mp4' }, { width: 1279 }, { height: 719 }]) {
+      expect(ExportStartSchema.safeParse({ ...req, ...extra }).success).toBe(false);
+    }
+    expect(estimateBytes('opaque-mp4', 1920, 1080, 67)).toEqual(estimateBytes('greenscreen-mp4', 1920, 1080, 67));
   });
 
   it('体积估算是区间，按 5.9 的实测折算', () => {

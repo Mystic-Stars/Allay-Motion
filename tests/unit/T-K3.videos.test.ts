@@ -128,6 +128,31 @@ it('T-K3-3 同一会话跨管道块读取、远跳重新定位、按字节淘汰
   } finally { await decoder.forget(); }
 });
 
+it('T-K3-19 连续倒放在预算内分组解码，16 帧只需四次定位且每个源帧号都正确', async () => {
+  const { metadata, ...decode } = sample;
+  const file = { formatVersion: 1, bytes: 42, ...decode, video: { ...metadata, id: 'c'.repeat(64), name: 'reverse', importedAt: new Date().toISOString() } } as const;
+  const starts: number[] = [];
+  fakeSpawn.mockImplementation((_bin, args: string[]) => {
+    const first = Number(/gte\(n\\,(\d+)\)/.exec(args[args.indexOf('-vf') + 1]!)![1]);
+    starts.push(first);
+    const rows = Array.from({ length: 16 - first }, (_, i) => Buffer.alloc(16, first + i));
+    const proc = Object.assign(new EventEmitter(), { stdout: Readable.from(rows), kill: () => proc.emit('close', 0) });
+    return proc;
+  });
+  // 总共容纳十帧，双会话下给一次倒放留五帧，不完全冲掉另一条素材。
+  const decoder = new VideoDecoder(160);
+  try {
+    for (let index = 15; index >= 0; index--) {
+      const frame = await decoder.read(ffmpeg, 'source', file, index, 16);
+      expect([...frame.rgba]).toEqual(Array(16).fill(index));
+    }
+    expect(starts).toEqual([15, 10, 5, 0]);
+    await decoder.forget(file.video.id);
+    await decoder.read(ffmpeg, 'source', file, 14, 16);
+    expect(starts.at(-1)).toBe(14);
+  } finally { await decoder.forget(); }
+});
+
 it('T-K3-4 复制、去重、重命名、删除和按内容恢复；工程及动画默认值只保留引用', async () => {
   const path = join(dir, 'sample.mkv');
   const content = Buffer.from('模拟探测通过的内容');

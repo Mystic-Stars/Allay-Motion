@@ -1,16 +1,18 @@
 // 手脚的目标（docs/animation-editor.md 6.23）：开关、换目标、踩住、整段走路踩实。这里只写属性轨和 ik 字段，怎么弯由引擎每一刻自己解。
 // 编辑器不知道引擎里的模型，所以手脚现在在哪里按人形的标准尺寸算（细手臂、幼年按比例），差一两个像素。全部是纯函数，界面和外部客户端共用。
 import { insertKey } from './clips';
-import { KEY_EPSILON, propValue, round, type EaseEval, type ResolvedTrack } from './edit';
+import { KEY_EPSILON, propValue, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
+import { boundContactTrack, rememberContactTracks, type ContactRange } from './contact-tracks';
+import { footStrength, footTiming, type Foot } from './foot-timing';
 import { uniqueLayerId } from './layers';
 import { facingYaw } from './facing';
-import { STEP, type Ground } from './ground';
-import { gaitShare, poseValue } from './overlays';
+import { STEP, type Ground, type GroundHit } from './ground';
+import { gaitShare, playerGait, poseValue } from './overlays';
 import { pathAt, pathShift, pathTable } from './path';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import type { Creature } from './creatures';
 import { GAZE_PROPS, hasGaze, IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
-import { BONE_IK_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
+import { BONE_IK_PROPS, CONTACT_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
 import { smoothEases } from './smooth';
 import { stretchOf } from './stage-geometry';
 
@@ -122,6 +124,25 @@ export function limbAt(layer: ResolvedLayer, limb: Limb, t: number, solve: EaseE
   return placer(l, t, solve)(blocks(l, [rig.pivot[0] + end[0], rig.pivot[1] + end[1], rig.pivot[2] + end[2]]));
 }
 
+/** 质量检查用的玩家握点（父级坐标）。沿用玩家模型的持物抬臂、待机摆动和握点微调，不推测不同资源包里的刀尖位置。 */
+export function gripAt(l: Extract<Role, { type: 'player' }>, hand: 'mainHand' | 'offHand', t: number, solve: EaseEval): Vec {
+  const right = hand === 'mainHand';
+  const joint = right ? 'rightArm' : 'leftArm';
+  const rig = RIG[right ? 'rightHand' : 'leftHand'];
+  const v = (p: AnimProp) => poseValue(l, p, t, solve);
+  const idle = l.action === 'still' ? 0 : (right ? 1 : -1) / RAD;
+  const age = t * l.speed * 20;
+  const x = v(`${joint}X`) + playerGait(l, joint, t, solve) * gaitShare(l, joint, t, solve) - 18 + idle * Math.sin(age * 0.067) * 0.05;
+  const z = v(`${joint}Z`) + idle * (Math.cos(age * 0.09) + 1) * 0.05;
+  const arm = mul(mul(turn(2, z), turn(1, v(`${joint}Y`))), turn(0, x));
+  const lower = apply(turn(0, -Math.min(150, Math.max(0, v(rig.bend)))), [
+    rig.tip[0] + v(`${hand}X`), rig.tip[1] - rig.hinge - v(`${hand}Y`), -2 - v(`${hand}Z`),
+  ]);
+  const end = apply(arm, [lower[0], lower[1] + rig.hinge, lower[2]]);
+  const slim = l.skin.model === 'slim' ? (right ? 0.5 : -0.5) : 0;
+  return placer(l, t, solve)(blocks(l, [rig.pivot[0] + end[0] + slim, rig.pivot[1] + end[1], rig.pivot[2] + end[2]]));
+}
+
 // ---- 改文档 ----
 
 type EditableRole = Extract<Layer, { type: 'player' | 'entity' }>;
@@ -167,6 +188,10 @@ export function setLimb(source: AnimationDoc, id: string, limb: Limb, set: LimbS
       if (!LIMBS_LEFT(layer.ik)) delete layer.ik;
     }
     drop(layer, props(limb));
+    if (layer.contacts) {
+      for (const p of CONTACT_PROPS) if (p.startsWith(limb)) delete layer.contacts.tracks[p];
+      if (!layer.ik?.rightFoot && !layer.ik?.leftFoot) layer.contacts.spans = layer.contacts.spans.filter((s) => s.kind !== 'feet');
+    }
     return { doc, added };
   }
   const here = limbAt(resolved, limb, t, solve);
@@ -254,7 +279,9 @@ export function releaseLimb(source: AnimationDoc, id: string, limb: Limb, at: nu
 }
 
 /** 一步：身体正好在脚上方的时刻，前后各着地多久，落在哪里，迈到下一步要越过多高（没有时 −Infinity），往下迈时走到几成脚跟才离开自己这一级的边 */
-interface FootStep { t: number; before: number; after: number; at: Vec; peak: number; edge: number }
+interface FootStep { t: number; before: number; after: number; at: Vec; peak: number; edge: number; moving: boolean }
+export interface Footfall { t: number; foot: Foot; block: string | null }
+export type FootSolveResult = { doc: AnimationDoc; range: ContactRange; steps: Footfall[] } | { error: LimbError };
 /** 脚底前后各多长（像素） */
 const SOLE = 2;
 
@@ -272,7 +299,7 @@ function climb(l: Role, walk: readonly FootStep[][], from: number, ground: Groun
   };
   let level = reach(start, from, start[1]) ?? start[1];
   const base = level;
-  const y = propValue(l, 'y', from, solve);
+  const y = sampleTrack(l.props.y, 0, from, solve);
   const all = walk.flat().sort((a, b) => a.t - b.t);
   const keys: ClipKey[] = [];
   const toe = SOLE * pixel(l) * unit;
@@ -298,10 +325,15 @@ function climb(l: Role, walk: readonly FootStep[][], from: number, ground: Groun
     }
     const found = put ?? edge;
     if (found) level = found.y;
+    if (keys.length && round(keys.at(-1)!.t) === round(s.t)) keys.pop();
     keys.push({ t: s.t, v: y + level - s.at[1] });
     s.at = [found?.at[0] ?? s.at[0], level, found?.at[2] ?? s.at[2]];
   }
-  if (all.every((s) => Math.abs(s.at[1] - base) < 0.02 * rise)) return null;
+  if (all.every((s) => Math.abs(s.at[1] - base) < 0.02 * rise)) {
+    let single = false;
+    ground(start, from, most, (hit) => { single = hit.single; });
+    if (!single || Math.abs(base - start[1]) < 0.02 * rise) return null;
+  }
   // 抬脚时要越过的东西
   for (const steps of walk) for (const [i, s] of steps.entries()) {
     const next = steps[i + 1];
@@ -345,26 +377,56 @@ function shorten(l: Role, limb: 'rightFoot' | 'leftFoot', steps: readonly FootSt
  * 给了 ground 且一路有高有低时，每只脚踩在自己那一步下面的面上，身体的 y 跟着换成平滑上下的关键帧
  */
 export function plantFeet(source: AnimationDoc, id: string, range: { from?: number | undefined; to?: number | undefined }, solve: EaseEval, ground: Ground | null = null): LimbResult {
+  const result = solveFootfalls(source, id, range, solve, ground);
+  return 'error' in result ? result : { doc: result.doc, added: [] };
+}
+
+/** 踩实、脚步声和时间标记共用落脚时刻。只做声音或标记时不写 IK。 */
+export function solveFootfalls(source: AnimationDoc, id: string, range: { from?: number | undefined; to?: number | undefined }, solve: EaseEval, ground: Ground | null = null, write = true, keep = true): FootSolveResult {
   const got = open(source, id);
   if ('error' in got) return got;
-  const { doc, layer, resolved } = got;
+  const { doc, layer } = got;
+  const before = source.layers.find((l) => l.id === id) as EditableRole;
+  const baseY = layer.contacts?.baseY;
+  const resolved = baseY === undefined ? got.resolved : { ...got.resolved, props: { ...got.resolved.props, y: baseY } };
   let l = resolved;
-  if (!moving(l) || !(l.speed > 0)) return { error: 'gait' };
   const feet = ['rightFoot', 'leftFoot'] as const;
-  if (feet.some((limb) => props(limb).some((p) => layer.links?.[p]))) return { error: 'linked' };
+  if (write && feet.some((limb) => props(limb).some((p) => layer.links?.[p] || boundContactTrack(layer.props[p])))) return { error: 'linked' };
   const { start, end } = span(source, l);
   const [from, to] = [Math.max(start, range.from ?? start), Math.min(end, range.to ?? end)];
   if (!(to - from > 0.05)) return { error: 'still' };
+  if (write && (keep || from > start || to < end) && feet.some((limb) => layer.ik?.[limb]?.target)) return { error: 'target' };
+  const timing = moving(l) && l.speed > 0 ? null : footTiming(l, { from, to }, solve);
+  if (!timing && (!moving(l) || !(l.speed > 0))) return { error: 'gait' };
+  if (timing && timing.steps.length > MAX_KEYS + 4) return { error: 'tooMany' };
   const rate = phaseRate(l);
   const half = Math.PI / rate / 2; // 着地最多占半个周期，前后各四分之一
+  if (!timing && !Number.isFinite(4 * half)) return { error: 'gait' };
+  if (!timing && (to - from) / (2 * half) > MAX_KEYS + 4) return { error: 'tooMany' };
   // 步幅按前后方向的一格算，抬脚按上下方向的
   const [, rise, unit] = unitsOf(l, from, solve).map((n) => Math.max(1e-6, Math.abs(n))) as unknown as Vec;
   const under = (limb: Limb, t: number) => placer(l, t, solve)(blocks(l, [RIG[limb].pivot[0], 24, 0]));
   let moved = 0;
-  const stepsOf = (limb: (typeof feet)[number]): FootStep[] => {
+  const stepsOf = (limb: (typeof feet)[number], padding = 0): FootStep[] => {
     const steps: FootStep[] = [];
+    if (timing) {
+      for (const stance of timing.steps) {
+        if (stance.foot !== limb) continue;
+        const t = (stance.from + stance.to) / 2;
+        const last = steps.at(-1);
+        if (last && stance.from <= last.t + KEY_EPSILON) continue;
+        if (last) last.after = Math.min(last.after, stance.from - last.t);
+        const [x, , z] = limbAt(l, limb, t, solve);
+        // 以角色直立时的脚底为平地。动作本身的上下起伏已叠加到胯部，不能再加一次。
+        const y = sampleTrack(l.props.y, 0, t, solve) + under(limb, t)[1] - propValue(l, 'y', t, solve);
+        steps.push({ t, before: t - stance.from, after: stance.to - t, at: [x, y, z], peak: -Infinity, edge: 0, moving: true });
+      }
+      moved = 1;
+      return steps;
+    }
     // 右脚的转角是 cos(相位)：往后摆的一半是相位 π 到 2π。倒着走时反过来
-    for (let n = Math.floor((from * rate) / Math.PI / 2) - 1; ; n++) {
+    const first = Math.floor((from * rate) / Math.PI / 2) - 1;
+    for (let n = first; n <= first + MAX_KEYS + 6; n++) {
       const mid = (right: boolean) => ((n + (right ? 0.75 : 0.25)) * 2 * Math.PI) / rate;
       const a = mid(limb === 'rightFoot');
       const [p, q] = [under(limb, a - 0.02), under(limb, a + 0.02)];
@@ -372,38 +434,72 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
       const [o, f] = [front([0, 0, 0]), front([0, 0, 1])];
       const back = (q[0] - p[0]) * (f[0] - o[0]) + (q[1] - p[1]) * (f[1] - o[1]) + (q[2] - p[2]) * (f[2] - o[2]) < -1e-9;
       const t = back ? a + Math.PI / rate : a;
-      if (t - half > to) break;
-      if (t + half < from) continue;
+      if (t - half > to + padding) break;
+      if (t + half < from - padding) continue;
       const speed = Math.hypot(...([0, 1, 2] as const).map((i) => q[i]! - p[i]!)) / 0.04 / unit;
-      moved = Math.max(moved, speed);
+      if (!padding) moved = Math.max(moved, speed);
       // 离胯最多半格：再远腿就够不着了，提前离地
       const last = steps.at(-1);
       if (last && t - last.t < half) continue;
       const h = Math.min(half, 0.45 / Math.max(speed, 1e-6));
-      steps.push({ t, before: h, after: h, at: under(limb, t), peak: -Infinity, edge: 0 });
+      steps.push({ t, before: h, after: h, at: under(limb, t), peak: -Infinity, edge: 0, moving: speed >= 0.05 });
     }
-    return steps;
+    // 很短的工作区可能只覆盖这只脚的腾空段。用相邻两个落点插值，不能让整次重算失败。
+    return !steps.length && !padding ? stepsOf(limb, 2 * half) : steps;
   };
   // 有高有低时先当成在平地上走，算出每一步在哪里落脚，再逐步往上、往下找面。走平地时和没有地面一样算
-  const flat: Role = { ...resolved, props: { ...resolved.props, y: propValue(resolved, 'y', from, solve) } };
+  const flat: Role = { ...resolved, props: { ...resolved.props, y: sampleTrack(resolved.props.y, 0, from, solve) } };
   if (ground) l = flat;
-  let walk = feet.map(stepsOf);
+  let walk = feet.map((foot) => stepsOf(foot));
   const body = ground && walk.every((s) => s.length > 0) ? climb(flat, walk, from, ground, solve) : null;
   if (body) {
-    if (layer.links?.y) return { error: 'linked' };
+    if (write && (layer.links?.y || boundContactTrack(layer.props.y))) return { error: 'linked' };
     l = { ...flat, props: { ...flat.props, y: { keys: body } } };
     walk.forEach((steps, i) => shorten(l, feet[i]!, steps, solve));
     const set = splice(resolved.props.y, insertKey(insertKey(body, from, solve), to, solve).filter((k) => k.t >= from - KEY_EPSILON && k.t <= to + KEY_EPSILON).map((k) => ({ ...k, t: Math.max(0, k.t), v: round(k.v, 2) })), from, to, solve);
-    if (!set) return { error: 'tooMany' };
-    layer.props.y = set;
+    if (write && !set) return { error: 'tooMany' };
+    if (write && set) layer.props.y = set;
   } else if (ground) {
     l = resolved;
     moved = 0;
-    walk = feet.map(stepsOf);
+    walk = feet.map((foot) => stepsOf(foot));
   }
+  if (moved < 0.05) return { error: 'still' };
+  if (write && !body && baseY !== undefined) {
+    if (layer.links?.y || boundContactTrack(layer.props.y)) return { error: 'linked' };
+    layer.props.y = structuredClone(baseY);
+  }
+  if (write) {
+    const error = writeFootGoals(layer, l, walk, timing?.windows, { from, to }, start, end, rise, unit, !body, solve);
+    if (error) return { error };
+    layer.ik = { ...layer.ik, rightFoot: {}, leftFoot: {}, settle: keep ? layer.ik?.settle ?? true : true };
+    if (!rememberContactTracks(doc, before, layer, { from, to }, keep)) return { error: 'tooMany' };
+  }
+  const steps: Footfall[] = [];
+  // 手调过目标时，从最终落脚点读取材质。已有目标指向别的图层或脚部权重很低时，仍用步态估计。
+  const final = write ? resolveDoc({ ...doc, layers: [layer] }).layers[0] as Role : got.resolved;
+  for (const [side, foot] of feet.entries()) for (const step of walk[side]!) {
+    const t = round(step.t - step.before);
+    if (t < from || t >= to || !step.moving || propValue(l, 'fall', t, solve) >= 0.2) continue;
+    if (!timing && propValue(l, 'stride', t, solve) <= 0) continue;
+    const aim = final.ik?.[foot];
+    const point = aim && !aim.target && propValue(final, `${foot}Ik`, t, solve) > 0.5 && goals(foot).every((p) => final.props[p] !== undefined)
+      ? goals(foot).map((p) => propValue(final, p, t, solve)) as unknown as Vec : step.at;
+    let block: string | null = null;
+    const report = (hit: GroundHit) => { if (Math.abs(hit.y - point[1]) <= STEP * rise) block = hit.block; };
+    ground?.(point, t, 0.1 * rise, report);
+    steps.push({ t, foot, block });
+  }
+  return { doc, range: { from, to }, steps: steps.sort((a, b) => a.t - b.t) };
+}
+
+/** 把每只脚的支撑段和腾空弧写成普通目标键。 */
+function writeFootGoals(layer: EditableRole, l: Role, walk: FootStep[][], windows: ContactRange[] | undefined,
+  { from, to }: ContactRange, start: number, end: number, rise: number, unit: number, flat: boolean, solve: EaseEval): LimbError | null {
+  const feet = ['rightFoot', 'leftFoot'] as const;
   for (const [side, limb] of feet.entries()) {
     const steps = walk[side]!;
-    if (steps.length === 0) return { error: 'still' };
+    if (steps.length === 0) return 'still';
     const lift = (i: number) => {
       const [a, b] = [steps[i]!, steps[i + 1]!];
       return Math.min(0.16, Math.hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]) / unit * 0.25) * rise;
@@ -428,18 +524,24 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
       }
       // 半个周期着地、半个周期离地时首尾相接，去掉重合的键
       keys = keys.filter((k, i) => i === 0 || k.t - keys[i - 1]!.t > KEY_EPSILON);
+      const edge = sampleTrack({ keys }, 0, from, solve);
       keys = insertKey(insertKey(keys, from, solve), to, solve).filter((k) => k.t >= from - KEY_EPSILON && k.t <= to + KEY_EPSILON);
+      if (!keys.length) keys = [{ t: from, v: edge }];
       const set = splice(layer.ik?.[limb] && !layer.ik[limb].target ? l.props[p] : undefined, keys.map((k) => ({ ...k, t: Math.max(0, k.t), v: round(k.v, 2) })), from, to, solve);
-      if (!set) return { error: 'tooMany' };
+      if (!set) return 'tooMany';
       layer.props[p] = set;
     }
-    const k = strength(layer.ik?.[limb] && !layer.ik[limb].target ? (l.props[`${limb}Ik`] ?? 1) : undefined, layer.ik?.[limb] && !layer.ik[limb].target ? round(propValue(l, `${limb}Ik`, Math.max(0, from - EASE_IN), solve)) : 0, from, to, start, end, solve);
-    if (!k) return { error: 'tooMany' };
+    const existing = layer.ik?.[limb] && !layer.ik[limb].target ? (l.props[`${limb}Ik`] ?? 1) : undefined;
+    const stances = windows && flat ? steps.map((s) => ({ from: s.t - s.before, to: s.t + s.after })) : undefined;
+    const window = windows && footStrength(windows, { from, to }, start, end, stances);
+    if (windows && !window) return 'tooMany';
+    // 已经全程踩实的角色只重算中间几步时，不能让区间后面的脚部权重掉到零。
+    const k = window ? splice(existing, window, from, to, solve) : existing === 1 ? 1
+      : strength(existing, existing === undefined ? 0 : round(propValue(l, `${limb}Ik`, Math.max(0, from - EASE_IN), solve)), from, to, start, end, solve);
+    if (!k) return 'tooMany';
     layer.props[`${limb}Ik`] = k;
   }
-  if (moved < 0.05) return { error: 'still' };
-  layer.ik = { ...layer.ik, rightFoot: {}, leftFoot: {}, settle: true };
-  return { doc, added: [] };
+  return null;
 }
 
 /** 骨骼图层：开关、换目标。打开时目标点放在末端现在的位置，画面不跳；不知道末端在哪里时放在模型图层的位置 */

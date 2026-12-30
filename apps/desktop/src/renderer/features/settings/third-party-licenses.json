@@ -1,12 +1,12 @@
 {
  "formatVersion": 1,
  "ffmpeg": {
-  "version": "n9.1-53-gc00b149001",
-  "commit": "c00b149001",
+  "version": "n9.1-69-g8cae55430e",
+  "commit": "8cae55430e",
   "buildRepo": "FFmpeg-Builds/FFmpeg-Builds",
-  "buildTag": "autobuild-2026-12-16-13-58",
-  "asset": "ffmpeg-n9.1-53-gc00b149001-win64-lgpl-9.1.zip",
-  "sha256": "c651731d7fc9cb04d51140dad9e2b4c24fbef58d9cfb5bdffba82c61347b5f5a"
+  "buildTag": "autobuild-2026-12-29-12-42",
+  "asset": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-9.1.zip",
+  "sha256": "6d65e737cd787348bf4870809f5d23c45216ce3a6f48c4096533d6311b2bac44"
  },
  "ffmpegMacos": {
   "version": "9.0.2",
@@ -1019,7 +1019,7 @@
   },
   {
    "name": "FFmpeg",
-   "version": "n9.1-53-gc00b149001",
+   "version": "n9.1-69-g8cae55430e",
    "license": "LGPL-3.0-or-later",
    "kind": "binary",
    "author": "the FFmpeg developers",

@@ -3,7 +3,9 @@
 // MCP 本地连接走 app/localAnimation.ts，和这里共用文档操作的纯函数。
 import { ropePart } from '../../../shared/animation/roles';
 import { recordingContext } from './commands-edit';
+import { EVENT_COMMANDS } from './commands-events';
 import { setPropValues } from '../../../shared/animation/params';
+import { stageSize } from '../../../shared/animation/stage-geometry';
 import { editTime, editDuration } from './composition';
 import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FileJs, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
 import i18next from 'i18next';
@@ -29,6 +31,7 @@ import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
+import { DEFAULT_TEMPLATE_ID } from '../../templates/catalog';
 import { openScript } from './ScriptMark';
 import { MAX_SCRIPT_CHARS, SCRIPT_PARAM_KEY_RE } from '../../../shared/animation/script';
 import { removeLayer } from '../../../shared/animation/layers';
@@ -38,7 +41,8 @@ import { CREATURES } from '../../../shared/animation/creatures';
 import { seatLayer, throwLayer } from '../../../shared/animation/flight';
 import { creatureTitle } from './creatureLabels';
 import { blockDisplayName, blockName, isRegisteredBlock } from '../structure-editor/blocks';
-import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
+import { groundBlocks, groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
+import { loadGroundBlocks } from './groundBlocks';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
 import { FX_COLORS, FX_KINDS } from '../../../shared/animation/fx';
 import { addWeather, WEATHERS } from '../../../shared/animation/weather';
@@ -113,6 +117,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, points: defaultShape(), props: {} });
     case 'image':
       return LayerSchema.parse({ id, name, type, image: '', width: 256, height: 256, props: {} });
+    case 'template':
+      return LayerSchema.parse({ id, name, type, template: { id: DEFAULT_TEMPLATE_ID, version: '1.0.0' }, props: {} });
     case 'structure':
       return LayerSchema.parse({ id, name, type, props: { y: -200 } });
     case 'model':
@@ -197,7 +203,10 @@ export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | 
   const ok = editDoc((doc) => {
     id = nextLayerId(doc, type);
     const parent = scene ?? ui.inside;
-    doc.layers.push({ ...defaultLayer(type, id), ...(parent && { parent }), ...fit?.fields, ...patch, id, type } as Layer);
+    const added = { ...defaultLayer(type, id), ...(parent && { parent }), ...fit?.fields, ...patch, id, type } as Layer;
+    // 参考底片放在已有画面下方，与其他图层一样只记一步撤销。
+    if (added.type === 'image' && added.referenceOnly) doc.layers.unshift(added);
+    else doc.layers.push(added);
   });
   if (!ok || !id) return null;
   if (fit) notify('info', fit.notice);
@@ -259,6 +268,7 @@ export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene
 /** 角色脚下能踩的结构，按图层取；缓存过的直接给 */
 export async function structuresUnder(doc: ResolvedDoc, layer: string): Promise<Map<string, GroundStructure>> {
   const loaded = new Map<string, GroundStructure>();
+  await loadGroundBlocks(groundBlocks(doc, layer).map((b) => b.state), loaded);
   for (const s of groundStructures(doc, layer)) {
     const structure = await loadStructureForEngine(s.structure);
     if (structure) loaded.set(s.layer, structure);
@@ -281,7 +291,7 @@ export async function groundRole(layer: string, path = false): Promise<number | 
   const keys = path ? groundPath(doc, layer, Math.max(0, role.from ?? 0), Math.min(editDuration(before), role.to ?? Infinity), easeEval, loaded) : null;
   const y = path ? null : groundY(doc, layer, at, easeEval, loaded);
   if (!keys && y === null) {
-    notify('error', t('anim.scene3d.noGround'));
+    notify('error', t('contactsFlow.errors.noGround'));
     return null;
   }
   const ok = withOrigin({ labelKey: 'anim.history.ground', source: 'command' }, () =>
@@ -357,6 +367,34 @@ export function toggleKey(layerId: string, prop: (typeof ANIM_PROPS)[number], at
 const SetTextInput = z.strictObject({ text: z.string().max(MAX_ANIMATION_CHARS), baseRevision: z.int().optional() });
 
 export const ANIMATION_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    id: 'animQualityCheck',
+    titleKey: 'qaFlow.title',
+    category: 'view',
+    effect: 'read',
+    enabled: () => {
+      const animation = useProjectStore.getState().template?.animation;
+      return !!animation && !animation.doc.cover;
+    },
+    run: () => {
+      useTransportStore.getState().setPlaying(false);
+      useUiStore.getState().openDialog('quality');
+    },
+  }),
+  defineCommand({
+    id: 'animOpenDialogue',
+    titleKey: 'speechFlow.title',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const animation = useProjectStore.getState().template?.animation;
+      return !!animation && !animation.doc.cover;
+    },
+    run: () => {
+      useTransportStore.getState().setPlaying(false);
+      useUiStore.getState().openDialog('dialogue');
+    },
+  }),
   defineCommand({
     id: 'animNewComposition',
     titleKey: 'anim.commands.new',
@@ -480,6 +518,24 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
       .refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"').refine((v) => v.entity === undefined || v.type === 'entity', 'entity needs type "entity"').refine((v) => v.fx === undefined || v.type === 'fx', 'fx needs type "fx"'),
     output: z.string().nullable(),
     run: ({ type, parent, light, entity, fx }) => addLayer(type, { ...(fx === 'rope' ? ropeFields(parent) : fx && { kind: fx, name: t(`anim.fx.kinds.${fx}`), ...FX_COLORS[fx] }), ...(parent !== undefined && { parent }), ...(entity !== undefined && { entity, name: creatureTitle(entity) }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) } as Partial<Layer>),
+  }),
+  defineCommand({
+    id: 'animAddVideo',
+    titleKey: 'videoFlow.screen',
+    effect: 'write',
+    undoLabelKey: 'anim.history.addLayer',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ referenceOnly: z.boolean() }),
+    output: z.string().nullable(),
+    run: ({ referenceOnly }) => {
+      const stage = stageSize(useProjectStore.getState().output);
+      const scale = Math.min(referenceOnly ? 1 : 0.6, 8000 / Math.max(stage.width, stage.height));
+      return addLayer('image', {
+        name: t(referenceOnly ? 'videoFlow.reference' : 'videoFlow.screen'), image: '', video: null, referenceOnly,
+        width: stage.width * scale, height: stage.height * scale, ...(referenceOnly && { pinned: true }),
+      });
+    },
   }),
   defineCommand({
     id: 'animAddWeather',
@@ -665,6 +721,7 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     output: z.string().nullable(),
     run: (input) => newScene(input),
   }),
+  ...EVENT_COMMANDS,
   lookPart('animToggleSkyFog', 'skyFog', ['sky', 'fog'], CloudFog),
   lookPart('animToggleFocus', 'focus', ['focus'], Aperture),
   defineCommand({
@@ -895,7 +952,8 @@ export async function updateOriginTemplate(): Promise<boolean> {
     return false;
   }
   await useTemplateStore.getState().refresh();
-  useProjectStore.getState().markKept(cur.text);
+  // 封面另存的版本只随工程保存，不能标记为已全部写进模板。
+  if (!cur.doc.cover?.versions?.length) useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.updated', { name: cur.doc.name }));
   return true;
 }
@@ -907,13 +965,14 @@ export async function convertToTemplate(): Promise<{ id: string; version: string
   keepModels();
   keepStructures();
   keepSkins();
-  const r = await window.allay.templates.createFromAnimation({ text: cur.text });
+  const assets = cur.source.assets;
+  const r = await window.allay.templates.createFromAnimation({ text: cur.text, ...(assets && 'id' in assets && { assetSource: assets }) });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));
     return null;
   }
   await useTemplateStore.getState().refresh();
-  useProjectStore.getState().markKept(cur.text);
+  if (!cur.doc.cover?.versions?.length) useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.converted', { name: cur.doc.name }));
   return { id: r.entry.id, version: r.entry.version };
 }

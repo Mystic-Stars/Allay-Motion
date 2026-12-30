@@ -7,10 +7,16 @@ import { nextCue, prevCue, randomSeed } from '@allay/ui/editor';
 import {
   ArrowUUpLeft,
   ArrowUUpRight,
+  ClockCounterClockwise,
+  Archive,
+  FileZip,
+  Images,
+  Palette,
   CircleHalf,
   Command,
   Compass,
   Cube,
+  CubeFocus,
   DiceFive,
   Export,
   FilePlus,
@@ -42,6 +48,7 @@ import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { openStartPage } from '../start/open';
 import { newProject, openProject, saveProject } from '../project/actions';
+import { openProjectMedia } from '../project/media';
 import { openStructureEditor } from '../structure-editor/store';
 
 /** Workspace 注册的布局控制（折叠、展开左栏） */
@@ -136,11 +143,20 @@ export const CORE_COMMANDS: AnyCommand[] = [
   { id: 'redo', titleKey: key('redo'), shortcut: 'Ctrl+Shift+Z', category: 'edit', icon: ArrowUUpRight, effect: 'write', run: redo, enabled: () => useProjectStore.temporal.getState().futureStates.length > 0 },
   // “新建”页（6.17）只是选做哪一种，点了具体的卡片才换工程
   { id: 'newPage', titleKey: key('newPage'), shortcut: 'Ctrl+N', category: 'file', icon: FilePlus, effect: 'read', run: openStartPage },
-  // 新建、打开会替换当前工程（有未保存的改动时先确认），算不可撤销
-  { id: 'newProject', titleKey: key('newProject'), category: 'file', icon: SquaresFour, effect: 'destructive', run: () => void newProject() },
-  { id: 'openProject', titleKey: key('openProject'), shortcut: 'Ctrl+O', category: 'file', icon: FolderOpen, effect: 'destructive', run: () => void openProject() },
-  { id: 'saveProject', titleKey: key('saveProject'), shortcut: 'Ctrl+S', category: 'file', icon: FloppyDisk, effect: 'write', run: () => void saveProject() },
-  { id: 'saveProjectAs', titleKey: key('saveProjectAs'), shortcut: 'Ctrl+Shift+S', category: 'file', icon: FloppyDiskBack, effect: 'write', run: () => void saveProject(true) },
+  // 直接触发的菜单不等待。通过 dispatch 依次调用时，须等工程操作真正结束才能进行下一步。
+  { id: 'newProject', titleKey: key('newProject'), category: 'file', icon: SquaresFour, effect: 'destructive', run: newProject },
+  { id: 'openProject', titleKey: key('openProject'), shortcut: 'Ctrl+O', category: 'file', icon: FolderOpen, effect: 'destructive', run: async () => { await openProject(); } },
+  { id: 'saveProject', titleKey: key('saveProject'), shortcut: 'Ctrl+S', category: 'file', icon: FloppyDisk, effect: 'write', run: async () => { await saveProject(); } },
+  { id: 'saveProjectAs', titleKey: key('saveProjectAs'), shortcut: 'Ctrl+Shift+S', category: 'file', icon: FloppyDiskBack, effect: 'write', run: async () => { await saveProject(true); } },
+  { id: 'saveHistory', titleKey: 'saveFlow.title', category: 'file', icon: ClockCounterClockwise, effect: 'read', run: () => useUiStore.getState().openDialog('saveHistory') },
+  { id: 'itemIntro', titleKey: 'styleFlow.itemIntro.menu', category: 'templates', icon: CubeFocus, effect: 'read', run: () => useUiStore.getState().openDialog('itemIntro'), enabled: () => !!useProjectStore.getState().template && !useUiStore.getState().exporting },
+  { id: 'channelStyle', titleKey: 'styleFlow.menu', category: 'templates', icon: Palette, effect: 'read', run: () => useUiStore.getState().openDialog('channelStyle'), enabled: () => {
+    const template = useProjectStore.getState().template;
+    return !!template && !template.animation;
+  } },
+  { id: 'projectMedia', titleKey: 'mediaFlow.title', category: 'file', icon: Images, effect: 'read', run: () => openProjectMedia(), enabled: () => !!useProjectStore.getState().template },
+  { id: 'projectArchive', titleKey: 'archiveFlow.menu', category: 'file', icon: FileZip, effect: 'read', run: () => useUiStore.getState().openDialog('projectArchive') },
+  { id: 'editorDrafts', titleKey: 'draftsFlow.title', category: 'file', icon: Archive, effect: 'read', run: () => useUiStore.getState().openDialog('editorDrafts'), enabled: () => !!window.allay.editorDrafts },
   { id: 'export', titleKey: key('export'), shortcut: 'Ctrl+E', category: 'export', icon: Export, effect: 'read', run: () => (isCoverActive() ? useUiStore.getState().openDialog('coverExport') : useUiStore.getState().openExport()), enabled: ready },
   { id: 'palette', titleKey: key('palette'), shortcut: 'Ctrl+K', category: 'view', icon: Command, effect: 'read', hideInPalette: true, run: () => useUiStore.getState().openDialog('palette') },
   { id: 'searchTemplates', titleKey: key('searchTemplates'), shortcut: 'Ctrl+F', category: 'templates', icon: MagnifyingGlass, effect: 'read', run: focusTemplateSearch },

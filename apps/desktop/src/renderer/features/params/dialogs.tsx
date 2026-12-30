@@ -1,4 +1,4 @@
-import { diffFromDefaults, isDerived, localize } from '@allay/template-sdk';
+import { diffFromDefaults, FILE_REF_RE, isDerived, localize } from '@allay/template-sdk';
 import { Button } from '@allay/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
 import { Input } from '@allay/ui/components/misc';
@@ -20,6 +20,10 @@ function close() {
 
 export function SavePresetDialog({ onSaved }: { onSaved(): void }) {
   const { t, i18n } = useTranslation();
+  const withImages = useProjectStore((s) => s.template?.params.some((p) => {
+    const value = s.params[p.key];
+    return p.type === 'texture' && typeof value === 'string' && FILE_REF_RE.test(value);
+  }));
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -29,7 +33,7 @@ export function SavePresetDialog({ onSaved }: { onSaved(): void }) {
     const saved = await saveCurrentPreset(name.trim(), i18n.language).catch(() => null);
     setBusy(false);
     if (!saved) {
-      notify('error', t('params.presets.saveFailed'));
+      notify('error', t(withImages ? 'presetFlow.imageSaveFailed' : 'params.presets.saveFailed'));
       return;
     }
     notify('info', t('params.presets.saved', { name: saved.name }));
@@ -41,7 +45,7 @@ export function SavePresetDialog({ onSaved }: { onSaved(): void }) {
       <DialogContent closeLabel={t('common.close')} data-testid="save-preset-dialog">
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           <DialogTitle>{t('params.presets.saveTitle')}</DialogTitle>
-          <DialogDescription>{t('params.presets.saveBody')}</DialogDescription>
+          <DialogDescription>{t(withImages ? 'presetFlow.includesImages' : 'params.presets.saveBody')}</DialogDescription>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-fg-subtle">{t('common.name')}</span>
             <Input autoFocus value={name} maxLength={100} onChange={(e) => setName(e.currentTarget.value)} data-testid="preset-name" />

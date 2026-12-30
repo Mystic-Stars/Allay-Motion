@@ -4,7 +4,7 @@
 import { MAX_DURATION_SECONDS } from './limits';
 import { z } from 'zod';
 import { shaderIssueSchema, shaderPackDataSchema, shaderSettingsSchema } from './shader-pack';
-import { TemplateManifestSchema } from './manifest';
+import { MAX_LAYER_TEMPLATES, PARAM_KEY_RE, TemplateManifestSchema } from './manifest';
 import type { ParamValue } from './runtime';
 
 export const ParamValueSchema: z.ZodType<ParamValue> = z.lazy(() =>
@@ -27,12 +27,23 @@ export const MAX_TEMPLATE_CODE_BYTES = 1024 * 1024;
 /** 与模板源码同一个上限，过同一套检查 */
 export const ScriptModuleSchema = z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES);
 
+/** 只能由宿主填入。装载前与主模板一样逐个查验源码，子模块不能继续声明依赖。 */
+export const LayerModuleSchema = z.strictObject({
+  manifest: TemplateManifestSchema.refine((m) => !m.extends && !m.templateLayers?.length, 'a layer must resolve to a standalone script'),
+  code: ScriptModuleSchema,
+  hidden: z.array(z.string().max(64).regex(PARAM_KEY_RE)).max(128),
+});
+export type LayerModule = z.infer<typeof LayerModuleSchema>;
+/** 子模板贴图的资源通道前缀，宿主按本次装载的确切版本清单核对。 */
+export const LAYER_ASSET_PREFIX = 'layer-asset:';
+
 export const LoadRequestSchema = z.strictObject({
   manifest: TemplateManifestSchema,
   shader: z.strictObject({ settings: shaderSettingsSchema, data: shaderPackDataSchema.nullable() }).optional(),
   code: z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES),
   /** 动画文档自带的脚本，编译好的单独一个模块（docs/animation-editor.md 第 15 节）。没有就不给 */
   script: ScriptModuleSchema.optional(),
+  layerModules: z.array(LayerModuleSchema).max(MAX_LAYER_TEMPLATES).optional(),
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
   resourceStamp: z.string().max(256),
@@ -56,12 +67,31 @@ export const AudioCueVariantSchema = z.strictObject({
 });
 export type AudioCueVariant = z.infer<typeof AudioCueVariantSchema>;
 
+/** 裁掉的关键帧仍可位于片段开头以前，向左拉回时恢复。相邻两键间按音量倍率线性插值。 */
+export const MAX_AUDIO_GAIN_KEYS = 256;
+export const AudioGainKeysSchema = z.array(z.strictObject({
+  t: z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+  v: z.number().min(0).max(2),
+})).min(1).max(MAX_AUDIO_GAIN_KEYS).refine((keys) => keys.every((key, i) => !i || key.t > keys[i - 1]!.t), 'gain keys must be strictly ordered');
+export type AudioGainKey = z.infer<typeof AudioGainKeysSchema>[number];
+
+/** offset 用音源的秒数，时长、淡化和音量关键帧用时间轴的秒数。 */
+export const AudioClipTimingSchema = z.strictObject({
+  offset: z.number().nonnegative().optional(),
+  trimStart: z.number().nonnegative().optional(),
+  duration: z.number().positive().optional(),
+  fadeIn: z.number().nonnegative().optional(),
+  fadeOut: z.number().nonnegative().optional(),
+  gainKeys: AudioGainKeysSchema.optional(),
+});
+
 export const AudioCueSchema = z.strictObject({
   sound: z.string(),
   at: z.number(),
   gain: z.number(),
   rate: z.number(),
   pan: z.number(),
+  ...AudioClipTimingSchema.shape,
   /** 选定的变体；资源栈里没有这个音效事件时为 null（宿主静音并给警告） */
   variant: AudioCueVariantSchema.nullable(),
   /**
@@ -254,6 +284,19 @@ export type PaintAt = z.infer<typeof PaintAtSchema>;
 export const PaintSourceSchema = z.array(PaintImageSchema).max(64);
 export type PaintSource = z.infer<typeof PaintSourceSchema>;
 
+/** 动画合成通道。场景和图层只接受文档中的标识，不接受路径或材质代码。 */
+const passId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
+const passLayers = z.array(passId).min(1).max(1000).refine((ids) => new Set(ids).size === ids.length);
+export const RenderPassRequestSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('depth'), scene: passId, near: z.number().min(0).max(999999), far: z.number().min(1).max(1000000) }),
+  z.strictObject({ kind: z.literal('normal'), scene: passId }),
+  z.strictObject({ kind: z.literal('mask'), scene: passId, layers: passLayers }),
+  // 平面特效各自可能位于不同的合成、使用不同的镜头，一次只取一个。
+  z.strictObject({ kind: z.literal('fx'), scene: passId.nullable(), layers: passLayers }),
+]).refine((p) => p.kind !== 'depth' || p.far - p.near >= 1, 'depth range must span at least one design unit')
+  .refine((p) => p.kind !== 'fx' || p.scene !== null || p.layers.length === 1, 'choose a single flat effect');
+export type RenderPassRequest = z.infer<typeof RenderPassRequestSchema>;
+
 export const FrameQualitySchema = z.strictObject({
   /** 1 表示没有运动模糊 */
   subframes: z.int().min(1).max(64),
@@ -261,8 +304,14 @@ export const FrameQualitySchema = z.strictObject({
   shutterAngle: z.number().min(0).max(360),
   /** 缺省 realtime */
   render: RenderModeSchema.optional(),
+  /** 导出专用。缺省为完整画面。 */
+  pass: RenderPassRequestSchema.optional(),
 });
 export type FrameQuality = z.infer<typeof FrameQualitySchema>;
+
+/** 模板 setup 提供的硬切时刻。再由引擎按实际片长检查上界。 */
+export const CameraCutsSchema = z.array(z.number().positive()).max(256_000)
+  .refine((cuts) => cuts.every((at, i) => !i || at > cuts[i - 1]!), 'camera cuts must be strictly ordered');
 
 export const OpaqueSchema = z.strictObject({ key: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
 export type Opaque = z.infer<typeof OpaqueSchema>;
@@ -273,7 +322,7 @@ export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), 
 });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
-export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model', 'model']);
+export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model', 'model', 'video']);
 export type ResourceKind = z.infer<typeof ResourceKindSchema>;
 
 /** 资源的最大边长 */
@@ -409,7 +458,17 @@ export type BlockModelPayload = z.infer<typeof BlockModelPayloadSchema>;
 export const ModelPayloadSchema = z.strictObject({ kind: z.literal('model'), data: z.unknown(), images: z.array(z.strictObject(RgbaImageShape).refine(rgbaLengthOk, RGBA_LENGTH_MESSAGE)).max(64) });
 export type ModelPayload = z.infer<typeof ModelPayloadSchema>;
 
-export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema, ModelPayloadSchema]);
+/** 视频只传取帧所需的数字，库里的文件名、路径和导入时间都不交给模板。 */
+export const VideoPayloadSchema = z.strictObject({
+  kind: z.literal('video'),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  fps: z.strictObject({ num: z.int().positive(), den: z.int().positive() }),
+  frameCount: z.int().positive(),
+});
+export type VideoPayload = z.infer<typeof VideoPayloadSchema>;
+
+export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema, ModelPayloadSchema, VideoPayloadSchema]);
 export type ResourcePayload = z.infer<typeof ResourcePayloadSchema>;
 
 /** 资源栈里的默认字体（resolveResource('font', id)） */

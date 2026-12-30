@@ -106,6 +106,9 @@ export async function startModelTool(): Promise<boolean> {
     if (!modelToolOpen()) return;
     useModelTool.setState({ session: null });
     notify('error', i18next.t('anim.modelTool.crashed', { name: nameOf() }));
+    void window.allay.editorDrafts?.list().then((entries) => {
+      if (entries.some((item) => item.kind === 'component')) notify('error', i18next.t('draftsFlow.componentCrash'));
+    }).catch(() => undefined);
   });
   return true;
 }

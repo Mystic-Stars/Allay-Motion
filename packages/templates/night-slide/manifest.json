@@ -13,7 +13,9 @@
   "license": "MIT",
   "category": "overlay",
   "tags": [
-    "image"
+    "image",
+    "video",
+    "视频"
   ],
   "groups": [
     {
@@ -61,6 +63,17 @@
       },
       "group": "look",
       "default": true
+    },
+    {
+      "key": "video",
+      "type": "video",
+      "label": { "zh-CN": "视频", "en": "Video" },
+      "hint": {
+        "zh-CN": "视频优先，只使用画面。未选视频或找不到素材时使用下方图片。",
+        "en": "Uses the video picture without audio. The image below is used if the video is missing or cleared."
+      },
+      "group": "content",
+      "default": null
     },
     {
       "key": "image",

@@ -10,9 +10,9 @@ import { blockLuminance, missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGr
 import { BuildStructureOptionsSchema, MovableCellsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
 import { prepareStructure, type LoadedStructure, type PlannedStructure } from './structure-payload';
 import * as THREE from 'three';
-import type { EngineResources, Warn } from './resources';
-import { buildStructureObject, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
-import { createObjectCopies } from './object-copies';
+import { EngineResources, type ResolveResource, type Warn } from './resources';
+import { buildStructureObject, MAX_STRUCTURE_TRIANGLES, measureStructureMesh, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
+import { createObjectCopies, MAX_COPIED_DRAWS, MAX_COPIED_SORTED_FACES, MAX_COPIED_TRIANGLES } from './object-copies';
 import { markBlocks } from './paint';
 import { blockEntityItemCells } from './block-entity-items';
 import { withSignText } from './sign-text';
@@ -159,7 +159,7 @@ function transformBlocks(object: THREE.Group, count: number, cellAt: (index: num
 }
 
 /** ctx.resources.structure(id, opts)（04-templates.md 4.5、docs/structures.md 6.2） */
-export async function createStructureHandle(resources: EngineResources, id: string, opts: (StructureOptions & { optional?: boolean }) | undefined, warn: Warn, own: (t: THREE.Texture) => void): Promise<StructureHandle | null> {
+export async function createStructureHandle(resources: EngineResources, id: string, opts: (StructureOptions & { optional?: boolean; onBudgetExceeded?: (kind: 'triangles' | 'drawCalls', limit: number) => void }) | undefined, warn: Warn, own: (t: THREE.Texture) => void): Promise<StructureHandle | null> {
   if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid structure id');
   if (opts !== undefined && (typeof opts !== 'object' || opts === null)) throw new TypeError('structure options must be an object');
   const hide = opts?.hide ?? [];
@@ -176,7 +176,10 @@ export async function createStructureHandle(resources: EngineResources, id: stri
     return await makeHandle(resources, id, loaded, { ...opts, movable }, warn, own, true, optional);
   } catch (error) {
     if (error instanceof StructureBudgetError) {
-      if (optional) return null;
+      if (optional) {
+        opts?.onBudgetExceeded?.(error.kind, error.limit);
+        return null;
+      }
       throw new Error(`structure ${id} is too large to draw: ${error.message}`, { cause: error });
     }
     throw error;
@@ -257,14 +260,15 @@ function surfaces({ data, baked }: LoadedStructure): Pick<StructureHandle, 'surf
   };
 }
 
-async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
+/** 预检和正式装载共享准备工作。特殊方块、替换贴图的透明度、单独活动的格子都可能改变三角形数。 */
+function meshSource(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean) {
   const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
   const cutaway = opts?.cutaway === true;
   const luminance = opts?.luminance === true;
   const movable = opts?.movable ?? [];
   const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${movable.length > 0 ? `|${JSON.stringify(movable)}` : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}`;
-  const compute = async (): Promise<PlannedStructure> => {
+  const prepare = async () => {
     // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
     const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
     // 营火、宝库上摆的物品：加在那一格后面
@@ -299,8 +303,47 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
     const look = { shading, renderOf: (t: string) => textureRenderClass(textures.get(t)!), ...(luminance ? { luminanceOf: blockLuminance } : {}) };
     // 剖开看时面本来就都画着：能单独动的格子也留在网格里，由模板决定画哪一份
     const cells = resolved && !cutaway ? new Map([...signs.cells, ...resolved.holes]) : signs.cells;
-    const plan = planStructureMesh(loaded.data, loaded.baked, { ...look, hide, keepInterior: cutaway, cells });
-    return { plan, textures, ...(resolved ? { movable: planMovable(loaded.data.size, resolved, look) } : {}) };
+    return { textures, resolved, look, options: { ...look, hide, keepInterior: cutaway, cells } };
+  };
+  return { key, prepare };
+}
+
+export type StructureBudgetResult =
+  | { code: 'ok'; triangles: number; drawCalls: number }
+  | { code: 'missing' }
+  | { code: 'budget'; kind: 'triangles' | 'drawCalls' | 'copyTriangles' | 'copyFaces' | 'copyDraws'; limit: number };
+
+/** 只供结构预检 Worker 调用。不建 WebGL 上下文，不执行模板脚本。一份结构查完就释放贴图和格子。 */
+export async function inspectStructureBudget(resolve: ResolveResource, id: string, opts: StructureOptions, copies?: number): Promise<StructureBudgetResult> {
+  const base = new EngineResources(resolve, () => undefined);
+  try {
+    const loaded = await base.structure(id);
+    if (!loaded) return { code: 'missing' };
+    const source = meshSource(base.withTextures(opts.textures), id, loaded, opts, () => undefined, () => undefined, true);
+    const { options, textures } = await source.prepare();
+    const { triangles, drawCalls, sortedFaces, sortedDraws } = measureStructureMesh(loaded.data, loaded.baked, options, textures);
+    if (copies !== undefined) {
+      if (triangles * copies > MAX_COPIED_TRIANGLES) return { code: 'budget', kind: 'copyTriangles', limit: MAX_COPIED_TRIANGLES };
+      if (sortedFaces * copies > MAX_COPIED_SORTED_FACES) return { code: 'budget', kind: 'copyFaces', limit: MAX_COPIED_SORTED_FACES };
+      if (drawCalls + sortedDraws * (copies - 1) > MAX_COPIED_DRAWS) return { code: 'budget', kind: 'copyDraws', limit: MAX_COPIED_DRAWS };
+    }
+    return { code: 'ok', triangles, drawCalls };
+  } catch (error) {
+    if (error instanceof StructureBudgetError) return { code: 'budget', kind: error.kind, limit: error.limit };
+    throw error;
+  } finally {
+    base.dispose();
+  }
+}
+
+async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
+  const { key, prepare } = meshSource(resources, id, loaded, opts, warn, own, cache);
+  const compute = async (): Promise<PlannedStructure> => {
+    const { textures, resolved, look, options } = await prepare();
+    // 碎裂要把内面也做出来。已保存的工程可以绕过界面预检，大体积先数面，避免白分配上百 MB 顶点。
+    if (options.keepInterior && loaded.data.stats.solid * 12 > MAX_STRUCTURE_TRIANGLES) measureStructureMesh(loaded.data, loaded.baked, options, textures);
+    const plan = planStructureMesh(loaded.data, loaded.baked, options);
+    return { plan, textures, ...(resolved ? { movable: planMovable(loaded.data.size, resolved, look, loaded.data.biomes) } : {}) };
   };
   // 即时结构的序号只在本次 setup 内有效，不能当作资源分代的缓存键。
   const planned = await (cache ? resources.structurePlan(key, compute) : compute());

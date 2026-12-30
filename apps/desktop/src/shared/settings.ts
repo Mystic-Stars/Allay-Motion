@@ -8,7 +8,7 @@ import {
   type ResourceStackSettings,
   type VanillaSourceEntry,
 } from '@allay/assets';
-import { shaderSettingsSchema } from '@allay/template-sdk';
+import { shaderSettingsSchema, TemplateIdSchema } from '@allay/template-sdk';
 import { AnimLayoutPatchSchema, AnimLayoutSchema, defaultAnimLayout } from './anim-layout';
 import { defaultEditorAppSettings, EditorAppSettingsSchema } from './code-window';
 import { z } from 'zod';
@@ -74,6 +74,12 @@ export const PREVIEW_ZOOMS = ['fit', '100'] as const;
 export const RECENT_KINDS = ['color', 'block', 'item', 'texture'] as const;
 export const RECENT_MAX = 12;
 export const MAX_GROUP_TEMPLATES = 200;
+export const MAX_FAVORITE_TEMPLATES = 512;
+export const MAX_RECENT_TEMPLATES = 24;
+// 收藏和最近使用记模板 id，版本升级后仍能找到，同一模板只占一个名额。
+const templateIds = (limit: number) => z.array(TemplateIdSchema).max(limit).refine((ids) => new Set(ids).size === ids.length, 'duplicate template id');
+const FavoriteTemplates = templateIds(MAX_FAVORITE_TEMPLATES);
+const RecentTemplates = templateIds(MAX_RECENT_TEMPLATES);
 const HexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const RecentValueSchema = z.string().min(1).max(256);
 /** 分组折叠状态：模板 id → 分组 key → 是否折叠。条目数有上限，防止设置文件无限长大 */
@@ -100,6 +106,8 @@ export interface EditorPrefs {
   showFrames: boolean;
   groups: Record<string, Record<string, boolean>>;
   recent: Record<RecentKind, string[]>;
+  favoriteTemplates: string[];
+  recentTemplates: string[];
 }
 
 export function defaultEditorPrefs(): EditorPrefs {
@@ -114,6 +122,8 @@ export function defaultEditorPrefs(): EditorPrefs {
     showFrames: false,
     groups: {},
     recent: { color: [], block: [], item: [], texture: [] },
+    favoriteTemplates: [],
+    recentTemplates: [],
   };
 }
 
@@ -128,6 +138,8 @@ export const EditorPrefsSchema = z.object({
   showFrames: z.boolean().catch(false).default(false),
   groups: GroupStateSchema.catch({}),
   recent: RecentSchema.catch(() => defaultEditorPrefs().recent),
+  favoriteTemplates: FavoriteTemplates.catch(() => []).default(() => []),
+  recentTemplates: RecentTemplates.catch(() => []).default(() => []),
 });
 
 // ---- 可选模块的开关表（docs/code-editing-and-mcp-plan.md 3.1 第 4 条）----
@@ -167,6 +179,8 @@ export const UiSettingsSchema = z.object({
    * 可选模块（内嵌代码编辑器等）随它启用。没有这个字段的旧设置文件读成 false
    */
   devMode: z.boolean().catch(false).default(false),
+  /** 仅记住是否显示 Agent 光标。 */
+  showAgentActivity: z.boolean().catch(false).default(false),
   /**
    * 首次启动引导（6.10）是否已经走完或跳过。新装时为 false；没有这个字段的旧设置文件读成 true（migrateSettingsFile），
    * 老用户升级后不被拉进引导
@@ -209,6 +223,7 @@ export function defaultUiSettings(): UiSettings {
     editor: defaultEditorPrefs(),
     optionalModules: {},
     devMode: false,
+    showAgentActivity: false,
     onboardingCompleted: false,
     tourCompleted: false,
     startInEditor: false,
@@ -254,11 +269,14 @@ export const UiSettingsPatchSchema = z.strictObject({
       showFrames: z.boolean().optional(),
       groups: GroupStateSchema.optional(),
       recent: RecentSchema.optional(),
+      favoriteTemplates: FavoriteTemplates.optional(),
+      recentTemplates: RecentTemplates.optional(),
     })
     .optional(),
   /** 可选模块的开关表：整体替换 */
   optionalModules: OptionalModulesSchema.optional(),
   devMode: z.boolean().optional(),
+  showAgentActivity: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
   tourCompleted: z.boolean().optional(),
   startInEditor: z.boolean().optional(),
@@ -469,6 +487,7 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     editor: { ...current.editor, ...patch.editor },
     optionalModules: patch.optionalModules ?? current.optionalModules,
     devMode: patch.devMode ?? current.devMode,
+    showAgentActivity: patch.showAgentActivity ?? current.showAgentActivity,
     onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,
     tourCompleted: patch.tourCompleted ?? current.tourCompleted,
     startInEditor: patch.startInEditor ?? current.startInEditor,

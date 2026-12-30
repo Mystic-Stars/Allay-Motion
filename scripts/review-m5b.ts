@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { startFixtureExport } from '../tests/e2e/export-audio';
 import { requiredTextures } from '../packages/assets/src/index';
 import { catalogJarEntries, makeCatalogGame } from '../tests/unit/helpers/resource-fixtures';
 import { decodePng, encodeApng, type Rgba } from './mascot-bake/png';
@@ -110,7 +111,7 @@ async function main(): Promise<void> {
     const dialog = await rectOf(page, 'export-dialog', 8);
     await record(app, 'B-export', 7500, { ...dialog, y: Math.max(0, dialog.y - 40), height: dialog.height + 80 }, 'index.html', async () => {
       await page.evaluate(() => window.__allayTest!.pauseExportAfter(10));
-      await page.getByTestId('export-start').click();
+      await startFixtureExport(page);
       for (const n of [25, 40, 55]) {
         await page.waitForFunction(() => window.__allayTest!.exportPausedAt() !== null, undefined, { timeout: 30_000 });
         await new Promise((r) => setTimeout(r, 500));

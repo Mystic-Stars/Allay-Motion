@@ -28,6 +28,7 @@ import {
   type StructureFormat,
 } from '@allay/assets';
 import { replaceByRename } from '../atomic-write';
+import { assertArchiveIndex } from './archive-index';
 import type { JigsawArchive } from './jigsaw';
 import { z } from 'zod';
 import { sanitizeFileName } from '../../shared/export';
@@ -173,11 +174,11 @@ export class UserStructureStore {
   }
 
   /** 导入（路径来自主进程自己的对话框或拖放）：先复制成临时文件，对副本解析、算哈希，再改名 */
-  async importFile(src: string): Promise<ImportStructureResult> {
-    return this.mutate(() => this.importIntoLibrary(src));
+  async importFile(src: string, archive?: Pick<UserStructureInfo, 'name' | 'inventory'>): Promise<ImportStructureResult> {
+    return this.mutate(() => this.importIntoLibrary(src, archive));
   }
 
-  private async importIntoLibrary(src: string): Promise<ImportStructureResult> {
+  private async importIntoLibrary(src: string, archive?: Pick<UserStructureInfo, 'name' | 'inventory'>): Promise<ImportStructureResult> {
     const ext = extname(src).toLowerCase();
     if (!(USER_STRUCTURE_EXTENSIONS as readonly string[]).includes(ext)) return { ok: false, error: 'unsupported' };
     try {
@@ -204,6 +205,13 @@ export class UserStructureStore {
         return { ok: false, error: errorKind(err) };
       }
       const info: UserStructureInfo = { id, name: data.name || fileName, format: data.format, size: data.size, solid: data.stats.solid, ...(data.stats.unknown ? { unknown: data.stats.unknown } : {}), importedAt: new Date().toISOString() };
+      if (archive) {
+        const previous = await this.list();
+        await assertArchiveIndex(this.dir, IndexSchema, previous);
+        if (previous.some((s) => s.id === id)) return { ok: false, error: 'corrupt' };
+        info.name = archive.name;
+        if (archive.inventory) info.inventory = StructureInventorySchema.parse(archive.inventory);
+      }
       await this.register(info, (file) => replaceByRename(tmp, file), await this.list());
       return { ok: true, structure: info };
     } catch {

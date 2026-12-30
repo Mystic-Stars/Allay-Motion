@@ -2,12 +2,14 @@
 // 保存时只留与默认值不同的参数；套用时缺的补默认值、多的丢弃（template-sdk 的 createPreset / applyPreset）。
 import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
-import { applyPreset, compareVersionStrings, createPreset, localize } from '@allay/template-sdk';
+import { compareVersionStrings, createPreset, FILE_REF_RE, localize } from '@allay/template-sdk';
+import i18next from 'i18next';
 import type { PresetEntry } from '../../../shared/templates';
+import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
-import { readTemplate, type TemplateSource } from '../../templates/catalog';
-import { previewEngine } from '../preview/previewEngine';
+import type { TemplateSource } from '../../templates/catalog';
+import { pickTemplate } from './pick';
 
 /**
  * 模板 manifest 自带的预设（manifest.presets）换成预设菜单的条目：排在用户预设前面，名字按界面语言取，
@@ -28,7 +30,7 @@ export function builtinPresets(source: TemplateSource | null, locale: string): P
 /** 把当前模板的当前参数存成预设 */
 export async function saveCurrentPreset(name: string, locale: string): Promise<PresetEntry | null> {
   const { template, params } = useProjectStore.getState();
-  if (!template) return null;
+  if (!template || template.animation) return null;
   keepStructures();
   keepSkins();
   const preset = createPreset(template.ref, name, template.params, params, new Date(), { locale });
@@ -47,9 +49,15 @@ export async function applyPresetEntry(entry: PresetEntry, locale: string): Prom
     .sort(compareVersionStrings);
   const version = versions.includes(entry.template.version) ? entry.template.version : versions.at(-1);
   if (!version) return false;
-  const source = await readTemplate(entry.template.id, version);
-  if (!source) return false;
-  useProjectStore.getState().setTemplate(source, applyPreset(source.params, entry, { locale }), locale);
-  previewEngine.retry();
+  if (!(await pickTemplate(entry.template.id, version, locale, entry))) return false;
+  const { template, setFileName } = useProjectStore.getState();
+  const missing: string[] = [];
+  for (const param of template?.params ?? []) {
+    if (param.type !== 'texture') continue;
+    const value = entry.params[param.key];
+    if (typeof value === 'string' && FILE_REF_RE.test(value)) setFileName(value, entry.name);
+    if (entry.missingImages?.includes(param.key)) missing.push(localize(param.label, locale));
+  }
+  if (missing.length > 0) notify('info', i18next.t('presetFlow.missingImages', { names: missing.join(i18next.t('templates.listSeparator')) }));
   return true;
 }

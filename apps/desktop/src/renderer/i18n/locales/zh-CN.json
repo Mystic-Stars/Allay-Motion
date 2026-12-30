@@ -329,20 +329,23 @@
       "prores": "透明 MOV（ProRes 4444）",
       "png": "PNG 序列",
       "webm": "透明 WebM（VP9）",
-      "greenscreen": "绿幕 MP4（H.264）"
+      "greenscreen": "绿幕 MP4（H.264）",
+      "opaque": "成片 MP4（H.264）"
     },
     "presetDesc": {
       "prores": "带透明通道、画质最好，体积大。",
       "png": "每帧一张图，无损，体积小。",
-      "webm": "带透明通道、体积很小；多数剪辑软件不认它的透明通道。",
-      "greenscreen": "不带透明通道，用纯色底，再在剪辑软件里抠掉。"
+      "webm": "带透明通道，文件小。部分剪辑软件会忽略透明通道。",
+      "greenscreen": "不带透明通道，用纯色底，再在剪辑软件里抠掉。",
+      "opaque": "直接播放或分享。透明区域铺黑，不含透明通道。"
     },
-    "worksWith": "适用于：{{apps}}",
+    "worksWith": "可尝试在{{apps}}中使用",
     "presetFor": {
-      "prores": "Premiere、DaVinci Resolve、Final Cut、After Effects",
-      "png": "几乎所有剪辑软件（按图片序列导入）",
-      "webm": "OBS、网页",
-      "greenscreen": "任何剪辑软件（用色度抠像）"
+      "prores": "支持 ProRes 4444 透明通道的剪辑软件",
+      "png": "支持图片序列导入的剪辑软件",
+      "webm": "支持 VP9 透明通道的网页或直播工具",
+      "greenscreen": "支持色度抠像的剪辑软件",
+      "opaque": "支持 H.264 的播放器或剪辑软件"
     },
     "blockers": {
       "checking": "正在检测 H.264 编码器…",
@@ -449,6 +452,7 @@
       "renderOutOfMemory": "显存不够。请把分辨率改小，或改用“实时”。",
       "renderDeviceLost": "显卡中断了渲染。请关掉占用显卡的程序，或把分辨率改小再试。",
       "assetFailed": "有模型、结构或贴图没读到。导出已停止，免得画面里缺东西。请重试。",
+      "soundUnavailable": "有声音无法播放。请重新关联声音文件，或在导出面板确认忽略后再试。",
       "templateFailed": "导出时模板出错了。",
       "templateUnresponsive": "导出时模板无响应。"
     },
@@ -653,12 +657,16 @@
     "noRecents": "还没有最近的工程",
     "unsavedMark": "有未保存的改动",
     "saved": "已保存“{{name}}”。",
+    "savedEarlier": "已保存“{{name}}”的上一版。之后的改动还没保存。",
     "missingFiles": "有些图片找不到了，这些参数已回到默认值：{{keys}}",
     "resourceHint": "这个工程保存时用的素材和现在的不一样，画面可能会有差别。",
     "unsaved": {
       "title": "要保存改动吗？",
       "body": "“{{name}}”有还没保存的改动。不保存的话，这些改动会丢失。",
       "discard": "不保存",
+      "codeTitle": "动画代码有错误，暂时无法保存",
+      "codeBody": "请修正或撤销代码里的错误，再保存工程。选择“不保存”会丢失所有未保存的改动，包括刚输入的代码。",
+      "keepEditing": "继续编辑",
       "leftTitle": "丢弃换模板之前的改动？",
       "leftBody": "你换模板之前做的改动还没保存，继续的话会丢失。想留下它们，请先取消，再撤销到换模板之前并保存。",
       "leftDiscard": "丢弃"
@@ -677,6 +685,7 @@
     "errors": {
       "unreadable": "这个工程文件无法读取。",
       "invalid": "这个工程文件内容不完整或已损坏。",
+      "invalidAnimation": "工程未保存。请在“动画代码”中修正或撤销错误后再保存。",
       "too-new": "这个工程来自更新版本的应用，请先升级。",
       "too-large": "这个文件太大，不像是工程文件。",
       "missing": "找不到这个工程文件。",
@@ -1795,6 +1804,7 @@
       "tooLarge": "结构太大，存不下。",
       "use": "用在动画里",
       "useFailed": "没能切换到结构动画。",
+      "changed": "结构有新改动，请重试。",
       "more": "更多保存方式",
       "replace": "覆盖原结构",
       "saveAs": "另存为新结构",

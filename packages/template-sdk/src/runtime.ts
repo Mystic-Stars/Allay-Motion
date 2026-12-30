@@ -61,8 +61,22 @@ export interface MathHelpers {
 /** 贴图放大时的过滤：像素画用 nearest（默认），非像素画用 linear（docs/04-templates.md 4.5） */
 export type TextureFilter = 'nearest' | 'linear';
 
+/** 用户选中的视频。只读画面，直通 alpha 的 sRGB 贴图由引擎持有和释放。 */
+export interface VideoHandle {
+  /** 宽高比，按原视频的编码尺寸计算。 */
+  readonly aspect: number;
+  readonly texture: THREE.Texture;
+  /**
+   * 在每个可见的 update(t) 调用。传入局部秒数，引擎按参数的偏移、速度和循环选帧，
+   * 在本子帧绘制前填好贴图。不调用时不取帧。一个句柄每个子帧只使用最后指定的时刻。
+   */
+  sample(t: number): void;
+}
+
 /** 每个子帧按模板时间求值。相机局部坐标的 -Z 指向镜头前方。 */
 export interface ShaderScene {
+  /** 光影读取的群系和天气。animation 跟随正在显示的雨雪图层，强度 0–1。 */
+  climate?: { biome?: string; weather: 'animation' | 'clear' | 'rain' | 'snow' | 'thunder'; strength: number };
   /** 一天 24000 刻，speed 是每秒推进的刻数，0 表示固定。 */
   worldTime?: { start: number; speed: number };
   /** 建议启用光影的闭区间（秒）。工程中的显式设置优先。 */
@@ -91,6 +105,8 @@ export interface SetupContext {
   setCamera(camera: THREE.Camera): void;
   createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera;
   resources: {
+    /** setup 时传入 video 参数；未选或本机缺失时返回 null。参考底片仅供交互预览。 */
+    video(value: ParamValue | undefined, opts?: { referenceOnly?: boolean }): Promise<VideoHandle | null>;
     /**
      * 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。
      * filter：放大时的过滤，'nearest'（默认，像素画放大后是清楚的方块）或 'linear'（非像素画的贴图，例如手绘风格的界面框、图标，
@@ -128,9 +144,9 @@ export interface SetupContext {
     animation(texture: THREE.Texture): TextureAnimation | null;
     /**
      * 可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时
-     * 返回 null，不记警告。模板据此换一种画法
+     * 返回 null，不记警告。模板据此换一种画法。只有超出预算时才调用 onBudgetExceeded，便于提示图层和修正办法
      */
-    structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
+    structure(id: string, opts: StructureOptions & { optional: true; onBudgetExceeded?: (kind: 'triangles' | 'drawCalls', limit: number) => void }): Promise<StructureHandle | null>;
     /** 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 */
     structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;
     /** 用户的模型（.bbmodel，docs/model-editor.md）：id 是模型库里的 ID。这台电脑上没有、读不了时返回 null，不记警告 */
@@ -173,6 +189,14 @@ export interface SetupContext {
    * 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建
    */
   compositions: CompositionApi;
+  /**
+   * 将 manifest.templateLayers 里声明的确切版本放进独立合成。只能在 setup 时创建一层，不能递归。
+   * 预览遇到缺失的依赖返回 null 并报告，导出会拒绝该工程。实例随父模板释放。
+   */
+  templates?: {
+    /** 按已声明的模板 ID 和版本创建独立实例。参数取自该图层，素材限定在对应版本的资源中。 */
+    create(ref: { id: string; version: string }, params: ParamValues): Promise<LayerTemplateInstance | null>;
+  };
   random(key?: string): Rng;
   noise2D(x: number, y: number, key?: string): number;
   ease: EaseLibrary;
@@ -192,6 +216,17 @@ export interface AudioCueOptions {
   gain?: number;
   rate?: number;
   pan?: number;
+  /** 从音频文件中略过多少秒再开始播放，不受播放速率影响 */
+  offset?: number;
+  /** 对应模板图层已裁去的播放秒数，按最终播放速率和变体音高换算源文件入点，不重新淡入 */
+  trimStart?: number;
+  /** 在时间轴上最多播多少秒。不写时播到文件末尾 */
+  duration?: number;
+  /** 在线性增益上淡入、淡出的时间轴秒数 */
+  fadeIn?: number;
+  fadeOut?: number;
+  /** 最多 256 个音量关键帧。t 从声音开始计秒，严格递增。v 是 0–2 倍的线性增益，叠乘在 gain 和淡入淡出上。 */
+  gainKeys?: readonly { t: number; v: number }[];
   position?: { x: number; y: number; z: number };
 }
 
@@ -1129,11 +1164,25 @@ export interface CompositionApi {
   create(opts?: CompositionOptions): Composition;
 }
 
+export interface LayerTemplateInstance {
+  readonly composition: Composition;
+  readonly cameraCuts?: readonly number[];
+  readonly duration: number;
+  readonly cutTime: number | null;
+  readonly cues: readonly { sound: string; at: number; options: AudioCueOptions }[];
+  update(t: number): void;
+  pending(): Promise<void> | null;
+}
+
 export interface TemplateInstance {
   /** 秒，0.1–300 */
   duration: number;
   /** 转场类必填 */
   cutTime?: number | null;
+  /** 硬切时刻（秒，严格递增，均在片头和片尾之间）。运动模糊只采当前镜头内的时间。 */
+  cameraCuts?: readonly number[];
+  /** 子合成有非线性时间映射时，直接判断子帧和帧中心是否在同一镜头内。须是时间的纯函数。 */
+  sameShot?(center: number, sample: number): boolean;
   update(t: number): void;
   /**
    * 用到才装的内容（可选，docs/02-engine.md 2.14）。引擎在每次 update(t) 之后调用：这个时刻要画的都装好了就返回 null；

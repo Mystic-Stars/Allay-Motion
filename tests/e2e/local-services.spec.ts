@@ -14,7 +14,7 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinn
 // 经 SSH 登录的会话里 Chromium 会关掉 WebGPU，要这几个开关（同 cover.spec.ts）
 const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'get_script_guide', 'get_script', 'set_script', 'bake_script', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures', 'list_motions', 'save_motion', 'update_motion',
+  'get_animation_format', 'get_animation', 'review_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'get_script_guide', 'get_script', 'set_script', 'bake_script', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures', 'list_motions', 'save_motion', 'update_motion',
   'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'get_editor_state', 'select_layers', 'undo_last_edit', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -419,6 +419,42 @@ async function grantedClient(app: ElectronApplication, page: Page, id: string) {
   return { client, act };
 }
 
+test('T-MCP-REVIEW 授权检查能分页定位越界图层，不泄露名称、不改动工程，撤权后不可再查', async () => {
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) {
+      const root = join(ROOT, 'packages/optional');
+      expect(existsSync(root) && readdirSync(root).some((id) => existsSync(join(root, id, 'src/service.ts')))).toBe(false);
+      return;
+    }
+    const { client: { call, write }, act } = await grantedClient(app, page, entries[0]!.id);
+    const created = await write('create_animation', { duration: 2, name: 'Private project' });
+    const { revision } = await write('edit_layers', { revision: created.revision, operations: [
+      { op: 'add', layer: { id: 'a', type: 'player', name: 'Private one', props: { x: 5000 } } },
+      { op: 'add', layer: { id: 'b', type: 'player', name: 'Private two', from: 0.5, props: { x: -5000 } } },
+    ] });
+    const before = await call('get_animation');
+    expect(await call('review_animation', { revision: created.revision })).toBe('conflict');
+    expect(await call('review_animation', { apply: true })).toBe('invalid');
+    const first = await call('review_animation', { limit: 1 });
+    const second = await call('review_animation', { revision, offset: 1, limit: 1 });
+    expect(first).toMatchObject({ revision, total: 2, issues: [{ index: 0, code: 'outside', at: 0, layer: 'a', verified: false }] });
+    expect(second).toMatchObject({ revision, total: 2, issues: [{ index: 1, code: 'outside', at: 0.5, layer: 'b', verified: false }] });
+    expect(JSON.stringify([first, second])).not.toContain('Private');
+    expect(await call('get_animation')).toEqual(before);
+    await expect(page.getByTestId('quality-dialog')).toHaveCount(0);
+    expect(await call('select_layers', { ids: ['b'], t: 0.5 })).toMatchObject({ selectedCount: 1, time: 0.5 });
+    expect(await call('get_editor_state')).toMatchObject({ revision, selected: ['b'], time: 0.5, canUndo: true });
+    await act('revoke');
+    expect(await call('review_animation')).toBe('inactive');
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件', async () => {
   const dir = makeUserDataDir();
   const file = join(dir, 'revoked.allay');
@@ -717,6 +753,152 @@ test('T-MCP-SKIN-3 画一张皮肤给玩家穿上，取帧看得到，重画跟�
     await page.getByTestId('anim-menu-edit-skin').click();
     await expect(page.getByTestId('skin-paint-panel')).toBeVisible();
     expect(await page.getByTestId('skin-paint-map').evaluate((el) => [...(el as HTMLCanvasElement).getContext('2d')!.getImageData(20, 20, 1, 1).data])).toEqual([32, 48, 192, 255]);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-MCP-TRACE 只显示半透明光标，核对落点、焦点、拒绝、减少动效及断开清空', async () => {
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
+  try {
+    await page.setViewportSize({ width: 1120, height: 700 });
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) {
+      const root = join(ROOT, 'packages/optional');
+      expect(existsSync(root) && readdirSync(root).some((id) => existsSync(join(root, id, 'src/service.ts')))).toBe(false);
+      await expect(page.getByTestId('settings-agent-activity')).toHaveCount(0);
+      return;
+    }
+    const { id } = entries[0]!;
+    const { client, act } = await grantedClient(app, page, id);
+    await page.evaluate(() => window.allay.settings.set({ reducedMotion: 'off' }));
+    const { revision } = await client.write('create_animation', { name: 'Test', duration: 2 });
+    const pointer = page.getByTestId('agent-pointer');
+    const revoke = page.getByTestId(`status-service-${id}-revoke`);
+    const extras = page.locator('[data-testid="agent-control-edge"], [data-testid^="agent-trail"], [data-testid^="agent-style-"], [data-testid="agent-notice"], .agent-trace, .agent-contact, .agent-caption');
+    const toggle = async (value: boolean) => {
+      await page.evaluate(() => window.__allayTest!.dispatch('settings', { page: 'connections' }));
+      const button = page.getByTestId('settings-agent-activity');
+      await expect(button).toHaveAttribute('aria-checked', String(!value));
+      if (!value) {
+        expect(await client.call('get_editor_state')).toBe('inactive');
+        await expect(pointer).toHaveAttribute('data-tool', 'get_editor_state');
+        const dialogLayer = await page.getByTestId('settings-dialog').evaluate((el) => Number(getComputedStyle(el).zIndex));
+        expect(await pointer.evaluate((el) => Number(getComputedStyle(el).zIndex))).toBeLessThan(dialogLayer);
+        await expect(pointer).toHaveAttribute('data-target', 'station');
+      }
+      await button.click();
+      await expect(button).toHaveAttribute('aria-checked', String(value));
+      await expect.poll(() => page.evaluate(async () => (await window.allay.settings.get()).showAgentActivity)).toBe(value);
+      await expect(extras).toHaveCount(0);
+      await expect(pointer).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(button).toHaveCount(0);
+    };
+    await expect(pointer).toHaveCount(0);
+    await toggle(true);
+    await revoke.focus();
+    await client.call('get_editor_state');
+    await expect(pointer).toHaveAttribute('data-phase', 'ok');
+    await expect(pointer).toHaveAttribute('data-target', 'station');
+    await expect(pointer).toHaveAttribute('data-motion', 'active');
+    await expect(pointer).toHaveCSS('pointer-events', 'none');
+    await expect(pointer).toHaveAttribute('aria-hidden', 'true');
+    await expect(pointer).toHaveText('');
+    await expect(revoke).toBeFocused();
+    const first = await pointer.getAttribute('data-sequence');
+    await client.write('edit_layers', { revision, operations: [
+      { op: 'add', layer: { id: 'private-layer', type: 'rect', name: 'Private layer', width: 350, height: 180, color: '#ff0000' } },
+      { op: 'setKey', id: 'private-layer', prop: 'y', t: 0, v: 50 },
+    ] });
+    await expect(pointer).toHaveAttribute('data-tool', 'edit_layers');
+    await expect(pointer).toHaveAttribute('data-phase', 'ok');
+    expect(await pointer.getAttribute('data-sequence')).not.toBe(first);
+    await expect(pointer).toHaveAttribute('data-target', 'keyframe');
+    await expect(pointer).toHaveAttribute('data-settled', 'true');
+    await expect(pointer).toHaveCSS('opacity', '1');
+    await expect(pointer.locator('path')).toHaveCount(1);
+    await expect(pointer.locator('circle, text, rect, image, animate, use')).toHaveCount(0);
+    const alpha = await pointer.locator('stop').evaluateAll((stops) => stops.map((el) => Number(getComputedStyle(el).stopOpacity)));
+    expect(alpha.length).toBeGreaterThan(1);
+    expect(alpha.every((a) => a > 0 && a < 1)).toBe(true);
+    expect(await pointer.evaluate((el) => el.outerHTML)).not.toMatch(/private-layer|Private layer/);
+    const landing = await pointer.evaluate((element) => {
+      const key = document.querySelector('[data-key-layer="private-layer"][data-key-t="0"]')!.getBoundingClientRect();
+      const tip = element.querySelector('path')!.getScreenCTM()!;
+      const hit = document.elementFromPoint(tip.e + 5, tip.f + 5);
+      return { distance: Math.hypot(tip.e - key.left - key.width / 2, tip.f - key.top - key.height / 2), blocked: element.contains(hit) };
+    });
+    expect(landing.distance).toBeLessThan(1);
+    expect(landing.blocked).toBe(false);
+    await expect(extras).toHaveCount(0);
+    await expect(revoke).toBeInViewport();
+    // 隐藏窗口中 CDP 截图可能落后于合成层，用原生窗口直接读取光标落定后的画面。
+    const cursorPng = await app.evaluate(async ({ BrowserWindow }) => {
+      const image = await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(undefined, { stayHidden: true });
+      if (image.isEmpty()) throw new Error('empty cursor snapshot');
+      return image.toPNG().toString('base64');
+    });
+    writeFileSync(test.info().outputPath('agent-cursor.png'), Buffer.from(cursorPng, 'base64'));
+    await client.call('select_layers', { ids: ['private-layer'], workspace: 'animate' });
+    await expect(pointer).toHaveAttribute('data-tool', 'select_layers');
+    await expect(pointer).toHaveAttribute('data-target', 'layer');
+    await expect(pointer).toHaveCount(1);
+    await expect(pointer).toHaveCount(0);
+
+    // 等待用户确认时能看到实际导出位置。拒绝后光标离开导出控件，不能越过授权。
+    await app.evaluate(({ dialog }) => {
+      (dialog as unknown as Record<string, unknown>).showMessageBox = () => new Promise((resolve) => {
+        (globalThis as { declineExport?: () => void }).declineExport = () => resolve({ response: 0 });
+      });
+    });
+    const requested = client.call('start_export');
+    await expect.poll(() => app.evaluate(() => !!(globalThis as { declineExport?: () => void }).declineExport)).toBe(true);
+    await expect(pointer).toHaveAttribute('data-tool', 'start_export');
+    await expect(pointer).toHaveAttribute('data-phase', 'running');
+    await expect(pointer).toHaveAttribute('data-target', 'export');
+    await expect(pointer).toHaveAttribute('data-settled', 'true');
+    await expect(pointer).toHaveCSS('opacity', '1');
+    await expect(extras).toHaveCount(0);
+    await app.evaluate(() => (globalThis as { declineExport?: () => void }).declineExport!());
+    expect(await requested).toBe('unavailable');
+    await expect(pointer).toHaveAttribute('data-phase', 'denied');
+    await expect(pointer).toHaveAttribute('data-target', 'station');
+    await page.evaluate(() => window.allay.settings.set({ language: 'zh-CN', reducedMotion: 'on' }));
+    await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
+    await client.call('seek_preview', { t: 0.5 });
+    await expect(pointer).toHaveAttribute('data-tool', 'seek_preview');
+    await expect(pointer).toHaveAttribute('data-phase', 'ok');
+    await expect(pointer).toHaveAttribute('data-target', 'playhead');
+    await expect(pointer).toHaveAttribute('data-motion', 'reduced');
+    await expect(pointer).toHaveAttribute('data-settled', 'true');
+    await expect(pointer).toHaveCSS('opacity', '1');
+    const still = await pointer.evaluate(async (el) => {
+      const pose = () => getComputedStyle(el).transform;
+      const before = pose();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return before === pose();
+    });
+    expect(still).toBe(true);
+    await act('revoke');
+    expect(await client.call('get_animation')).toBe('inactive');
+    await expect(pointer).toHaveAttribute('data-tool', 'get_animation');
+    await expect(pointer).toHaveAttribute('data-phase', 'denied');
+    await expect(pointer).toHaveAttribute('data-target', 'station');
+    await toggle(false);
+    expect(await client.call('get_editor_state')).toBe('inactive');
+    await expect(pointer).toHaveCount(0);
+    await toggle(true);
+    await client.call('get_editor_state');
+    await expect(pointer).toHaveAttribute('data-phase', 'denied');
+    await page.evaluate((id) => window.allay.host.serviceAction(id, 'disconnect'), id);
+    await client.closed;
+    await expect(pointer).toHaveCount(0);
+    await expect(extras).toHaveCount(0);
+    await page.evaluate((id) => window.allay.host.serviceAction(id, 'stop'), id);
   } finally {
     await app.close();
     removeUserDataDir(dir);

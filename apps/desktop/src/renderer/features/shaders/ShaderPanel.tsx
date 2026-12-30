@@ -14,6 +14,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useShaderStore, type ShaderOptionsInfo } from '../../stores/shaderStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { ShaderIssue } from './ShaderIssue';
+import { ClimateSection } from './ClimateSection';
 import { OTHER_SCREEN, screenOptions, screenPaths, screenTree, searchOptions, shaderLabels, type ScreenNode, type ShaderLabels } from './optionLabels';
 import {
   applyProfile,
@@ -92,6 +93,7 @@ export function ShaderPanel() {
         </p>
       )}
       <WorldTimeSection shader={shader} />
+      <ClimateSection shader={shader} />
       {shader.packId && <SkySection shader={shader} />}
       <IntervalSection shader={shader} />
       <LightSection shader={shader} />

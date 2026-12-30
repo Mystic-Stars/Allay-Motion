@@ -1,10 +1,12 @@
 // 本地连接看和动编辑器界面的两个操作（docs/animation-editor.md 6.26）：读界面停在哪、选中图层给用户看。
 // 只有当前动画里的编号和时刻；不改动画，不进撤销历史。
-import { docDuration } from '../../shared/animation/resolve';
-import type { AnimationDoc } from '../../shared/animation/schema';
+import { docDuration, resolveShared } from '../../shared/animation/resolve';
+import { AnimationDocSchema, type AnimationDoc } from '../../shared/animation/schema';
+import { sameJson } from '../../shared/animation/share';
 import { MAX_SELECTION, type AnimationAction, type AnimationResult } from '../../shared/local-animation';
 import { currentAreas, switchWorkspace, useAreas } from '../features/animation/areas';
 import { flashLayers, lastClientStep } from '../features/animation/clientEdits';
+import { pendingCode } from '../features/animation/codeText';
 import { editTime } from '../features/animation/composition';
 import { usePaintSession } from '../features/animation/paintSession';
 import { useStage } from '../features/animation/stageTools';
@@ -14,8 +16,35 @@ import { useProjectStore } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
 import { useUiStore } from '../stores/uiStore';
 
-/** 用户正在画皮肤、改模型、拖东西：这时换掉他眼前的东西会打断他 */
-export const userBusy = () => usePaintSession.getState().session !== null || useModelTool.getState().session !== null || useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+/**
+ * 代码输入还没交给工程、正在拖动，或者刚开始变换（按下 G / R / S 或用工具按住画面）。
+ * 这些操作都基于开始时的整份动画，这时插入客户端的改动会丢掉其中一方的编辑。
+ */
+export const userEditing = () => !!pendingCode() || useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+
+/** 画皮肤、改模型只占用自己的图层，但也不能切走用户眼前的工作区。 */
+export const userBusy = () => userEditing() || usePaintSession.getState().session !== null || useModelTool.getState().session !== null;
+
+/** 用户尚未点完成时，笔画不在动画里，单看修订号发现不了冲突。看整批编辑的最终结果，连同绑定参数一起比对。 */
+export function changesEditingLayer(before: AnimationDoc, proposed: unknown): boolean {
+  const paint = usePaintSession.getState().session;
+  const model = useModelTool.getState().session;
+  if (!paint && !model) return false;
+  const protectedIds = new Set<string>();
+  if (model) protectedIds.add(model.layer);
+  if (paint) {
+    protectedIds.add(paint.layer);
+    if (paint.all) for (const id of paint.sharers) protectedIds.add(id);
+  }
+  const parsed = AnimationDocSchema.safeParse(proposed);
+  if (!parsed.success) return false; // 交给原提交入口返回具体的字段错误。
+  const changed = (a: AnimationDoc, b: AnimationDoc) => {
+    const next = new Map(b.layers.map((layer) => [layer.id, layer]));
+    return a.layers.some((layer) => protectedIds.has(layer.id) && !sameJson(layer, next.get(layer.id)));
+  };
+  const after = parsed.data;
+  return changed(before, after) || (!sameJson(before.params, after.params) && changed(resolveShared(before), resolveShared(after)));
+}
 
 export function editorState(connection: string): AnimationResult {
   const project = useProjectStore.getState();

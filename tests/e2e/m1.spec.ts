@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type * as NodePath from 'node:path';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { startFixtureExport } from './export-audio';
 import { decodeAllRgba, probe, processAlive } from '../export/ffmpeg';
 import { ROOT, SOFTWARE_TIMEOUT_FACTOR, launchApp, makeUserDataDir, readFixture, readMainLog, removeUserDataDir, rendererOf, requirePinnedFfmpeg, type Launched } from './helpers';
 import { isSoftwareRenderer } from '../engine/software';
@@ -298,7 +299,7 @@ test.describe('导出', () => {
     await page.getByTestId('topbar-export').click();
     await expect(page.getByTestId('export-dialog')).toBeVisible();
     if (quality) await page.getByTestId(`export-quality-${quality}`).click();
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
   }
 
   test('T-EXP-7 端到端：T1 默认参数，1080p60，标准画质，ProRes 4444', async () => {
@@ -395,7 +396,7 @@ test.describe('导出', () => {
       await expect(page.getByTestId('export-dialog').getByRole('alert')).toContainText(msg.export.errors.ffmpegMissing!);
       await expect(page.getByTestId('export-start')).toBeDisabled();
       expect(readdirSync(out)).toEqual([]);
-      expect(readMainLog(dir)).toMatch(/ffmpeg probed .*"presets":\{"prores4444":false,"png-sequence":false,"webm-vp9":false,"greenscreen-mp4":false\}/);
+      expect(readMainLog(dir)).toMatch(/ffmpeg probed .*"presets":\{"prores4444":false,"png-sequence":false,"webm-vp9":false,"greenscreen-mp4":false,"opaque-mp4":false\}/);
     } finally {
       await app.close();
       removeUserDataDir(dir);

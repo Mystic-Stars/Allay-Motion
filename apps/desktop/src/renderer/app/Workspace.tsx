@@ -69,6 +69,7 @@ export function Workspace() {
   // 封面默认把时间轴收成一条细的选帧条（docs/cover-maker.md 2）
   const strip = !useCoverTimeline() && animation;
   const tracks = useAnimArea('tracks');
+  const sideOpen = useAnimArea('side');
   const timeline = strip ? COVER_STRIP_H : tracks ? fullTimeline : TRANSPORT_H;
   const workspace = useWorkspaceId();
   const maximized = useAreas((s) => (animation ? s.max : null));
@@ -95,6 +96,12 @@ export function Workspace() {
     apply(rightRef.current, animation ? areas.side : !saved.right.collapsed, animation ? areas.width : clamp('right', saved.right.size));
     placed.current = `${mode}/${workspace}/${epoch}`;
   }, [mode, animation, workspace, leftRef, rightRef, cover, coverOpen, epoch]);
+
+  // 从动画中的模板实例直接编辑参数时，当前工作区可能已经收起右栏。
+  // 只在收到展开请求且面板确实收起时展开，尺寸仍由原来的布局回调记录。
+  useLayoutEffect(() => {
+    if (animation && !cover && sideOpen && rightRef.current?.isCollapsed()) rightRef.current.expand();
+  }, [animation, cover, sideOpen, rightRef]);
 
   // 最大化的区域按主区的位置铺满
   const bodyRef = useRef<HTMLDivElement>(null);

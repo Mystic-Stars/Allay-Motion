@@ -53,6 +53,29 @@ export class UserVideoStore {
 
   async has(id: string) { return Boolean(await this.gate.read(() => this.entry(id))); }
 
+  /** 视频 ID 是导入内容的摘要。续渲时另核对库文件是否被原地替换，并让解码器丢掉旧预览帧。 */
+  resumeStamp(id: string): Promise<string | null> {
+    return this.serial('reads', async () => {
+      const file = await this.entry(id);
+      if (!file) return null;
+      await this.decoder.forget(id);
+      const s = await lstat(join(this.dir, id, SOURCE), { bigint: true });
+      if (!s.isFile() || s.size !== BigInt(file.bytes)) return null;
+      return createHash('sha256').update(JSON.stringify([
+        id, file.demuxer, file.decoder, file.premultiplied, file.matrix, file.range,
+        ...[s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].map(String),
+      ])).digest('hex');
+    });
+  }
+
+  /** 仅供主进程按清单流式打包，文件名和容器类型来自已校验的库记录。 */
+  archiveSource(id: string) {
+    return this.gate.read(async () => {
+      const entry = await this.entry(id);
+      return entry && { path: join(this.dir, id, SOURCE), name: entry.video.name, format: entry.demuxer === 'mov' ? 'mov' : 'mkv' };
+    });
+  }
+
   list(): Promise<UserVideoInfo[]> {
     return this.gate.read(() => this.entries());
   }
@@ -71,7 +94,7 @@ export class UserVideoStore {
     return result.sort((a, b) => b.importedAt.localeCompare(a.importedAt) || a.id.localeCompare(b.id));
   }
 
-  importFile(src: string): Promise<ImportVideoResult> {
+  importFile(src: string, displayName?: string): Promise<ImportVideoResult> {
     return this.serial('writes', async (): Promise<ImportVideoResult> => {
       const ext = extname(src).slice(1).toLowerCase();
       if (!VIDEO_EXTENSIONS.includes(ext)) return { ok: false, error: 'unsupported-format' };
@@ -110,7 +133,7 @@ export class UserVideoStore {
         try {
           const { metadata, ...decode } = await probeVideo(ffprobe, path, ['mov', 'mp4'].includes(ext) ? 'mov' : 'matroska', this.abort.signal);
           file = VideoFileSchema.parse({ formatVersion: 1, bytes, ...decode,
-            video: { id, name: basename(src).trim().slice(0, 200).trim() || id, importedAt: new Date().toISOString(), ...metadata } });
+            video: { id, name: (displayName ?? basename(src)).trim().slice(0, 200).trim() || id, importedAt: new Date().toISOString(), ...metadata } });
         } catch { return { ok: false, error: 'invalid-video' }; }
         await writeFile(join(tmp, 'meta.json'), JSON.stringify(file));
         const target = join(this.dir, id);

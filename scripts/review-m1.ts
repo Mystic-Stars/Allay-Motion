@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron } from '@playwright/test';
+import { startFixtureExport } from '../tests/e2e/export-audio';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
 
     // 1. 导出
     await page.getByTestId('topbar-export').click();
-    await page.getByTestId('export-start').click();
+    await startFixtureExport(page);
     await page.getByTestId('export-result').and(page.locator('[data-kind="done"]')).waitFor({ timeout: 60_000 });
     const mov = (await page.getByTestId('export-path').textContent())!;
     await page.getByTestId('export-close').click();

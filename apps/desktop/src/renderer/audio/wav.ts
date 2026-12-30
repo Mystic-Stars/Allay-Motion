@@ -36,3 +36,19 @@ export function encodeWav(channels: readonly Float32Array[], sampleRate: number)
   }
   return out;
 }
+
+/** 仅供导出混音内部使用。截取刚由 encodeWav 编码的双声道 PCM，样本不再经历浮点换算。 */
+export function sliceStereoWav(wav: Uint8Array, first: number, length: number): Uint8Array {
+  const start = 44 + first * 4;
+  const dataBytes = length * 4;
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(length) || first < 0 || length <= 0 || start + dataBytes > wav.byteLength) {
+    throw new RangeError('audio selection outside the mix');
+  }
+  const out = new Uint8Array(44 + dataBytes);
+  out.set(wav.subarray(0, 44));
+  out.set(wav.subarray(start, start + dataBytes), 44);
+  const view = new DataView(out.buffer);
+  view.setUint32(4, 36 + dataBytes, true);
+  view.setUint32(40, dataBytes, true);
+  return out;
+}

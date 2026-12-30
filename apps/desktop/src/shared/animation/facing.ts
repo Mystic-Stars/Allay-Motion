@@ -2,6 +2,7 @@
 import type { EaseEval } from './edit';
 import { propValue } from './edit';
 import { facingAt, facingTable, type FacingTable } from './facing-math';
+import { motionClipEnd } from './motion-math';
 import { pathAt, pathShift, pathTable } from './path';
 import { linkedValue } from './property-links';
 import type { ResolvedDoc, ResolvedLayer } from './resolve';
@@ -33,6 +34,7 @@ export function facingYaw(l: ResolvedLayer, t: number, ease: EaseEval, doc?: Res
     };
     const keyed = [...MOVES, 'facing' as const].flatMap((p) => { const tr = l.props[p]; return isKeyed(tr as never) ? [tr as { keys: readonly { t: number }[]; loop?: unknown }] : []; });
     const times = keyed.flatMap((tr) => [tr.keys[0]!.t, tr.keys.at(-1)!.t]);
+    if ('motionClips' in l) for (const o of l.motionClips ?? []) if (!o.off && (o.tracks.x || o.tracks.z)) times.push(Math.min(doc?.duration ?? 300, motionClipEnd(o)));
     const end = !linked && !keyed.some((tr) => tr.loop) ? Infinity : 0;
     // 最后一键之后还要留出把弯转完的时间
     const to = end ? Math.max(1, ...times) + l.face.smooth + l.face.lead : 2 ** Math.ceil(Math.log2(Math.max(16, need, ...times)));
