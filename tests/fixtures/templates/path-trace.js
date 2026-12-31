@@ -25,6 +25,13 @@ export default {
       card.position.set(-250, 90, 420);
       c.scene.add(card);
     }
+    // 身上叠着发光层的生物，正对镜头
+    if (name === 'warden') {
+      const warden = await ctx.resources.entity('minecraft:warden');
+      warden.object.scale.setScalar(200);
+      warden.object.position.set(180, 0, 300);
+      c.scene.add(warden.object);
+    }
     // 没有追踪的一片绿，竖在反光面上方
     if (flags.includes('sign')) {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(160, 120), new THREE.MeshBasicMaterial({ color: 0x00ff00 }));

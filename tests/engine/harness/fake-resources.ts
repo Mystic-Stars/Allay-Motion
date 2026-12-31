@@ -352,6 +352,13 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
     const data = image(16, 16, (x) => (x < 8 ? [0, 0, 0, 0] : [...c, 255]));
     return { kind: 'rgba', width: 16, height: 16, data };
   }
+  // 监守者的发光层（T-ENG-PT-18）：生物发光层是 4 像素一格的青色，全透明、半透明、不透明轮着来；其余几层全透明
+  if (id.startsWith('minecraft:entity/warden/warden_')) {
+    const glow = id.endsWith('bioluminescent_layer');
+    const cell = (x: number, y: number) => ((x >> 2) + (y >> 2)) % 3;
+    const data = image(128, 128, (x, y) => (glow && cell(x, y) ? [0, 255, 255, [0, 128, 255][cell(x, y)]!] : [0, 0, 0, 0]));
+    return { kind: 'rgba', width: 128, height: 128, data };
+  }
   const c = fakeColor(id);
   return { kind: 'rgba', width: 16, height: 16, data: image(16, 16, () => [...c, 255]) };
 }
