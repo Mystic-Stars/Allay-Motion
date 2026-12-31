@@ -53,8 +53,8 @@ function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Pro
 /** 设计坐标 → 像素 */
 const at = (x: number, y: number): [number, number] => [Math.round((x + 960) / 10), Math.round((540 - y) / 10)];
 
-async function pixels(scenario: string, index: number, points: [number, number][], quality = N1) {
-  const r = await call('compFrames', CODE, scenario, OUT, quality, [index], points);
+async function pixels(scenario: string, index: number, points: [number, number][], quality = N1, out = OUT) {
+  const r = await call('compFrames', CODE, scenario, out, quality, [index], points);
   expect(r.phase, `${scenario}: ${r.message}`).toBe('ok');
   expect(r.warnings.filter((w) => /shader|light/i.test(w))).toEqual([]);
   return r.frames[0]!.pixels;
@@ -219,6 +219,26 @@ test('T-ENG-LOOK-22 倒角亮边：棱上亮，相邻方块的接缝和面中间
   expect(r!.differing).toBe(0);
   const again = await call('compFrames', CODE, 'bevel', OUT, N8, [5, 0, 5], []);
   expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
+test('T-ENG-LOOK-25 人物的倒角亮边只有细细一条；两腿和上身之间的窄缝不当成棱', async () => {
+  // 看几个像素宽，得用 1080p：1 像素 = 1 设计单位
+  const dot = (x: number, y: number): [number, number] => [x + 960, 540 - y];
+  const full = { ...OUT, width: 1920, height: 1080 };
+  // 腰：上身下沿（y = −200 + 0.703 × 300 ≈ 11）上下各 14，只取中间，避开两侧真的棱
+  const waist = Array.from({ length: 29 * 13 }, (_, i) => dot(-24 + (i % 13) * 4, -3 + Math.floor(i / 13)));
+  // 两条腿横着扫过去
+  const row = Array.from({ length: 241 }, (_, i) => dot(-120 + i, -100));
+  const [none, on] = [await pixels('bevelfigure none', 0, [...waist, ...row], N1, full), await pixels('bevelfigure', 0, [...waist, ...row], N1, full)];
+  const gain = on.map((c, i) => sum(c) - sum(none[i]!));
+  const lit = gain.slice(0, waist.length).filter((g) => g > 12).length;
+  const edge = gain.slice(waist.length);
+  let [run, widest] = [0, 0];
+  for (const g of edge) widest = Math.max(widest, (run = g > 12 ? run + 1 : 0));
+  console.log(`[bevel] waist ${lit} of ${waist.length}, widest ${widest}, peak ${Math.max(...edge)}`);
+  expect(lit).toBe(0);
+  expect(Math.max(...edge)).toBeGreaterThan(20);
+  expect(widest).toBeLessThanOrEqual(4);
 });
 
 test('T-ENG-LOOK-23 光柱：聚光灯的锥里亮、锥外没有，板子底下是暗的；太阳只从口子里照进来；强度 0 和没开逐字节相同，乱序一致', async () => {

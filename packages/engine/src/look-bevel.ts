@@ -3,10 +3,12 @@
 // 和描边共用一遍面法线（lighting.ts 的 uLitMode 5）。每个像素往四周找第一条棱：
 // - 旁边看得见另一个面时，两个平面的交线就是棱，离它多远直接算出来，不靠数像素；
 // - 旁边是空的或更远的东西时，这个面在那里断了，断口就是棱。
+// 比倒角还窄的缝不算棱（两腿和上身之间、皮肤外层下面），不然缝两侧各亮一道。
+//
 // 只算凸的棱。相邻的方块同一个面是同一个平面，接缝处没有交线也没有断口，不会亮。
 //
 // 实时画面和高质量渲染用的是同一步，画在世界上面、描边和文字下面。取样的位置一律偏移偶数个像素，原因同 look-surface.ts。
-import { LINE_NORMAL } from './look-lines';
+import { FIGURES, LINE_NORMAL } from './look-lines';
 import { LIGHT_AT } from './lighting';
 
 /** 往几个方向找，每个方向最多取几个点；宽度最多按多少像素找 */
@@ -15,6 +17,8 @@ const STEPS = 5;
 const REACH = 40;
 /** 两个面夹角小于约 25° 的不算棱 */
 const FLAT = 0.9;
+/** 人物和生物离镜头近时，倒角在画面上最多几个像素宽（按短边 1080 算） */
+const FIGURE_PIXELS = 2.2;
 
 /** 需要 HEAD、VIEW、COC。灯光的统一变量由 LightRig.values() 给 */
 export const BEVEL_FRAGMENT = (head: string, view: string, coc: string): string => /* glsl */ `${head}
@@ -33,6 +37,16 @@ float planeDepth(vec2 uv, vec3 n, float c) {
   if (uOrtho > 0.5) return ((c - dot(n.xy, v.xy)) / n.z - uInvProj[3][2]) / uInvProj[2][2] * 0.5 + 0.5;
   return (-dot(n, v) / (c * v.z) - uInvProj[3][3]) / uInvProj[2][3] * 0.5 + 0.5;
 }
+// 沿 way 再走不到一个倒角宽，又回到差不多同一个面上：中间只是一条缝
+bool slit(ivec2 at, vec2 way, float r, vec3 p, vec3 n, float foot) {
+  for (int i = 1; i <= 3; i++) {
+    ivec2 q = at + 2 * ivec2(round(way * (r + max(uBevel.x / foot * float(i) / 3.0, 2.0 * float(i))) * 0.5));
+    if (q.x < 0 || q.y < 0 || q.x >= int(uSize.x) || q.y >= int(uSize.y)) return false;
+    vec4 other = texelFetch(tLine, q, 0);
+    if (other.a > 0.5 && dot(n, normalOf(other.xy)) > ${FLAT} && abs(dot(n, at3(q) - p)) < uBevel.x * 0.5) return true;
+  }
+  return false;
+}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 mine = texelFetch(tLine, at, 0);
@@ -42,8 +56,11 @@ void main() {
   bool ortho = uOrtho > 0.5;
   float foot = (ortho ? 1.0 : max(-p.z, 1.0)) / uScale;
   // 远处不到一个像素宽时画一个像素、按比例变淡，镜头动起来不闪
-  float width = max(uBevel.x, foot);
-  float gain = uBevel.x / width;
+  // 人物的细节只有皮肤的一个像素大，离得近时宽度封顶，跟着变淡
+  float want = abs(mine.z) >= ${FIGURES}.0 ? min(uBevel.x, foot * min(uSize.x, uSize.y) * ${(FIGURE_PIXELS / 1080).toFixed(9)}) : uBevel.x;
+  float thin = want / uBevel.x;
+  float width = max(want, foot);
+  float gain = want / width;
   if (gain < 0.03) discard;
   float facing = max(abs(dot(n, ortho ? vec3(0.0, 0.0, 1.0) : normalize(-p))), 0.08);
   float soft = 0.5 * foot / facing;
@@ -98,6 +115,8 @@ void main() {
           float here = dot(m, d) / s;
           float there = -off / s;
           if (here > -bias && there > bias && here + there > bias * 2.0 && there < width * 2.0 + foot * 8.0) {
+            // 后一半：我就在缝里，两边是同一个面
+            if (slit(at, way, r, p, n, foot) || slit(at, -way, 0.0, v, m, foot)) break;
             float k = 1.0 - smoothstep(width - soft, width + soft, max(here, 0.0));
             cover = max(cover, k);
             out3 += m * k;
@@ -117,7 +136,7 @@ void main() {
         h = v * t;
       }
       // 镂空贴图（树叶、草）的洞不是棱
-      if (mine.z < 0.0) break;
+      if (mine.z < 0.0 || slit(at, way, r, p, n, foot)) break;
       vec3 d = h - p;
       float far = length(d);
       float k = 1.0 - smoothstep(width - soft, width + soft, far * 0.5 * (last + r) / r);
@@ -144,5 +163,5 @@ void main() {
   float peak = max(c.r, max(c.g, c.b));
   float lit = max(flat3.r, max(flat3.g, flat3.b));
   vec3 own = mix(c / max(peak, 0.004) * 0.4, min(c / max(flat3, vec3(0.02)), vec3(1.0)), smoothstep(0.02, 0.1, lit));
-  outColor = vec4((max(light - flat3, vec3(0.0)) + light * 0.6) * (own + 0.12) * cover * uBevel.y, 0.0);
+  outColor = vec4((max(light - flat3, vec3(0.0)) + light * 0.6 * thin) * (own + 0.12) * cover * uBevel.y, 0.0);
 }`;

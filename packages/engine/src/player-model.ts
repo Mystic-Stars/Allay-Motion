@@ -199,7 +199,7 @@ void main() {
 
 /** 实体的材质（玩家和 F5 的生物、方块实体共用）：游戏实体的两盏光、在 sRGB 里乘明暗、透明度 < 0.1 的像素不画 */
 export function createEntityMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
-  return registerLit(new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({
     uniforms: {
       map: { value: texture },
       light0: { value: new THREE.Vector3(...LEVEL_LIGHTS[0]) },
@@ -212,7 +212,9 @@ export function createEntityMaterial(texture: THREE.Texture): THREE.ShaderMateri
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     side: THREE.DoubleSide,
-  }));
+  });
+  material.userData.figure = true;
+  return registerLit(material);
 }
 
 /** 光的方向（指向光源，单位向量），在 object 所在的坐标系里 */

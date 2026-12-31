@@ -11,10 +11,12 @@ const RINGS = 6;
 
 /**
  * 材质编号放在半浮点里。结构图集里的贴图按名字算，1–2039（2048 以内的整数是准的）；别的材质每次画之前按场景里的顺序现编，
- * 从 2048 起的偶数（4096 以内偶数是准的）。两段不重叠，也不看以前画过什么，预览和导出才一样
+ * 从 2048 起的偶数（4096 以内偶数是准的），人物和生物的从 FIGURES 起。几段不重叠，也不看以前画过什么，预览和导出才一样
  */
 const HASHES = 2039;
-const COUNTED = 1024;
+const COUNTED = 512;
+/** 编号从这里起的是人物、生物这种按皮肤像素拼的模型（createEntityMaterial），倒角画得比方块细 */
+export const FIGURES = 2048 + 2 * COUNTED;
 export function lineIdOf(name: string): number {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (Math.imul(h, 31) + name.charCodeAt(i)) >>> 0;
@@ -33,9 +35,11 @@ export const lineKeyOf = (m: Material): object => groups.get(m) ?? (m as Materia
 /** 按给的顺序编号；同一组、同一张贴图的是同一个 */
 export function numberLines(materials: Iterable<Material>): void {
   numbers = new Map();
+  let [others, figures] = [0, 0];
   for (const m of materials) {
     const key = lineKeyOf(m);
-    if (!numbers.has(key)) numbers.set(key, 2048 + 2 * (numbers.size % COUNTED));
+    if (numbers.has(key)) continue;
+    numbers.set(key, m.userData.figure === true ? FIGURES + 2 * (figures++ % COUNTED) : 2048 + 2 * (others++ % COUNTED));
   }
 }
 

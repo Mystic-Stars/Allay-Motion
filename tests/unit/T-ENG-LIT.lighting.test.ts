@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { blockLuminance } from '../../packages/assets/src/index';
 import { makeMaterial } from '../../packages/engine/src/blocks';
 import { fadePasses, fitShadowCamera, LightRig, LightState, originalCompile, sceneOpacities, setSurface } from '../../packages/engine/src/lighting';
-import { groupLines, lineIdFor, lineIdOf, numberLines } from '../../packages/engine/src/look-lines';
+import { FIGURES, groupLines, lineIdFor, lineIdOf, numberLines } from '../../packages/engine/src/look-lines';
 import { createEntityMaterial } from '../../packages/engine/src/player-model';
 import { createStageCamera } from '../../packages/engine/src/stage';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -34,6 +34,12 @@ describe('T-ENG-LIT 灯光', () => {
     expect(first[2]).toBe(0);
     expect(first[4]).toBe(first[3]);
     expect(new Set(first).size).toBe(4);
+    // 人物、生物单独一段，倒角靠它认出来；不占方块的编号
+    const skin = createEntityMaterial(texture());
+    numberLines([skin, ...scene]);
+    expect(lineIdFor(skin)).toBeGreaterThanOrEqual(FIGURES);
+    expect(scene.map(lineIdFor)).toEqual(first);
+    expect(Math.max(...first)).toBeLessThan(FIGURES);
     for (const id of first) if (id !== 0) expect(Math.abs(id)).toBeGreaterThanOrEqual(2048);
     expect(lineIdOf('minecraft:block/stone')).toBeLessThan(2048);
   });

@@ -190,6 +190,17 @@ export default {
       c.setLighting({ ambient: [{ intensity: 0.1 }], ...(has('dim') ? {} : { directional: [{ direction: [0, -1, -1], intensity: 1, castShadow: true, shadowDistance: 6000 }] }) });
       return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { bevel: { width: 20, strength: has('off') ? 0 : 1 } }) }));
     }
+    // 人物的倒角：两腿张开、前后错开，腿和上身之间有一条很窄的缝。脚在 y = −200，一格 300
+    if (name === 'bevelfigure') {
+      const hero = await ctx.resources.player(null);
+      hero.setPose({ parts: { rightLeg: { x: 8, z: 6 }, leftLeg: { z: -6 } } });
+      const body = at(hero.object, 0, -200, 0, 300);
+      body.rotation.y = 0.3;
+      c.scene.add(body);
+      c.setCamera(lens(40, 0, 0, 1583.6, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.3 }], directional: [{ direction: [0.5, -0.5, -1], intensity: 0.5 }] });
+      return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { bevel: { width: 6, strength: 1 } }) }));
+    }
     // 描边：两种方块拼的一面墙前面站一只悦灵；leaf 是一块树叶（inst 用实例化的画）
     if (name === 'linelayers') {
       if (has('leaf')) {
