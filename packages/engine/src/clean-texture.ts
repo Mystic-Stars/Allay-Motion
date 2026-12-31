@@ -216,7 +216,7 @@ function fullLines(ids: readonly number[], off: (i: number) => number, w: number
 const SKIN_GAP = 0.075;
 const FACE_GAP = 0.03;
 /** 皮肤里这么大以内、颜色只差一档的孤立小块算斑点，并进占多数的邻色 */
-const SPOT_SIZE = 4;
+const SPOT_SIZE = 6;
 const SPOT_GAP = 0.2;
 const SPOT_SHARE = 0.6;
 /** 64 × 64 皮肤里脸的正面：身体层和帽子层 */
