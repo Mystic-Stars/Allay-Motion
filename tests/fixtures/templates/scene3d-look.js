@@ -132,6 +132,18 @@ export default {
       c.setLighting({ ambient: [{ intensity: 0.5 }] });
       return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { lines: { width: 40, color: 0x00ff00, amount: has('off') ? 0 : 1, silhouette: !has('nooutline'), crease: !has('nocrease'), material: !has('nomaterial') } }) }));
     }
+    // 倒角：两块一样的方块并排（中间是接缝），旁边一块转了 45°，竖棱正对镜头。正面都在 z = 100，1 单位 = 1 设计单位
+    if (name === 'bevel') {
+      const block = await ctx.resources.block('test:cube_a', { shading: false });
+      const turned = at(block.single(), 500, 0, 100 - 100 * Math.SQRT2, 200);
+      turned.rotation.y = Math.PI / 4;
+      c.scene.add(at(block.single(), -100, 0, 0, 200), at(block.single(), 100, 0, 0, 200), turned);
+      // 挡在太阳前面的墙，在镜头后面
+      if (has('blocked')) c.scene.add(at(block.single(), 0, 2600, 2600, 1800));
+      c.setCamera(lens(40, 0, 0, 1583.6, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.1 }], ...(has('dim') ? {} : { directional: [{ direction: [0, -1, -1], intensity: 1, castShadow: true, shadowDistance: 6000 }] }) });
+      return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { bevel: { width: 20, strength: has('off') ? 0 : 1 } }) }));
+    }
     // 描边：两种方块拼的一面墙前面站一只悦灵；leaf 是一块树叶（inst 用实例化的画）
     if (name === 'linelayers') {
       if (has('leaf')) {

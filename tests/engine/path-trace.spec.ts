@@ -145,6 +145,19 @@ test('T-ENG-PT-13 描边：高质量渲染和实时画在同样的地方', async
   }
 });
 
+test('T-ENG-PT-18 倒角亮边：高质量渲染和实时亮在同样的棱上', async () => {
+  test.setTimeout(120_000);
+  const points: [number, number][] = [[141, 70], [141, 71], [141, 72], [141, 90]];
+  const [[plain], [f]] = [await call('tracedFrames', CODE, 'bevel off', OUT, [0], 32, points), await call('tracedFrames', CODE, 'bevel', OUT, [0], 32, points)];
+  expect(f!.reason, f!.message).toBeNull();
+  for (const kind of ['traced', 'realtime'] as const) {
+    const gain = f![kind].map((p, i) => luma(p) - luma(plain![kind][i]!));
+    console.log(`[path-trace] bevel ${kind} ${gain.map((v) => Math.round(v)).join(' ')}`);
+    expect(Math.max(gain[0]!, gain[1]!, gain[2]!), kind).toBeGreaterThan(20);
+    expect(Math.abs(gain[3]!), kind).toBeLessThanOrEqual(1);
+  }
+});
+
 test('T-ENG-PT-17 没有追踪的东西（特效、文字）在反光地面和水面里也有倒影，和实时的一样亮', async () => {
   test.setTimeout(120_000);
   const points = Array.from({ length: 80 * 45 }, (_, i): [number, number] => [(i % 80) * 4 + 2, Math.floor(i / 80) * 4 + 2]);

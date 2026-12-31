@@ -204,6 +204,23 @@ test('T-ENG-LOOK-21 描边：悦灵这种半透明的生物有自己的轮廓，
   expect(drawn(batch)).toBe(drawn(single));
 });
 
+test('T-ENG-LOOK-22 倒角亮边：棱上亮，相邻方块的接缝和面中间不变，被挡住太阳时变暗；强度 0 和没开逐字节相同，乱序一致', async () => {
+  requireStableRenderTargets();
+  // 上沿、右边的轮廓、转过的方块的竖棱、接缝、面的中间
+  const points = [at(-100, 95), at(185, 0), at(500, 0), at(0, 0), at(-100, 0)];
+  const [none, on, shadowed] = [await pixels('bevel none', 0, points), await pixels('bevel', 0, points), await pixels('bevel blocked', 0, points)];
+  const gain = on.map((c, i) => sum(c) - sum(none[i]!));
+  console.log(`[bevel] ${gain.join(' ')}, blocked ${shadowed.map(sum).join(' ')}`);
+  for (const i of [0, 1, 2]) expect(gain[i], String(i)).toBeGreaterThan(30);
+  expect(on[3]).toEqual(none[3]);
+  expect(on[4]).toEqual(none[4]);
+  expect(sum(shadowed[0]!)).toBeLessThan(sum(on[0]!) - 60);
+  const [r] = await call('compCompare', CODE, 'bevel off', 'bevel none', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+  const again = await call('compFrames', CODE, 'bevel', OUT, N8, [5, 0, 5], []);
+  expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
   const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
   const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);

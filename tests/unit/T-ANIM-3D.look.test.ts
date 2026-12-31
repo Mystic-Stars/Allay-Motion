@@ -77,6 +77,22 @@ it('T-ANIM-3D-L1 描边：缺省值和引擎的一样，浓淡能打关键帧', 
   expect(plain.lines).toBe(0);
 });
 
+it('T-ANIM-3D-B1 倒角亮边：旧工程没有这一项；缺省宽度和引擎的一样，强度能打关键帧', async () => {
+  const lookOf = (d: AnimationDoc) => (d.layers[0] as Extract<AnimationDoc['layers'][number], { type: 'group' }>).look;
+  expect(lookOf(make([scene({ look: { sky: {} } })]))?.bevel).toBeUndefined();
+  const d = make([scene({ look: { bevel: {} }, props: { bevel: { keys: [{ t: 0, v: 0 }, { t: 1, v: 2 }] } } })]);
+  expect(lookProps(lookOf(d))).toContain('bevel');
+  const run = await runAnimation(d);
+  run.instance.update(1);
+  const [s, plain] = [new LookState(), new LookState()];
+  s.set(run.compositions[0]!.look!);
+  plain.set({ bevel: { strength: 1 } });
+  expect(s.bevel).toBeCloseTo(2);
+  expect(s.bevelWidth).toBe(plain.bevelWidth);
+  plain.set({});
+  expect(plain.bevel).toBe(0);
+});
+
 describe('T-ANIM-3D-LOOK 格式', () => {
   it('只有三维场景能有画面处理；写了哪一部分就补哪一部分的默认值，存盘再读一样', () => {
     const d = make([scene({ look: { sky: {}, focus: {} } })]);

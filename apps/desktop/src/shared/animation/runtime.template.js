@@ -107,8 +107,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt, scriptFactory, createScriptHost) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'bevel', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, bevel: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -172,7 +172,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const BONE_IK = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'];
   const BLOCK_ONLY = ['open', 'crack'];
   const LIGHT_ONLY = ['intensity', 'colorMix'];
-  const LOOK_ONLY = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'];
+  const LOOK_ONLY = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'bevel', 'exposure', 'warmth', 'vignette'];
   const FACE = ['eyeX', 'eyeY', 'lidRight', 'lidLeft', 'browRight', 'browLeft', 'browTilt', 'mouthOpen', 'mouthWide', 'smile'];
   /** 副本能单独写的属性 */
   const COPY_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw'];
@@ -4125,7 +4125,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const v = (p) => sample(l.tracks[p], t);
     const k = Math.min(1, Math.max(0, v('skyMix')));
     const out = { time: l.childT, exposure: v('exposure'), warmth: v('warmth'), vignette: v('vignette'), tone: look.tone };
-    const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines } = look;
+    const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines, bevel } = look;
     if (sky) {
       out.sky = {
         top: tone(sky.top, sky.topTo, k), horizon: tone(sky.horizon, sky.horizonTo, k), ground: tone(sky.ground, sky.groundTo, k),
@@ -4146,6 +4146,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (ao) out.occlusion = { strength: v('ao'), radius: ao.radius };
     if (edge) out.edge = { strength: v('edge'), width: edge.width };
     if (shine) out.shine = v('shine');
+    if (bevel) out.bevel = { strength: v('bevel'), width: bevel.width };
     if (reflect) out.reflection = { ...reflect, amount: v('reflect'), color: mixHex(reflect.color) };
     if (lines) out.lines = { ...lines, amount: v('lines'), color: mixHex(lines.color) };
     if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };

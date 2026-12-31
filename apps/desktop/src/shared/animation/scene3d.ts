@@ -227,6 +227,7 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.shine ? (['shine'] as const) : []),
     ...(look.reflect ? (['reflect'] as const) : []),
     ...(look.lines ? (['lines'] as const) : []),
+    ...(look.bevel ? (['bevel'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }

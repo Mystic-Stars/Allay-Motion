@@ -1043,6 +1043,11 @@ export interface CompositionLook {
   /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
   edge?: { strength: number; width?: number };
   /**
+   * 倒角亮边：方块凸出来的每条棱当成削掉了窄窄一条，照到这条斜面上的光（所有的灯，带影子）画成细亮边。相邻方块同一个面之间的缝不算棱。
+   * strength 0–8，width 是一侧的宽度（设计单位，缺省 2）
+   */
+  bevel?: { strength: number; width?: number };
+  /**
    * 倒影，画在水平面 height 上，镜头要在它上面。'ground' 让这个高度上已有的地面反光；'water' 在这个高度铺一片望不到边的水，露出水面的东西照常看得见。
    * amount 0–2，缺省 1（地面反光一半，水按看的角度）；roughness 0–1 越大越糊（缺省地面 0.15、水 0）；ripple 是波纹的强弱 0–1（缺省地面 0、水 0.3），
    * rippleSize 是波纹的大小（缺省 200），rippleSpeed 是快慢（缺省 1），随 time 流动；color 是水的颜色，clarity 是看得见多深（缺省 300）

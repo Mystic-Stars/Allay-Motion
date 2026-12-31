@@ -3134,6 +3134,29 @@
           ]
         },
         {
+          "name": "bevel",
+          "kind": "property",
+          "optional": true,
+          "signature": "bevel: { … };",
+          "doc": "倒角亮边：方块凸出来的每条棱当成削掉了窄窄一条，照到这条斜面上的光（所有的灯，带影子）画成细亮边。相邻方块同一个面之间的缝不算棱。\nstrength 0–8，width 是一侧的宽度（设计单位，缺省 2）",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "width",
+              "kind": "property",
+              "optional": true,
+              "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
           "name": "reflection",
           "kind": "property",
           "optional": true,

@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -191,6 +191,12 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           ))}
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}
           {part('edge', look.edge && number('edgeWidth', look.edge.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('edge', { width })))}
+          {part('bevel', look.bevel && (
+            <>
+              {number('bevelWidth', look.bevel.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('bevel', { width }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('bevelHint')}</p>
+            </>
+          ))}
           {part('shine', null)}
           {part('lines', lines && (
             <>

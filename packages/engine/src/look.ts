@@ -45,10 +45,11 @@ import {
 import type { CompositionLook } from '@allay/template-sdk';
 import { createShadowTarget, type LightState, type SunShadow } from './lighting';
 import { MirrorView, REFLECT_DEFAULTS, REFLECT_MAIN, ripplePhases, rippleTile, waterLight } from './reflect';
+import { BEVEL_FRAGMENT } from './look-bevel';
 import { LINES_FRAGMENT } from './look-lines';
 import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64, bevel: 8 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -116,6 +117,9 @@ export class LookState {
   occlusionRadius = 60;
   edge = 0;
   edgeWidth = 3;
+  /** 倒角亮边：强度、宽度（设计单位） */
+  bevel = 0;
+  bevelWidth = 2;
   /** 盔甲和物品的高光，lighting.ts 用 */
   shine = 0;
   /** 反光地面、水面，reflect.ts 用 */
@@ -148,7 +152,7 @@ export class LookState {
       return;
     }
     if (typeof look !== 'object') throw new TypeError('setLook() expects an object or null');
-    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines } = look;
+    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines, bevel } = look;
     this.on = true;
     this.time = num(look.time, 0, -1e6, 1e6);
     this.sky = !!sky;
@@ -195,6 +199,8 @@ export class LookState {
     this.occlusionRadius = num(occlusion?.radius, 60, 1, 10_000);
     this.edge = num(edge?.strength, 0, 0, LOOK_LIMITS.edge);
     this.edgeWidth = num(edge?.width, 3, 0.1, 200);
+    this.bevel = num(bevel?.strength, 0, 0, LOOK_LIMITS.bevel);
+    this.bevelWidth = num(bevel?.width, 2, 0.1, 200);
     this.shine = num(look.shine, 0, 0, LOOK_LIMITS.shine);
     const kind = reflection?.kind === 'water' ? 'water' : 'ground';
     this.reflectAmount = num(reflection?.amount, 1, 0, LOOK_LIMITS.reflect);
@@ -736,6 +742,10 @@ void main() {
   outColor = texelFetch(tColor, ivec2(gl_FragCoord.xy), 0);
   outDepth = vec4(texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r);
 }`;
+const PLAIN_COPY_FRAGMENT = /* glsl */ `${HEAD}
+uniform sampler2D tColor;
+layout(location = 0) out vec4 outColor;
+void main() { outColor = texelFetch(tColor, ivec2(gl_FragCoord.xy), 0); }`;
 const MIRROR_OPTIONS = { type: HalfFloatType, format: RGBAFormat, stencilBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter } as const;
 /** 倒影贴图，带深度 */
 function mirrorMap(w: number, h: number): WebGLRenderTarget {
@@ -762,6 +772,7 @@ export class LookRig {
   private readonly mirror = new MirrorView();
   private mirrors: { map: WebGLRenderTarget; copy: WebGLRenderTarget; bare: WebGLRenderTarget | null; pixels: number } | null = null;
   private lineTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
+  private bevelTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
   private readonly invProj = new Matrix4();
   private readonly sunDir = new Vector3();
   private readonly sunColor = new Vector3();
@@ -1026,11 +1037,8 @@ export class LookRig {
     this.unbind();
   }
 
-  /**
-   * 画完场景的颜色和深度、做别的画面处理之前：描边。draw 把世界里的东西画成面法线和材质编号。
-   * traced：rt 里的颜色是路径追踪画的，已经有虚化和水面
-   */
-  drawLines(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean, draw: () => void): void {
+  /** 描边和倒角之前：draw 把世界里的东西画成面法线和材质编号 */
+  drawFaces(rt: WebGLRenderTarget, draw: () => void): void {
     const { width: w, height: h } = rt;
     if (this.lineTarget?.rt.width !== w || this.lineTarget.rt.height !== h) {
       this.freeLines();
@@ -1046,6 +1054,44 @@ export class LookRig {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.clear(true, true, false);
     draw();
+  }
+
+  /**
+   * 画完场景的颜色和深度、drawFaces 之后，做别的画面处理之前：棱上的倒角亮边。lights 是 LightRig.values()。
+   * traced：同 drawLines
+   */
+  drawBevel(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean, lights: Record<string, unknown>): void {
+    const { width: w, height: h } = rt;
+    if (this.bevelTarget?.rt.width !== w || this.bevelTarget.rt.height !== h) {
+      this.freeBevel();
+      const pixels = Math.ceil((w * h * 8) / 12);
+      this.budget.reserve(pixels);
+      this.bevelTarget = { rt: new WebGLRenderTarget(w, h, { ...MIRROR_OPTIONS, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }), pixels };
+      this.budget.add(pixels);
+    }
+    const copy = this.bevelTarget!.rt;
+    const ids = this.lineTarget!.rt;
+    this.pass(copy, this.material('bevelCopy', () => PLAIN_COPY_FRAGMENT), { tColor: rt.texture });
+    this.invProj.copy(camera.projectionMatrixInverse);
+    const m = this.material('bevel', () => BEVEL_FRAGMENT(HEAD, VIEW, COC), true);
+    this.pass(rt, m, {
+      ...lights,
+      tColor: copy.texture, tLine: ids.texture, tDepth: ids.depthTexture, uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: camera.projectionMatrix.elements[15] === 1 ? 1 : 0, uSize: new Vector2(w, h),
+      uScale: (camera.projectionMatrix.elements[5]! * h) / 2,
+      uBevel: new Vector2(s.bevelWidth, s.bevel),
+      uLineWater: new Vector3(s.reflectHeight, s.reflectClarity, traced && s.reflect === 'water' ? 1 : 0),
+      uFocus: s.focus, uAperture: (s.aperture * unit) / 2, uBlurred: traced && s.blurs ? 1 : 0,
+    });
+    for (const k of ['uLitShadow', 'uLitPtShadow', 'uLitArShadow']) if (m.uniforms[k]) m.uniforms[k].value = null;
+    this.unbind();
+  }
+
+  /**
+   * drawFaces 之后：描边。traced：rt 里的颜色是路径追踪画的，已经有虚化和水面
+   */
+  drawLines(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean): void {
+    const { width: w, height: h } = rt;
+    const ids = this.lineTarget!.rt;
     this.invProj.copy(camera.projectionMatrixInverse);
     const m = this.material('lines', () => LINES_FRAGMENT(HEAD, VIEW, COC));
     // 只盖颜色，不动原来的 alpha
@@ -1067,6 +1113,13 @@ export class LookRig {
     this.lineTarget.rt.dispose();
     this.budget.add(-this.lineTarget.pixels);
     this.lineTarget = null;
+  }
+
+  private freeBevel(): void {
+    if (!this.bevelTarget) return;
+    this.bevelTarget.rt.dispose();
+    this.budget.add(-this.bevelTarget.pixels);
+    this.bevelTarget = null;
   }
 
   private freeMirror(): void {
@@ -1152,6 +1205,7 @@ export class LookRig {
 
   free(): void {
     this.freeLines();
+    this.freeBevel();
     this.freeMirror();
     this.freeTargets();
   }
