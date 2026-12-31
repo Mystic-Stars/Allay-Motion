@@ -162,8 +162,9 @@ export function frameCinematic(spec: FrameSpec, output: FrameSize): CinematicFra
   const shot = SHOTS[spec.style][spec.shot]!;
   // 仰拍时镜头会碰到地面，放平一些再试
   let best: ReturnType<typeof aim> | null = null;
-  // 竖版四个人分两排，仰拍后排会被前排挡住，俯拍又显得人小
-  const level = output.height > output.width && spec.cast > 3 ? Math.max(-2, Math.min(0, shot.pitch)) : shot.pitch;
+  // 竖版分两排时，仰拍后排会被前排挡住，俯拍太多人又显得小
+  const deep = output.height > output.width && spec.cast > 2;
+  const level = deep ? Math.max(spec.cast > 3 ? -2 : -6, Math.min(spec.cast > 3 ? 0 : 90, shot.pitch)) : shot.pitch;
   for (const flat of [1, 0.6, 0.3, 0]) {
     const next = aim(spec, shot, level * flat, output);
     if (!best || next.miss < best.miss - 1) best = next;
@@ -451,7 +452,7 @@ const SCENES: Record<CinematicScene, Build> = {
     s.grid('chest', [3.9, 1.5, -8], [1, 1, 1], 'prop', {}, 1, { facing: 'west' });
     s.grid('lantern', [1.7, 3.5, -4.5], [1, 1, 1], 'prop', { emission: 1.4 }, 1, { hanging: 'true' });
     hall(s, ['stone', 'andesite', 'stone', 'granite'], 37);
-    s.lamp('#FFD9A0', 5, [0.4, 3.6, -11.6], 13);
+    s.lamp('#FFC987', 1.5, [0.4, 3.6, -11.6], 13);
     s.lamp('#FFD08A', 1.2, [1.7, 3, -4.4], 5);
   },
   crystal: (s) => {
@@ -466,7 +467,7 @@ const SCENES: Record<CinematicScene, Build> = {
     for (const [x, y, z, size, turn] of [[-3.2, 0, -2.4, 1.2, 0], [3.4, 0, -2.8, 1.5, 30], [2.5, 0, -6.4, 1.3, 60], [-2.2, 0, -7, 1.7, 15], [4, 0, -0.9, 0.9, 45], [-3.8, 0, -0.6, 0.9, 70]] as const)
       s.grid('amethyst_cluster', [x, y + size / 2, z], [1, 1, 1], 'ore', { rotY: turn, emission: 0.7 }, size, { facing: 'up' });
     hall(s, ['calcite', 'amethyst_block', 'smooth_basalt'], 83);
-    s.lamp('#E8B8FF', 4.4, [0.6, 3.6, -11.4], 13);
+    s.lamp('#D49CFF', 1.6, [0.6, 3.6, -11.4], 13);
     s.lamp('#B070FF', 2.4, [-3.4, 1.6, -4], 5);
     s.lamp('#8FB4FF', 1.8, [3.7, 1.8, -5], 5);
   },
@@ -495,21 +496,23 @@ const SCENES: Record<CinematicScene, Build> = {
 
 type Look = NonNullable<Extract<Part, { type: 'group' }>['look']>;
 const CAVE_LIGHT = {
-  shaft: { fog: '#14151A', ambient: '#8E9CB4', key: '#FFEAC8', rim: '#FFD79A' },
-  crystal: { fog: '#1B1230', ambient: '#9C92D8', key: '#FFEFFA', rim: '#E6A8FF' },
-  lava: { fog: '#260B06', ambient: '#9A7890', key: '#FFE6D2', rim: '#FF9446' },
+  shaft: { fog: '#14151A', ambient: '#8E9CB4', key: '#FFEAC8', rim: '#FFD79A', beam: [[1.9, 5.5, -8.3], -16, -34], air: 1, power: 30 },
+  crystal: { fog: '#1B1230', ambient: '#9C92D8', key: '#FFEFFA', rim: '#E6A8FF', beam: [[2.4, 5.5, -6.6], -14, -34], air: 0.9, power: 27 },
+  lava: { fog: '#260B06', ambient: '#9A7890', key: '#FFE6D2', rim: '#FF9446', beam: [[4.2, 5.5, -6.4], -36, -36], air: 0.42, power: 9 },
 } as const;
 /** 背景色、地面色 */
-const BACKDROP = { sky: ['#A6E4F8', '#74CFF4'], coral: ['#FFB9A3', '#FF947C'], lemon: ['#FFE58C', '#FFCB4A'] } as const;
+const BACKDROP = { sky: ['#A6E4F8', '#7AD6FA'], coral: ['#FFB9A3', '#FF947C'], lemon: ['#FFE58C', '#FFCB4A'] } as const;
 
 /** 画风定下的天空、雾、净面和主光；distance 是镜头到人物的距离，雾从人物后面才开始 */
 function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Look; props: Pose } {
   const d = distance * UNIT;
   if (spec.style === 'meadow') return {
-    look: { clean: {}, ao: { radius: 50 }, edge: { width: 2.5 }, bloom: { threshold: 1.1, radius: 0.5 },
+    look: { clean: {}, ao: { radius: 50 }, bevel: { width: 2 }, bloom: { threshold: 1.1, radius: 0.5 },
       sky: { top: '#2F8FE6', horizon: '#A9DDE8', ground: '#BFE6DC', sunSize: 0, sunGlow: 0.6, glowColor: '#FFD860', glowSize: 0.62, curve: 0.35 },
-      fog: { color: '#9AD2D6', near: d + 900, far: d + 4400, scatter: 0.2 } },
-    props: { clouds: 0, fog: 0.75, ao: 0.7, edge: 0.7, bloom: 0.2, exposure: 0.36 },
+      // 越远越青：近处几乎没有，中景的树泛青绿，最远一圈只剩剪影
+      fog: { color: '#9AD2D6', near: d + 500, far: d + 3600, scatter: 0.2, layers: {
+        near: { color: '#9CCF9A', distance: 700, amount: 0.1 }, mid: { color: '#86CDB8', distance: 1700, amount: 0.5 }, far: { color: '#A8E0DC', amount: 0.88 } } } },
+    props: { clouds: 0, fog: 1, ao: 0.7, bevel: 0.6, bloom: 0.2, exposure: 0.36 },
   };
   if (spec.style === 'cave') {
     const c = CAVE_LIGHT[spec.scene as keyof typeof CAVE_LIGHT];
@@ -517,11 +520,13 @@ function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Lo
     // 人多时灯退高一点、照得宽一点，边上的人也要亮
     if (spec.skins.length > 2) spot(s, c.key, 3.2, [-1.4, 5.2, 6.4], 47, 11, 84, 14);
     else spot(s, c.key, 2.6, [-1.8, 4.6, 5.2], 48, 20, 54, 12);
-    spot(s, c.rim, 2.4, [2.4, 4.6, -4.4], -48, -24, 60, 10);
+    // 从后上方斜着打下来的一束，灯藏在洞顶的缺口里：空气里看得见的那道光柱
+    const [at, rotX, rotZ] = c.beam;
+    spot(s, c.rim, c.power, [...at], rotX, rotZ, 30, 16);
     return {
       look: { clean: {}, ao: { radius: 70 }, edge: { width: 2 }, bloom: { threshold: 1, radius: 0.5 },
-        sky: { top: c.fog, horizon: c.fog, ground: c.fog, sunSize: 0, sunGlow: 0 }, fog: { color: c.fog, near: d + 500, far: d + 3600, scatter: 0.2 } },
-      props: { clouds: 0, fog: 0.35, ao: 1, edge: 0.6, bloom: 0.3, exposure: 0.18 },
+        sky: { top: c.fog, horizon: c.fog, ground: c.fog, sunSize: 0, sunGlow: 0 }, fog: { color: c.fog, near: d + 500, far: d + 3600, scatter: 0.2 }, bevel: { width: 1.6 }, shafts: { distance: 1600, forward: 0.5 } },
+      props: { clouds: 0, fog: 0.35, ao: 1, edge: 0.6, bevel: 0.6, shafts: c.air, bloom: 0.3, exposure: 0.18 },
     };
   }
   // 影棚：地面、背墙和雾同色，看不出地平线；头顶一盏大面光投贴着鞋底的软影
@@ -529,13 +534,13 @@ function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Lo
   s.grid('white_concrete', [0, -20, -2], [1, 1, 1], 'floor', {}, 40).color = floor;
   s.grid('white_concrete', [0, 0, -41], [1, 1, 1], 'floor', {}, 40).color = floor;
   // 环境光压低、不带暖色：地面不过曝，影子才显得出来，颜色也干净。人物的暖色只由不照地的主光给
-  s.ambient('#F6F8FF', 0.5);
-  sunlight(s, '#FFE2C4', 1.5, 78, -24);
-  s.layers.push({ id: s.next(), parent: s.id, name: s.label('anim.scene3d.kinds.area'), type: 'light', kind: 'area', color: '#FFFFFF', width: 420, height: 320, range: 3000,
-    castShadow: true, props: { x: -110, y: 620, z: 150, intensity: 9 } });
+  s.ambient('#F6F8FF', 0.56);
+  sunlight(s, '#FFE2C4', 1.5, 84, -22);
+  s.layers.push({ id: s.next(), parent: s.id, name: s.label('anim.scene3d.kinds.area'), type: 'light', kind: 'area', color: '#FFFFFF', width: 800, height: 700, range: 9000,
+    castShadow: true, props: { x: -350, y: 1600, z: -260, rotX: 8, intensity: 24 } });
   return {
-    look: { clean: {}, ao: { radius: 55 }, sky: { top: wall, horizon: wall, ground: wall, sunSize: 0, sunGlow: 0, curve: 1 }, fog: { color: wall, near: d + 60, far: d + 900, scatter: 0 } },
-    props: { clouds: 0, fog: 1, ao: 1.4 },
+    look: { clean: {}, ao: { radius: 55 }, bevel: { width: 1.6 }, sky: { top: wall, horizon: wall, ground: wall, sunSize: 0, sunGlow: 0, curve: 1 }, fog: { color: wall, near: d + 60, far: d + 900, scatter: 0 } },
+    props: { clouds: 0, fog: 1, ao: 1.4, bevel: 0.14 },
   };
 }
 
