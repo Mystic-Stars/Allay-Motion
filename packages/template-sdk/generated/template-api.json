@@ -111,15 +111,15 @@
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }): Promise<BlockHandle | null>;",
+          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle | null>;",
           "doc": "可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，\n不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图"
         },
         {
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;",
-          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图"
+          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle>;",
+          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean"
         },
         {
           "name": "blockParticle",
@@ -1992,6 +1992,13 @@
           "optional": true,
           "signature": "textures?: TextureSwaps;",
           "doc": "换掉其中几张贴图：用到它们的方块都跟着变"
+        },
+        {
+          "name": "clean",
+          "kind": "property",
+          "optional": true,
+          "signature": "clean?: number;",
+          "doc": "“净面”，0–1，默认 0：把方块贴图的碎噪点压成大片纯色，留下砖缝、木板缝、矿点这些成片的结构和零星几个点，树叶的洞填实。\n按资源栈里的贴图现算，带动画的和边长超过 128 的不动。小于 1 时和原贴图混合"
         },
         {
           "name": "movable",

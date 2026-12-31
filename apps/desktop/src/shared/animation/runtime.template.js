@@ -1148,6 +1148,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       },
     };
   }
+  /** 所在场景的“净面”（look.clean）：方块和结构的贴图压掉多少碎噪点。只在装载时读，不能打关键帧 */
+  function cleanOf(def) {
+    const box = doc.layers.find((d) => d.id === containerOf(def));
+    return box && box.look && box.look.clean ? box.look.clean.amount : 0;
+  }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
     const cellDefs = doc.layers.filter((d) => d.type === 'cell' && d.parent === def.id);
@@ -1158,7 +1163,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         overBudget = true;
         ctx.warn(`structure ${def.structure} exceeds ${kind} limit ${limit} on layer ${def.id}`);
       },
-      shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures,
+      shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, clean: cleanOf(def),
       ...(def.shatter ? { cutaway: true } : {}),
       ...(cellDefs.length > 0 ? { movable: cellDefs.map((d) => ({ at: d.at, ...(cellState(d) ? { states: [cellState(d)] } : {}) })) } : {}),
     }) : null;
@@ -3539,7 +3544,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       setOpacity = (o) => text.setOpacity(o);
     } else {
       const lit = { shading: !(stage && stage.lit) };
-      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
+      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures, clean: cleanOf(def) })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
       holder.add(paintable(def, dye(def, object)));
       if (stage) present = presenter(def, null, stage, tracks, holder);
       else {
@@ -3766,7 +3771,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
 
   /** 能开合、有裂纹的单独一个方块：每一份各画各的，晚开始的份跟着晚 */
   async function openingDraw(def, index, ids, copies, destination, stage, tracks) {
-    const handles = await Promise.all(ids.map((id) => ctx.resources.buildStructure({ size: [1, 1, 1], palette: ['minecraft:air', id], blocks: [1] }, { shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, movable: [{ at: [0, 0, 0] }] })));
+    const handles = await Promise.all(ids.map((id) => ctx.resources.buildStructure({ size: [1, 1, 1], palette: ['minecraft:air', id], blocks: [1] }, { shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, clean: cleanOf(def), movable: [{ at: [0, 0, 0] }] })));
     const surface = { opacity: 1, emission: 0 };
     const draws = await Promise.all(copies.map(async (c) => {
       const mesh = (handles[c.block] || handles[0]).mesh();
@@ -3853,7 +3858,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
       const unflipped = new THREE.Matrix4();
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures })).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures, clean: cleanOf(def) })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(dye(def, inst.object));
