@@ -3,6 +3,8 @@ import { Button } from '@allay/ui/components/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
 import { Input } from '@allay/ui/components/misc';
 import { EnumField } from '@allay/ui/editor';
+import { ICON } from '@allay/ui/lib/icons';
+import { CaretRight, Sparkle } from '@phosphor-icons/react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_COVER_SIZE } from '../../../shared/cover';
@@ -36,6 +38,13 @@ export function NewCoverDialog({ onClose }: { onClose(): void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[900px]" data-testid="cover-new" closeLabel={t('anim.menu.cancel')} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
         <DialogTitle>{t('cover.commands.new')}</DialogTitle>
+        <button type="button" data-testid="cover-new-cinematic" onClick={() => trigger('coverCinematicDialog')}
+          className="flex shrink-0 items-center gap-2 rounded-lg bg-well px-3 py-2 text-left text-xs hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <Sparkle size={ICON.md} className="shrink-0 text-primary-text" aria-hidden />
+          <span className="font-semibold text-foreground">{t('cover.cinematic.title')}</span>
+          <span className="min-w-0 truncate text-fg-muted">{t('cover.cinematic.hint')}</span>
+          <CaretRight size={ICON.sm} className="ml-auto shrink-0 text-fg-subtle" aria-hidden />
+        </button>
         <div className="flex h-[490px] min-h-0 gap-5">
           <CoverBrowser {...size} selected={start === 'blank' ? undefined : layout} dialog onChoose={(id) => { setLayout(id); setStart('example'); }} />
           <form onSubmit={submit} className="flex w-[344px] flex-col gap-3 overflow-y-auto">

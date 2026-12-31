@@ -2407,6 +2407,56 @@
     }
   },
   "cover": {
+    "cinematic": {
+      "title": "大片画风",
+      "hint": "选好画风和角色，灯光、镜头和姿势会自动配好",
+      "steps": {
+        "style": "画风",
+        "cast": "角色",
+        "scene": "推荐场景",
+        "backdrop": "背景颜色",
+        "title": "标题"
+      },
+      "styles": {
+        "meadow": "晴天草地",
+        "cave": "洞口强光",
+        "studio": "纯色影棚"
+      },
+      "scenes": {
+        "hill": "山坡",
+        "lake": "湖边",
+        "blossom": "樱花林",
+        "shaft": "矿道",
+        "crystal": "紫晶洞",
+        "lava": "熔岩洞",
+        "sky": "天蓝",
+        "coral": "珊瑚红",
+        "lemon": "柠檬黄"
+      },
+      "person": "角色 {{n}}",
+      "addPerson": "加一个角色",
+      "removePerson": "去掉这个角色",
+      "pose": "换个姿势",
+      "shot": "换个构图",
+      "previous": "上一个构图",
+      "next": "下一个构图",
+      "titleHint": "可以不填",
+      "format": "画面比例",
+      "formats": {
+        "wide": "横版 16:9",
+        "tall": "竖版 9:16"
+      },
+      "preview": "封面预览：{{style}}",
+      "high": "高质量",
+      "highTime": "高质量，约 {{time}}",
+      "seconds_other": "{{count}} 秒",
+      "minutes_other": "{{count}} 分钟",
+      "plain": "这台电脑的显卡用不了高质量渲染，已改用实时画质。",
+      "offline": "还没有连接游戏素材，现在用内置材质预览。",
+      "connect": "去连接",
+      "edit": "继续编辑",
+      "export": "导出"
+    },
     "reference": {
       "title": "对照图",
       "choose": "选一张本机图片，与当前封面对照",

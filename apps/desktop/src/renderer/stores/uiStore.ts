@@ -21,7 +21,7 @@ import { NO_FILTERS, type CategoryTab, type GalleryFilters, type GroupFilter } f
 // 另外放几个不持久化的界面状态：哪个对话框开着。
 
 export type Side = 'left' | 'right';
-export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | 'modelTool'
+export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverCinematic' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | 'modelTool'
   | 'saveHistory' | 'projectMedia' | 'projectArchive' | 'editorDrafts' | 'dialogue' | 'quality' | 'channelStyle' | 'itemIntro' | null;
 
 interface UiState {

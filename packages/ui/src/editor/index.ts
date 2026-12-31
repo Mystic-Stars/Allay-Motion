@@ -8,6 +8,7 @@ export { ColorField, type ColorFieldProps } from './ColorField';
 export { EasingField, MiniCurve, type EasingFieldProps } from './EasingField';
 export { FontField, type FontFieldProps, type FontValue } from './FontField';
 export { SkinField, type SkinFieldProps } from './SkinField';
+export { SkinFace } from './SkinLibrary';
 export { AngleField, BooleanField, DurationField, EnumField, PatternField, SeedField, TextField, randomSeed, type EnumOption } from './fields';
 export { BlockListField, TextureField, type BlockListEntry } from './listFields';
 export { moveEntry } from './listOrder';

@@ -11,6 +11,7 @@ import { ModelToolEditor } from '../features/models/ModelToolEditor';
 import { ModelToolDialog } from '../features/models/ModelToolPanel';
 import { useModelTool } from '../features/models/modelTool';
 import { CoverExportDialog } from '../features/cover/CoverExportDialog';
+import { CinematicDialog } from '../features/cover/CinematicDialog';
 import { NewCoverDialog } from '../features/cover/NewCoverDialog';
 import { CommandPalette } from '../features/commands/CommandPalette';
 import { useShortcuts } from '../features/commands/useShortcuts';
@@ -174,6 +175,7 @@ export function App() {
           {dialog && (
             <ErrorBoundary scope={`dialog.${dialog}`} variant="overlay" onClose={closeDialog} resetKey={dialog}>
               {(dialog === 'newAnimation' || dialog === 'animationCanvas') && <CompositionDialog creating={dialog === 'newAnimation'} onClose={closeDialog} />}
+              {dialog === 'coverCinematic' && <CinematicDialog onClose={closeDialog} />}
               {dialog === 'newCover' && <NewCoverDialog onClose={closeDialog} />}
               {dialog === 'coverExport' && <CoverExportDialog onClose={closeDialog} />}
               {dialog === 'export' && <ExportDialog onClose={closeDialog} />}

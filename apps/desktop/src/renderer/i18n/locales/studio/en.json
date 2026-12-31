@@ -2420,6 +2420,58 @@
     }
   },
   "cover": {
+    "cinematic": {
+      "title": "Cinematic styles",
+      "hint": "Pick a style and a character. Lighting, camera and pose are set for you",
+      "steps": {
+        "style": "Style",
+        "cast": "Characters",
+        "scene": "Suggested scenes",
+        "backdrop": "Backdrop color",
+        "title": "Title"
+      },
+      "styles": {
+        "meadow": "Sunny meadow",
+        "cave": "Cave light",
+        "studio": "Studio backdrop"
+      },
+      "scenes": {
+        "hill": "Hillside",
+        "lake": "Lakeside",
+        "blossom": "Cherry grove",
+        "shaft": "Mine shaft",
+        "crystal": "Amethyst cave",
+        "lava": "Lava cave",
+        "sky": "Sky blue",
+        "coral": "Coral",
+        "lemon": "Lemon"
+      },
+      "person": "Character {{n}}",
+      "addPerson": "Add a character",
+      "removePerson": "Remove this character",
+      "pose": "Change pose",
+      "shot": "Try another layout",
+      "previous": "Previous layout",
+      "next": "Next layout",
+      "titleHint": "Optional",
+      "format": "Aspect ratio",
+      "formats": {
+        "wide": "Wide 16:9",
+        "tall": "Vertical 9:16"
+      },
+      "preview": "Cover preview: {{style}}",
+      "high": "High quality",
+      "highTime": "High quality, about {{time}}",
+      "seconds_one": "{{count}} second",
+      "seconds_other": "{{count}} seconds",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "plain": "This computer's graphics card can't do high-quality rendering, so real-time quality was used.",
+      "offline": "Game assets aren't connected yet. Previewing with built-in textures.",
+      "connect": "Connect",
+      "edit": "Keep editing",
+      "export": "Export"
+    },
     "reference": {
       "title": "Compare",
       "choose": "Choose a local image to compare with this cover",

@@ -100,6 +100,8 @@ export interface EditorPrefs {
   guides: boolean;
   zoom: (typeof PREVIEW_ZOOMS)[number];
   hqPreview: boolean;
+  /** 上一次高质量封面每百万像素用了多少秒，用来估算下一次；没画过时是 null */
+  tracedCoverRate: number | null;
   muted: boolean;
   /** 空间音效（2026-11 反馈）：按原版的线性衰减和方位定位处理带声源位置的 cue；预览和导出共用。工程里也记一份 */
   spatialAudio: boolean;
@@ -117,6 +119,7 @@ export function defaultEditorPrefs(): EditorPrefs {
     guides: false,
     zoom: 'fit',
     hqPreview: false,
+    tracedCoverRate: null,
     muted: false,
     spatialAudio: false,
     showFrames: false,
@@ -133,6 +136,7 @@ export const EditorPrefsSchema = z.object({
   guides: z.boolean().catch(false),
   zoom: z.enum(PREVIEW_ZOOMS).catch('fit'),
   hqPreview: z.boolean().catch(false),
+  tracedCoverRate: z.number().positive().max(100_000).nullable().catch(null),
   muted: z.boolean().catch(false),
   spatialAudio: z.boolean().catch(false).default(false),
   showFrames: z.boolean().catch(false).default(false),
@@ -264,6 +268,7 @@ export const UiSettingsPatchSchema = z.strictObject({
       guides: z.boolean().optional(),
       zoom: z.enum(PREVIEW_ZOOMS).optional(),
       hqPreview: z.boolean().optional(),
+      tracedCoverRate: z.number().positive().max(100_000).nullable().optional(),
       muted: z.boolean().optional(),
       spatialAudio: z.boolean().optional(),
       showFrames: z.boolean().optional(),
