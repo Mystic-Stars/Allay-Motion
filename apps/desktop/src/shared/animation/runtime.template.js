@@ -30,7 +30,7 @@ function resolveAnimation(doc, values) {
       const keys = Object.keys(v);
       if (!keys.includes('source') || !keys.includes('model')) return p.default;
       if (v.source === 'default' && keys.length === 2) return v;
-      if (v.source === 'preset' && keys.length === 3 && keys.includes('texture') && typeof v.texture === 'string' && /^[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}$/.test(v.texture)) return v;
+      if (v.source === 'preset' && keys.length === 3 && keys.includes('texture') && typeof v.texture === 'string' && /^(?:[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}|minecraft:entity\/player\/(?:wide|slim)\/[a-z]{1,31})$/.test(v.texture)) return v;
       return v.source === 'user' && keys.length === 3 && keys.includes('id') && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) ? v : p.default;
     }
     return typeof v === 'string' && v !== '' ? v : p.default;
