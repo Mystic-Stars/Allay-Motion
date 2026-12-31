@@ -111,15 +111,15 @@
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle | null>;",
+          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle | null>;",
           "doc": "可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，\n不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图"
         },
         {
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle>;",
-          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean"
+          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle>;",
+          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean；color（#RRGGBB）是染色，草方块、树叶这些只染按群系着色的面，别的整块染"
         },
         {
           "name": "blockParticle",
@@ -1421,6 +1421,13 @@
           "optional": true,
           "signature": "face?: PlayerFace;",
           "doc": "会动的五官（pose.face）；没有身体网格时不起作用"
+        },
+        {
+          "name": "clean",
+          "kind": "property",
+          "optional": true,
+          "signature": "clean?: number;",
+          "doc": "皮肤的“净面”，0–1，默认 0：相近的颜色并成一种，五官、发际线和衣服的边界不动。只管皮肤，不管盔甲和物品"
         },
         {
           "name": "cape",

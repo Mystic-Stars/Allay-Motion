@@ -192,6 +192,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           {part('clean', look.clean && (
             <>
               {number('cleanAmount', look.clean.amount, { min: 0, max: 1, step: 0.01 }, (amount) => patch('clean', { amount }))}
+              {number('cleanSkin', look.clean.skin, { min: 0, max: 1, step: 0.01 }, (skin) => patch('clean', { skin }))}
               <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('cleanHint')}</p>
             </>
           ))}

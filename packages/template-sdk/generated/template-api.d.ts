@@ -140,9 +140,9 @@ export interface SetupContext {
      * 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，
      * 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图
      */
-    block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle | null>;
-    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean */
-    block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle>;
+    block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle | null>;
+    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean；color（#RRGGBB）是染色，草方块、树叶这些只染按群系着色的面，别的整块染 */
+    block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle>;
     /**
      * 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。
      * state 可以带方块状态。没有素材时是占位贴图
@@ -473,6 +473,8 @@ export interface PlayerOptions {
   bend?: boolean;
   /** 会动的五官（pose.face）；没有身体网格时不起作用 */
   face?: PlayerFace;
+  /** 皮肤的“净面”，0–1，默认 0：相近的颜色并成一种，五官、发际线和衣服的边界不动。只管皮肤，不管盔甲和物品 */
+  clean?: number;
   /** 披风（pose.cape）；穿着鞘翅时不画，和游戏一样 */
   cape?: PlayerCape;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */

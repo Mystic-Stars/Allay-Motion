@@ -7,6 +7,7 @@ import { markLayer } from './shaders/scene';
 import { blockRequiredTextures, FACES, getBlock, PLACEHOLDER_TEXTURE, resolveBlockFaces, tintRgb, type BakedQuad, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
 import type { BlockHandle, BlockInstances, BlockParticle, TextureSwaps } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { withBlockEntities } from './block-entities';
 import { bakedBlockQuads } from './block-object';
 import { textureRenderClass } from './structure-mesh';
 import { markPaintable } from './paint';
@@ -58,6 +59,16 @@ function faceColor(face: Face, tex: FaceTexture, shade: Readonly<Record<Face, nu
   return [srgbToLinear(k * tint[0]), srgbToLinear(k * tint[1]), srgbToLinear(k * tint[2])];
 }
 
+/** 图层的染色（线性空间，乘在贴图上）。方块有按群系着色的面时（草方块的草、树叶）只染那些面，没有时整块都染 */
+type Dye = readonly [number, number, number];
+const WHITE: Dye = [1, 1, 1];
+
+function parseDye(color: string | undefined): Dye | null {
+  if (color === undefined) return null;
+  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('color must be #RRGGBB');
+  return [1, 3, 5].map((i) => srgbToLinear(Number.parseInt(color.slice(i, i + 2), 16) / 255)) as unknown as Dye;
+}
+
 interface Group {
   face: Face;
   tex: FaceTexture;
@@ -65,16 +76,18 @@ interface Group {
 }
 
 /** 立方体几何：每个面一个材质组（同一张贴图的面共用一个材质下标） */
-function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null): THREE.BufferGeometry {
+function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null, dye: Dye | null): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
   const shades: number[] = [];
   const index: number[] = [];
   const g = new THREE.BufferGeometry();
+  const partly = groups.some((grp) => grp.tex.tint);
   groups.forEach((grp, i) => {
     const base = pos.length / 3;
-    const c = faceColor(grp.face, grp.tex, shade);
+    const d = dye && (!partly || grp.tex.tint) ? dye : WHITE;
+    const c = faceColor(grp.face, grp.tex, shade).map((v, k) => v * d[k]!);
     FACE_QUADS[grp.face].forEach((p, k) => {
       pos.push(p[0], p[1], p[2]);
       uv.push(QUAD_UV[k * 2]!, QUAD_UV[k * 2 + 1]!);
@@ -151,13 +164,14 @@ interface BlockParts {
 }
 
 /** 带元素的方块模型的几何：面按贴图分组，坐标挪到中心在原点（同 items.ts 的 buildElementsObject） */
-function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null): THREE.BufferGeometry {
+function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null, dye: Dye | null): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
   const shades: number[] = [];
   const index: number[] = [];
   const g = new THREE.BufferGeometry();
+  const partly = quads.some((q) => q.tint);
   textureIds.forEach((key, gi) => {
     const start = index.length;
     for (const q of quads) {
@@ -165,7 +179,8 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
       const base = pos.length / 3;
       const k = shade && q.shade ? shade[q.dir] : 1;
       const t = q.tint ?? [1, 1, 1];
-      const c = [srgbToLinear(k * t[0]), srgbToLinear(k * t[1]), srgbToLinear(k * t[2])] as const;
+      const d = dye && (!partly || q.tint) ? dye : WHITE;
+      const c = [srgbToLinear(k * t[0]) * d[0], srgbToLinear(k * t[1]) * d[1], srgbToLinear(k * t[2]) * d[2]] as const;
       for (let i = 0; i < 4; i++) {
         pos.push(q.pos[i * 3]! - 0.5, q.pos[i * 3 + 1]! - 0.5, q.pos[i * 3 + 2]! - 0.5);
         uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
@@ -187,10 +202,11 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
 
 /**
  * 不在方块目录里的方块（docs/03-assets.md 3.7.2）：按资源栈里的方块状态取默认状态的模型（宿主烘焙，资源种类 block-model）。
- * 模型画不出面（方块实体：箱子、旗帜、床、头颅这些，或资源栈里没有）时为 null，调用方画占位
+ * 模型画不出面（资源栈里没有，或者游戏另外用代码画）时为 null，调用方画占位
  */
-async function loadModelParts(resources: EngineResources, id: string, shading: boolean, warn: Warn): Promise<BlockParts | null> {
-  const baked = await resources.blockModel(id).catch(() => null);
+async function loadModelParts(resources: EngineResources, id: string, shading: boolean, warn: Warn, dye: Dye | null): Promise<BlockParts | null> {
+  // 箱子、潜影盒这些由实体模型画的，和结构里一样换成实体模型摊成的面
+  const [baked] = withBlockEntities([await resources.blockModel(id).catch(() => null)]);
   if (!baked || baked.fallback === 'placeholder') return null;
   const quads = bakedBlockQuads(baked);
   if (quads.length === 0) return null;
@@ -204,8 +220,8 @@ async function loadModelParts(resources: EngineResources, id: string, shading: b
   // faceTexture：朝这个方向的第一个面的贴图，没有朝这个方向的面时用第一个面的
   const faceTextures = Object.fromEntries(FACES.map((face) => [face, textures.get((quads.find((q) => q.dir === face) ?? quads[0]!).texture)!.tex])) as Record<Face, THREE.Texture>;
   return {
-    geometry: (on = shading) => buildQuadGeometry(quads, textureIds, on ? FACE_SHADE : null),
-    guiGeometry: () => buildQuadGeometry(quads, textureIds, GUI_FACE_SHADE),
+    geometry: (on = shading) => buildQuadGeometry(quads, textureIds, on ? FACE_SHADE : null, dye),
+    guiGeometry: () => buildQuadGeometry(quads, textureIds, GUI_FACE_SHADE, dye),
     textures,
     textureIds,
     render: 'opaque',
@@ -213,13 +229,13 @@ async function loadModelParts(resources: EngineResources, id: string, shading: b
   };
 }
 
-async function loadParts(resources: EngineResources, id: string, shading: boolean, warn: Warn): Promise<BlockParts> {
+async function loadParts(resources: EngineResources, id: string, shading: boolean, warn: Warn, dye: Dye | null = null): Promise<BlockParts> {
   const def = getBlock(id);
   let faces: ResolvedBlockFaces;
   if (def) {
     faces = resolveBlockFaces(def);
   } else {
-    const model = await loadModelParts(resources, id, shading, warn);
+    const model = await loadModelParts(resources, id, shading, warn, dye);
     if (model) return model;
     warn(`block ${id} is not in the block catalog; a placeholder is used`);
     const missing: FaceTexture = { texture: PLACEHOLDER_TEXTURE };
@@ -237,8 +253,8 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
   const textureIds = [...textures.keys()];
   const faceTextures = Object.fromEntries(FACES.map((face) => [face, textures.get(faces.faces[face].texture)!.tex])) as Record<Face, THREE.Texture>;
   return {
-    geometry: (on = shading) => buildCubeGeometry(groups, textureIds, on ? FACE_SHADE : null),
-    guiGeometry: () => buildCubeGeometry(groups, textureIds, GUI_FACE_SHADE),
+    geometry: (on = shading) => buildCubeGeometry(groups, textureIds, on ? FACE_SHADE : null, dye),
+    guiGeometry: () => buildCubeGeometry(groups, textureIds, GUI_FACE_SHADE, dye),
     textures,
     textureIds,
     render: faces.render,
@@ -280,14 +296,14 @@ export async function texturesPresent(resources: EngineResources, ids: readonly 
 }
 
 /** ctx.resources.block(id, { shading, optional })（04-templates.md 4.5） */
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }, warn: Warn): Promise<BlockHandle | null>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number } | undefined, warn: Warn): Promise<BlockHandle>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number } | undefined, warn: Warn): Promise<BlockHandle | null> {
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number; color?: string }, warn: Warn): Promise<BlockHandle | null>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number; color?: string } | undefined, warn: Warn): Promise<BlockHandle>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number; color?: string } | undefined, warn: Warn): Promise<BlockHandle | null> {
   if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid block id');
   resources = resources.withTextures(opts?.textures).withClean(opts?.clean);
   // 可选：方块目录里没有、或者它要的贴图（按方块目录）在资源栈里不全时返回 null，不记警告
   if (opts?.optional === true && !(await texturesPresent(resources, blockRequiredTextures(id), warn))) return null;
-  const parts = await loadParts(resources, id, opts?.shading !== false, warn);
+  const parts = await loadParts(resources, id, opts?.shading !== false, warn, parseDye(opts?.color));
   return {
     single() {
       return markLayer(new THREE.Mesh(parts.geometry(), partMaterials(parts, false)), 'terrain', id);

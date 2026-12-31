@@ -1148,10 +1148,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       },
     };
   }
-  /** 所在场景的“净面”（look.clean）：方块和结构的贴图压掉多少碎噪点。只在装载时读，不能打关键帧 */
-  function cleanOf(def) {
+  /** 所在场景的“净面”（look.clean）：方块和结构的贴图压掉多少碎噪点，skin 是人物皮肤的。只在装载时读，不能打关键帧 */
+  function cleanOf(def, skin = false) {
     const box = doc.layers.find((d) => d.id === containerOf(def));
-    return box && box.look && box.look.clean ? box.look.clean.amount : 0;
+    return box && box.look && box.look.clean ? box.look.clean[skin ? 'skin' : 'amount'] : 0;
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
@@ -1557,7 +1557,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const { blink, ...looks } = (player && def.expression) || { brows: false };
     const face = player && (def.expression || FACE.some((p) => tracks[p].motions)) ? {} : null;
     const blinkSeed = blink ? (blink.seed !== undefined ? blink.seed : mix(0, ...[...def.id].map((c) => c.charCodeAt(0)))) : 0;
-    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(player ? { clean: cleanOf(def, true) } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
@@ -3544,8 +3544,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       setOpacity = (o) => text.setOpacity(o);
     } else {
       const lit = { shading: !(stage && stage.lit) };
-      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures, clean: cleanOf(def) })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
-      holder.add(paintable(def, dye(def, object)));
+      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures, clean: cleanOf(def), ...(typeof def.color === 'string' ? { color: def.color } : {}) })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
+      holder.add(paintable(def, def.type === 'block' ? object : dye(def, object)));
       if (stage) present = presenter(def, null, stage, tracks, holder);
       else {
         const mats = ownMaterials(object);
@@ -3858,10 +3858,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
       const unflipped = new THREE.Matrix4();
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures, clean: cleanOf(def) })).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures, clean: cleanOf(def), ...(typeof def.color === 'string' ? { color: def.color } : {}) })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
-        holder.add(dye(def, inst.object));
+        holder.add(inst.object);
         if (!stage) orderLayer(holder, index, false);
         holder.userData.layer = def.id;
         destination.add(holder);
