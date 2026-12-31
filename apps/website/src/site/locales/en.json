@@ -5,6 +5,7 @@
   },
   "nav": {
     "top": "Back to top",
+    "download": "Download",
     "timeline": "Page timeline navigation",
     "intro": "Intro",
     "workflow": "Workflow",
@@ -18,14 +19,24 @@
     "light": "Switch to light theme",
     "dark": "Switch to dark theme"
   },
+  "download": {
+    "choose": "Choose a platform",
+    "windows": "Windows x64",
+    "apple": "macOS · Apple silicon",
+    "intel": "macOS · Intel",
+    "from": "{{source}} download",
+    "direct": "Download for {{platform}} from {{source}}",
+    "quark": "Quark Drive",
+    "chipHint": "On a Mac, open the Apple menu and choose About This Mac to check your chip or processor.",
+    "close": "Close download options"
+  },
   "hero": {
     "eyebrow": "Transitions for Minecraft video creators",
     "line1": "Make every cut",
     "line2": "feel like it happened ",
     "line3": "in-game.",
     "lead": "{{name}} is a desktop app: pick a template, tune a few parameters, preview live at 60 fps, and export transparent clips ready to drop onto your timeline.",
-    "primary": "Get it on GitHub",
-    "secondary": "Try the live workbench",
+    "secondary": "Try it live",
     "factsLabel": "Key facts",
     "facts": [
       "Free & open source",
@@ -112,7 +123,7 @@
       "folder": "Revealing folders in your OS file manager"
     },
     "desktopOnlyHint": "requires local disk access in the desktop app.",
-    "getDesktop": "Get desktop app",
+    "getDesktop": "Download desktop app",
     "dismiss": "Dismiss notice",
     "exportDoneTitle": "Rehearsed all {{frames}} frames",
     "exportDone": "The simulator finished rendering \"{{format}}\" with {{mascot}}. The desktop app can save the result locally using its built-in FFmpeg.",

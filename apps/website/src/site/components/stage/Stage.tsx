@@ -7,13 +7,15 @@ import type { AllayProgressPhase } from '@allay/mascot';
 import { localize, type ParamValues } from '@allay/template-sdk';
 import { buttonVariants } from '@allay/ui/components/button';
 import { Tabs, TabsList, TabsTrigger } from '@allay/ui/components/tabs';
-import { ArrowDown, GithubLogo, Sparkle } from '@phosphor-icons/react';
+import { ArrowDown, CaretDown, DownloadSimple, GithubLogo, Sparkle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { defaultCutTime, defaultDuration, showcaseEntries } from '../../../host/templates';
-import { REPO_URL, SECTION } from '../../links';
+import { VERSION } from '../../downloads';
+import { SECTION } from '../../links';
 import { clamp01, easeInOutCubic, lerp, onFrame, spring, track } from '../../motion/frame';
 import { usePrefs } from '../../prefs';
+import { DownloadLink, QuarkLink, usePlatform } from '../Downloads';
 import { LiveViewer, type LiveViewerControl } from '../LiveViewer';
 import { ExportPanel, TunePanel, type TuneValues } from './panels';
 
@@ -124,42 +126,37 @@ function useStoryPlayer(active: boolean, total: number, barRef: RefObject<HTMLEl
 }
 
 /** 微磁吸主操作按钮：指针靠近时轻微跟手，离开时弹性复位 */
-function MagneticAnchor({ href, testId, children }: { href: string; testId?: string; children: ReactNode }) {
+function MagneticDownload() {
   const { reducedMotion } = usePrefs();
-  const ref = useRef<HTMLAnchorElement>(null);
+  const { t } = useTranslation();
 
-  const onMove = (e: PointerEvent<HTMLAnchorElement>) => {
+  const onMove = (e: PointerEvent<HTMLSpanElement>) => {
     if (reducedMotion || e.pointerType === 'touch') return;
-    const el = ref.current;
-    if (!el) return;
+    const el = e.currentTarget;
     const r = el.getBoundingClientRect();
     const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 5.5;
     const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 4;
     el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
   };
 
-  const onLeave = () => {
-    if (ref.current) ref.current.style.transform = '';
-  };
-
   return (
-    <a
-      ref={ref}
-      href={href}
-      target="_blank"
-      rel="noreferrer noopener"
+    <span
       onPointerMove={onMove}
-      onPointerLeave={onLeave}
-      className={`${buttonVariants({ size: 'lg' })} transition-transform duration-200 ease-out`}
-      data-testid={testId}
+      onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+      className="inline-flex transition-transform duration-200 ease-out"
     >
-      {children}
-    </a>
+      <DownloadLink source="GitHub" className={buttonVariants({ size: 'lg', className: 'min-h-10 sm:px-5' })} testId="cta-github">
+        <GithubLogo size={17} weight="fill" />
+        <span className="sm:hidden">GitHub</span>
+        <span className="hidden sm:inline">{t('site.download.from', { source: 'GitHub' })}</span>
+      </DownloadLink>
+    </span>
   );
 }
 
 function HeroCopy({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
+  const platform = usePlatform();
   const name = t('brand.name');
   return (
     <div className="intro">
@@ -190,18 +187,30 @@ function HeroCopy({ compact = false }: { compact?: boolean }) {
         {t('site.hero.lead', { name })}
       </p>
 
-      <div className="intro-fade mt-8 flex flex-wrap items-center gap-3" style={{ '--i': 2 } as CSSProperties}>
-        <MagneticAnchor href={REPO_URL} testId="cta-github">
-          <GithubLogo size={16} weight="fill" />
-          {t('site.hero.primary')}
-        </MagneticAnchor>
-        <a href={`#${SECTION.try}`} className={buttonVariants({ variant: 'secondary', size: 'lg' })} data-testid="cta-try">
-          {t('site.hero.secondary')}
-          <ArrowDown size={14} />
-        </a>
+      <div className="intro-fade mt-7 w-fit max-w-full [&_button]:pointer-events-auto" style={{ '--i': 2 } as CSSProperties}>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <MagneticDownload />
+          <DownloadLink source="GitCode" className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'min-h-10 sm:px-4' })} testId="cta-gitcode">
+            <DownloadSimple size={17} />
+            <span className="sm:hidden">GitCode</span>
+            <span className="hidden sm:inline">{t('site.download.from', { source: 'GitCode' })}</span>
+          </DownloadLink>
+          <QuarkLink className="link-focus inline-flex min-h-10 items-center gap-1 rounded-md px-1 text-sm font-medium hover:text-primary-text sm:px-2" />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-5 text-[13px]">
+          <DownloadLink className="link-focus inline-flex min-h-8 items-center gap-1.5 rounded text-fg-muted hover:text-foreground" testId="cta-platform">
+            <span>{platform ? t(`site.download.${platform}`) : t('site.download.choose')}</span>
+            <span className="t-tab text-fg-subtle">· v{VERSION}</span>
+            <CaretDown size={13} />
+          </DownloadLink>
+          <a href={`#${SECTION.try}`} className="link-focus inline-flex min-h-8 items-center gap-1 rounded font-medium text-primary-text hover:underline" data-testid="cta-try">
+            {t('site.hero.secondary')}
+            <ArrowDown size={14} />
+          </a>
+        </div>
       </div>
 
-      <ul className={`intro-fade mt-7 flex flex-wrap gap-x-5 gap-y-2 ${compact ? '' : 'lg:max-w-[38vw]'}`} style={{ '--i': 3 } as CSSProperties} aria-label={t('site.hero.factsLabel')}>
+      <ul className={`intro-fade mt-4 flex flex-wrap gap-x-5 gap-y-2 ${compact ? '' : 'lg:max-w-[38vw]'}`} style={{ '--i': 3 } as CSSProperties} aria-label={t('site.hero.factsLabel')}>
         {(t('site.hero.facts', { returnObjects: true }) as string[]).map((f) => (
           <li key={f} className="t-mono flex items-center gap-2 text-[11px] text-fg-subtle">
             <span className="size-1 rounded-full bg-primary" aria-hidden="true" />

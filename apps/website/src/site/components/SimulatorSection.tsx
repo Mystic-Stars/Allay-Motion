@@ -4,15 +4,16 @@
 import { AllayLoader } from '@allay/mascot';
 import { localize } from '@allay/template-sdk';
 import { Button, buttonVariants } from '@allay/ui/components/button';
-import { ArrowSquareOut, Monitor, X } from '@phosphor-icons/react';
+import { DownloadSimple, Monitor, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FromSimulatorSchema, readMessage, type DesktopOnlyFeature, type ToSimulator } from '../../host/bridge';
 import { mcTextureUrl } from '../../host/mc-pack';
 import { showcaseEntries } from '../../host/templates';
-import { REPO_URL, SECTION, SITE_EXPORT_FORMATS, TEMPLATE_ICON_IDS } from '../links';
+import { SECTION, SITE_EXPORT_FORMATS, TEMPLATE_ICON_IDS } from '../links';
 import { useReveal } from '../motion/interactions';
 import { setLanguage, setTheme, usePrefs } from '../prefs';
+import { DownloadLink } from './Downloads';
 import { LiveViewer } from './LiveViewer';
 
 const LOGICAL_W = 1280;
@@ -252,9 +253,9 @@ function SimulatorWindow() {
                   <span className="font-medium">{t(`site.sim.desktopOnly.${notice.feature}`)}</span>{' '}
                   <span className="text-fg-muted">{t('site.sim.desktopOnlyHint')}</span>
                 </span>
-                <a href={REPO_URL} target="_blank" rel="noreferrer noopener" className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'shrink-0' })}>
+                <DownloadLink source="GitHub" className={buttonVariants({ variant: 'secondary', size: 'lg' })}>
                   {t('site.sim.getDesktop')}
-                </a>
+                </DownloadLink>
                 <Button variant="ghost" size="icon-sm" aria-label={t('site.sim.dismiss')} onClick={() => setNotice(null)}>
                   <X size={14} />
                 </Button>
@@ -273,10 +274,10 @@ function SimulatorWindow() {
                   <Button variant="ghost" size="lg" onClick={() => setNotice(null)}>
                     {t('site.sim.keepTrying')}
                   </Button>
-                  <a href={REPO_URL} target="_blank" rel="noreferrer noopener" className={buttonVariants({ size: 'lg' })}>
+                  <DownloadLink source="GitHub" className={buttonVariants({ size: 'lg' })}>
                     {t('site.sim.getDesktop')}
-                    <ArrowSquareOut size={16} />
-                  </a>
+                    <DownloadSimple size={16} />
+                  </DownloadLink>
                 </div>
               </div>
             </div>

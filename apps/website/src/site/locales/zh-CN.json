@@ -5,6 +5,7 @@
   },
   "nav": {
     "top": "回到页首",
+    "download": "下载",
     "timeline": "页面时间轴导航",
     "intro": "开场",
     "workflow": "工作流",
@@ -18,13 +19,23 @@
     "light": "切换到浅色主题",
     "dark": "切换到深色主题"
   },
+  "download": {
+    "choose": "选择系统",
+    "windows": "Windows x64",
+    "apple": "macOS · Apple 芯片",
+    "intel": "macOS · Intel",
+    "from": "{{source}} 下载",
+    "direct": "从 {{source}} 下载 {{platform}} 版",
+    "quark": "夸克网盘",
+    "chipHint": "在 Mac 上打开苹果菜单，点「关于本机」查看芯片或处理器。",
+    "close": "关闭下载选项"
+  },
   "hero": {
     "eyebrow": "给 Minecraft 视频创作者的转场工具",
     "line1": "让每一次转场",
     "line2": "都像在游戏里",
     "line3": "发生。",
     "lead": "{{name}}是一个桌面应用：选一个模板，调几个参数，60 帧实时预览，导出带透明通道的成片，直接叠在剪辑轨道上。",
-    "primary": "在 GitHub 上获取",
     "secondary": "去试玩台亲手调",
     "factsLabel": "核心特点",
     "facts": [
@@ -112,7 +123,7 @@
       "folder": "在系统资源管理器中打开目录"
     },
     "desktopOnlyHint": "需要访问本机文件系统，请在桌面版中使用。",
-    "getDesktop": "获取桌面版",
+    "getDesktop": "下载桌面版",
     "dismiss": "关闭提示",
     "exportDoneTitle": "已完成 {{frames}} 帧逐帧渲染演练",
     "exportDone": "试玩台已按「{{format}}」跑完渲染与{{mascot}}送达流程。桌面版可以使用内置 FFmpeg 把结果保存到本机。",

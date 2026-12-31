@@ -1,12 +1,13 @@
 // 剪辑轨道时间轴顶栏 + 原生 View Transitions API 圆形光圈主题切换。
 import { AllayHead } from '@allay/mascot';
 import { Button, buttonVariants } from '@allay/ui/components/button';
-import { GithubLogo, Moon, Sun } from '@phosphor-icons/react';
+import { DownloadSimple, Moon, Sun } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { REPO_URL, SECTION } from '../links';
+import { SECTION } from '../links';
 import { clamp01, maxScroll, onFrame, onGeometryChange, spring, track, type Geometry } from '../motion/frame';
 import { setLanguage, setTheme, usePrefs } from '../prefs';
+import { DownloadLink } from './Downloads';
 
 const PX_PER_FRAME = 6;
 const FPS = 60;
@@ -215,16 +216,14 @@ export function Nav({ subpage = false }: { subpage?: boolean }) {
           >
             {prefs.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </Button>
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noreferrer noopener"
+          <DownloadLink
+            source="GitHub"
+            testId="nav-download"
             className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'ml-0.5 px-2.5 sm:px-3' })}
-            aria-label="GitHub"
           >
-            <GithubLogo size={15} weight="fill" />
-            <span className="hidden sm:inline">GitHub</span>
-          </a>
+            <DownloadSimple size={16} />
+            <span className="hidden sm:inline">{t('site.nav.download')}</span>
+          </DownloadLink>
         </div>
       </div>
     </header>

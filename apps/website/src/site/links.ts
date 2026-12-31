@@ -1,5 +1,9 @@
-// 官网上的外部链接（只有 GitHub）与页面结构常量。
-export const REPO_URL = 'https://github.com/Mystic-Stars/Allay-Motion';
+// 官网上的外部链接与页面结构常量。
+import { UPDATE_REPO } from '../../../desktop/src/shared/updates';
+
+export const REPO_URL = `https://github.com/${UPDATE_REPO}`;
+export const GITCODE_URL = `https://gitcode.com/${UPDATE_REPO}`;
+export const QUARK_URL = 'https://pan.quark.cn/s/0274792f3a3e';
 export const LICENSE_NAME = 'GPL-3.0';
 
 export interface Developer {

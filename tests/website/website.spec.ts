@@ -10,6 +10,9 @@ const ROOT = resolve(import.meta.dirname, '../..');
 const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
 const SITE = 'http://localhost:4180/';
 const SHOWCASE_COUNT = 8;
+const desktop = createRequire(import.meta.url)('../../apps/desktop/package.json') as { version: string };
+const installers = ['x64-setup.exe', 'arm64.dmg', 'x64.dmg'].map((suffix) =>
+  `Mystic-Stars/Allay-Motion/releases/download/v${desktop.version}/Allay-Motion-${desktop.version}-${suffix}`);
 
 const DISCLAIMER_EN = 'NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.';
 const DISCLAIMER_ZH = '本软件不是 Minecraft 官方产品，未经 Mojang 或 Microsoft 批准，也与它们无关。';
@@ -84,6 +87,60 @@ test('T-WEB-1 页面加载：时间轴导航、3D 世界、首屏实时舞台与
   }
   expect(s.errors).toEqual([]);
   expect(await externalRequests(s.app)).toEqual([]);
+});
+
+test('T-WEB-DOWNLOAD 首屏可选三个安装包、两个下载源和夸克', async () => {
+  const { page } = s;
+  const quark = 'https://pan.quark.cn/s/0274792f3a3e';
+  await expect(page.getByTestId('cta-quark')).toHaveAttribute('href', quark);
+  await page.getByTestId('cta-platform').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  for (const path of installers) {
+    for (const host of ['github.com', 'gitcode.com']) {
+      await expect(dialog.locator(`a[href="https://${host}/${path}"]`)).toBeVisible();
+    }
+  }
+  await expect(dialog.getByTestId('cta-quark')).toHaveAttribute('href', quark);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('cta-repo')).toHaveAttribute('href', 'https://github.com/Mystic-Stars/Allay-Motion');
+  expect(await externalRequests(s.app)).toEqual([]);
+});
+
+test('T-WEB-DOWNLOAD 窄屏上首屏和顶栏匹配芯片，无法识别时点下载选择系统', async () => {
+  const trial = await launch(390);
+  try {
+    const { page } = trial;
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 0 });
+      Object.defineProperty(navigator, 'userAgentData', {
+        value: location.search === '?apple' ? {
+          platform: 'macOS',
+          getHighEntropyValues: async () => ({ architecture: 'arm', bitness: '64' }),
+        } : undefined,
+      });
+    });
+    await page.goto(SITE + '?apple');
+    const apple = installers.find((path) => path.endsWith('-arm64.dmg'))!;
+    await expect(page.getByTestId('cta-github')).toHaveAttribute('href', `https://github.com/${apple}`);
+    await expect(page.getByTestId('nav-download')).toHaveAttribute('href', `https://github.com/${apple}`);
+    await expect(page.getByTestId('cta-gitcode')).toHaveAttribute('href', `https://gitcode.com/${apple}`);
+    await page.goto(SITE);
+    await page.getByTestId('cta-gitcode').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    for (const path of installers) {
+      await expect(dialog.locator(`a[href="https://gitcode.com/${path}"]`)).toBeVisible();
+    }
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await externalRequests(trial.app)).toEqual([]);
+    expect(trial.errors).toEqual([]);
+  } finally {
+    await closeSession(trial);
+  }
 });
 
 test('T-WEB-2 交互链路：首屏与分镜切换、1:1 真实桌面编辑器试玩台就绪与选模板联动、特性卡交互正常', async () => {
