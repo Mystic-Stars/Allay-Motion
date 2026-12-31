@@ -35,6 +35,7 @@ export interface CinematicSpec {
 
 type Pose = Partial<Record<AnimProp, number>>;
 type Label = (key: string) => string;
+const rad = (d: number) => (d * Math.PI) / 180;
 const UNIT = 100;
 /** 人物高 1.875 格，图层原点在正中 */
 const TALL = 1.875;
@@ -57,10 +58,10 @@ interface Shot {
   pitch: number;
   roll: number;
   fov: number;
-  /** 画面里要装下的高度：从脚往上量的下沿和上沿（格），和左右各留多少 */
-  low: number;
-  high: number;
-  side: number;
+  /** 人物（几个人时是整组）占画面高度的比例；有标题时让出标题那一条 */
+  fill: number;
+  /** 近景从脚往上多高处截断（格） */
+  cut?: number;
   /** 人物在画面里偏左（负）偏右多少，画宽的比例；竖版居中 */
   shift: number;
   /** 三套姿势，每套按角色顺序取 */
@@ -72,40 +73,64 @@ interface Shot {
 
 const SHOTS: Record<CinematicStyle, readonly Shot[]> = {
   meadow: [
-    { yaw: -16, pitch: 5, roll: -7, fov: 40, low: -0.35, high: 3.1, side: 0.95, shift: 0.1, turn: -10, poses: [[RUN, LEAP, STRIDE, RUN], [STRIDE, RUN, HAIL, STRIDE], [LEAP, RUN, LEAP, STRIDE]] },
-    { yaw: 20, pitch: -5, roll: 0, fov: 34, low: -0.8, high: 3.5, side: 1.15, shift: -0.2, turn: 12, poses: [[HAIL, RELAX, HIPS, OPEN], [OPEN, HAIL, RELAX, HIPS], [HIPS, OPEN, HAIL, RELAX]] },
-    { yaw: 10, pitch: -2, roll: 3, fov: 30, low: 0.62, high: 2.75, side: 0.55, shift: 0.14, turn: -8, poses: [[RELAX, HIPS, LOOK, OPEN], [HIPS, RELAX, OPEN, LOOK], [LOOK, OPEN, RELAX, HIPS]] },
-    { yaw: -30, pitch: 11, roll: 5, fov: 44, low: -0.15, high: 3.7, side: 1.0, shift: -0.12, lift: 0.55, turn: 14, poses: [[LEAP, LEAP, RUN, LEAP], [RUN, LEAP, LEAP, RUN], [OPEN, LEAP, OPEN, LEAP]] },
+    { yaw: -16, pitch: 5, roll: -7, fov: 40, fill: 0.66, shift: 0.1, turn: -10, poses: [[RUN, LEAP, STRIDE, RUN], [STRIDE, RUN, HAIL, STRIDE], [LEAP, RUN, LEAP, STRIDE]] },
+    { yaw: 20, pitch: -5, roll: 0, fov: 34, fill: 0.6, shift: -0.2, turn: 12, poses: [[HAIL, RELAX, HIPS, OPEN], [OPEN, HAIL, RELAX, HIPS], [HIPS, OPEN, HAIL, RELAX]] },
+    { yaw: 10, pitch: -2, roll: 3, fov: 30, fill: 0.8, cut: 0.62, shift: 0.14, turn: -8, poses: [[RELAX, HIPS, LOOK, OPEN], [HIPS, RELAX, OPEN, LOOK], [LOOK, OPEN, RELAX, HIPS]] },
+    { yaw: -30, pitch: 11, roll: 5, fov: 44, fill: 0.62, shift: -0.12, lift: 0.55, turn: 14, poses: [[LEAP, LEAP, RUN, LEAP], [RUN, LEAP, LEAP, RUN], [OPEN, LEAP, OPEN, LEAP]] },
   ],
   cave: [
-    { yaw: -14, pitch: 6, roll: -3, fov: 42, low: -0.3, high: 3.0, side: 0.95, shift: 0.14, turn: -6, poses: [[HOIST, CARRY, LOOK, OPEN], [CARRY, HOIST, OPEN, LOOK], [LOOK, CARRY, HOIST, OPEN]] },
-    { yaw: 16, pitch: -3, roll: 0, fov: 38, low: -0.7, high: 3.3, side: 1.1, shift: -0.18, turn: 10, poses: [[LOOK, HOIST, CARRY, STRIDE], [STRIDE, LOOK, HOIST, CARRY], [OPEN, STRIDE, LOOK, HOIST]] },
-    { yaw: 8, pitch: 1, roll: 2, fov: 30, low: 0.6, high: 2.7, side: 0.6, shift: 0.14, turn: -10, poses: [[CARRY, LOOK, OPEN, CARRY], [HOIST, CARRY, LOOK, OPEN], [LOOK, CARRY, OPEN, LOOK]] },
-    { yaw: -8, pitch: 10, roll: 5, fov: 48, low: -0.4, high: 3.3, side: 1.1, shift: -0.1, turn: 8, poses: [[RUN, HOIST, STRIDE, LOOK], [STRIDE, RUN, HOIST, LOOK], [HOIST, RUN, LOOK, STRIDE]] },
+    { yaw: -14, pitch: 6, roll: -3, fov: 42, fill: 0.68, shift: 0.14, turn: -6, poses: [[HOIST, CARRY, LOOK, OPEN], [CARRY, HOIST, OPEN, LOOK], [LOOK, CARRY, HOIST, OPEN]] },
+    { yaw: 16, pitch: -3, roll: 0, fov: 38, fill: 0.62, shift: -0.18, turn: 10, poses: [[LOOK, HOIST, CARRY, STRIDE], [STRIDE, LOOK, HOIST, CARRY], [OPEN, STRIDE, LOOK, HOIST]] },
+    { yaw: 8, pitch: 1, roll: 2, fov: 30, fill: 0.82, cut: 0.6, shift: 0.14, turn: -10, poses: [[CARRY, LOOK, OPEN, CARRY], [HOIST, CARRY, LOOK, OPEN], [LOOK, CARRY, OPEN, LOOK]] },
+    { yaw: -8, pitch: 10, roll: 5, fov: 48, fill: 0.66, shift: -0.1, turn: 8, poses: [[RUN, HOIST, STRIDE, LOOK], [STRIDE, RUN, HOIST, LOOK], [HOIST, RUN, LOOK, STRIDE]] },
   ],
   studio: [
-    { yaw: 0, pitch: -3, roll: 0, fov: 22, low: -0.4, high: 2.65, side: 0.42, shift: 0, turn: 0, poses: [[HIPS, RELAX, HAIL, STRIDE], [RELAX, HIPS, OPEN, HAIL], [HAIL, OPEN, RELAX, HIPS]] },
-    { yaw: 0, pitch: 4, roll: -5, fov: 32, low: -0.35, high: 2.75, side: 0.62, shift: 0.14, lift: 0.4, turn: -14, poses: [[LEAP, RUN, LEAP, RUN], [RUN, LEAP, RUN, LEAP], [OPEN, LEAP, RUN, LEAP]] },
-    { yaw: 0, pitch: -1, roll: 0, fov: 22, low: 0.75, high: 2.7, side: 0.5, shift: -0.2, turn: 12, poses: [[RELAX, HIPS, LOOK, OPEN], [HIPS, LOOK, RELAX, OPEN], [LOOK, RELAX, HIPS, OPEN]] },
-    { yaw: 0, pitch: -14, roll: 0, fov: 28, low: -0.45, high: 2.4, side: 0.55, shift: 0, turn: 0, poses: [[STRIDE, STRIDE, RELAX, STRIDE], [OPEN, HAIL, HIPS, RELAX], [HAIL, STRIDE, HAIL, STRIDE]] },
+    { yaw: 0, pitch: -3, roll: 0, fov: 22, fill: 0.72, shift: 0, turn: 0, poses: [[HIPS, RELAX, HAIL, STRIDE], [RELAX, HIPS, OPEN, HAIL], [HAIL, OPEN, RELAX, HIPS]] },
+    { yaw: 0, pitch: 4, roll: -5, fov: 32, fill: 0.64, shift: 0.14, lift: 0.4, turn: -14, poses: [[LEAP, RUN, LEAP, RUN], [RUN, LEAP, RUN, LEAP], [OPEN, LEAP, RUN, LEAP]] },
+    { yaw: 0, pitch: -1, roll: 0, fov: 22, fill: 0.8, cut: 0.75, shift: -0.2, turn: 12, poses: [[RELAX, HIPS, LOOK, OPEN], [HIPS, LOOK, RELAX, OPEN], [LOOK, RELAX, HIPS, OPEN]] },
+    { yaw: 0, pitch: -14, roll: 0, fov: 28, fill: 0.72, shift: 0, turn: 0, poses: [[STRIDE, STRIDE, RELAX, STRIDE], [OPEN, HAIL, HIPS, RELAX], [HAIL, STRIDE, HAIL, STRIDE]] },
   ],
 };
 
-/** 几个角色怎么站：[x, z]，第一个是主角。竖版收窄，前后错开 */
-const SPOTS: Record<'wide' | 'tall', readonly (readonly Point[])[]> = {
-  wide: [
-    [[0, 0, 0]],
-    [[-0.68, 0, 0.12], [0.72, 0, -0.18]],
-    [[0, 0, 0.35], [-1.25, 0, -0.15], [1.25, 0, -0.2]],
-    [[-0.62, 0, 0.3], [0.66, 0, 0.22], [-1.86, 0, -0.25], [1.9, 0, -0.3]],
-  ],
-  tall: [
-    [[0, 0, 0]],
-    [[-0.6, 0, 0.15], [0.62, 0, -0.2]],
-    [[0, 0, 0.4], [-1.02, 0, -0.35], [1.02, 0, -0.45]],
-    [[-0.5, 0, 0.45], [0.54, 0, 0.3], [-1.45, 0, -0.45], [1.5, 0, -0.55]],
-  ],
-};
+/** 一个角色连手带工具往画面左、右、上伸多远（格）。面朝镜头，自己的右手在画面左边 */
+interface Reach { left: number; right: number; top: number }
+const ARM = 0.7;
+function reachOf(pose: Pose): Reach {
+  const side = (z = 0) => Math.max(0.47, 0.35 + ARM * Math.abs(Math.sin(rad(z))) + 0.12 * Math.abs(Math.cos(rad(z))));
+  const top = (z = 0) => (Math.abs(z) > 90 ? 1.42 + ARM * Math.abs(Math.cos(rad(z))) + 0.12 : 0);
+  // 举着镐：手往侧前方伸，镐头再高出一截
+  if (pose === HOIST) return { left: 1.3, right: side(pose.leftArmZ), top: 2.5 };
+  return { left: side(pose.rightArmZ), right: side(pose.leftArmZ), top: Math.max(TALL, top(pose.rightArmZ), top(pose.leftArmZ)) };
+}
+
+/** 四个人横排时收一收手臂 */
+function ease(pose: Pose): Pose {
+  if (pose === HOIST) return CARRY;
+  const arm = (z = 0) => Math.sign(z) * (Math.abs(z) > 90 ? 150 : Math.min(Math.abs(z), 24));
+  return { ...pose, rightArmZ: arm(pose.rightArmZ), leftArmZ: arm(pose.leftArmZ) };
+}
+/** 竖版几个人并排时手臂贴身，人才能大；举起来会挤着脸，改成跑步的摆臂 */
+function tuck(pose: Pose): Pose {
+  if (pose === HOIST) return CARRY;
+  if (pose === HIPS) return LOOK;
+  const near = (z = 0) => Math.sign(z) * Math.min(Math.abs(z), 8);
+  const { rightArmX, rightElbow, leftArmX, leftElbow } = RUN;
+  return {
+    ...pose, rightArmZ: near(pose.rightArmZ), leftArmZ: near(pose.leftArmZ),
+    ...(Math.abs(pose.rightArmZ ?? 0) > 90 && { rightArmX, rightElbow, rightArmZ: 8 }),
+    ...(Math.abs(pose.leftArmZ ?? 0) > 90 && { leftArmX, leftElbow, leftArmZ: -8 }),
+  };
+}
+
+/** 站位：每排从左到右是第几个角色。竖版三四个人分两排，后排站高一级，脸从前排头顶露出来 */
+const ROWS = {
+  wide: [[[0]], [[0, 1]], [[1, 0, 2]], [[2, 0, 1, 3]]],
+  tall: [[[0]], [[0, 1]], [[0], [1, 2]], [[0, 1], [2, 3]]],
+} as const;
+const DEPTH = [0.2, 0, -0.2, -0.25];
+const BACK_ROW = { depth: -0.7, rise: [0, 0, 0.6, 1] } as const;
+/** 相邻两人的空隙：横版、竖版、竖版三人的后排（中间要露出主角的头） */
+const GAP = { wide: 0.1, tall: 0.02, split: 0.4 } as const;
 
 export interface Box { left: number; right: number; bottom: number; top: number }
 export interface CinematicFrame {
@@ -113,52 +138,138 @@ export interface CinematicFrame {
   /** 每个角色头中心的世界坐标（格） */
   heads: Point[];
   eye: Point;
-  /** 每张脸在画面上的框，画布坐标，原点在中心、y 朝上 */
+  /** 每个角色脚下的世界坐标（格），和沿画面横向的位置 */
+  feet: Point[];
+  across: number[];
+  poses: Pose[];
+  /** 这个姿势拿着工具好不好看：手在身前时工具会盖住胸口和脸 */
+  tools: boolean[];
+  /** 后排脚下的台子有多高，没有是 0 */
+  ledge: number;
+  /** 每张脸、每个人（连手带工具）在画面上的框，画布坐标，原点在中心、y 朝上 */
   faces: Box[];
+  bodies: Box[];
+  /** 每个人从脚到头顶在画面上多高 */
+  heights: number[];
+  title: Title | null;
+}
+interface Title { text: string; size: number; x: number; y: number; width: number; box: Box }
+
+type FrameSpec = Pick<CinematicSpec, 'style' | 'shot' | 'pose' | 'title'> & { cast: number };
+
+/** 先给标题留出头顶一条，再按人物的外框定镜头：横版竖版走同一条算法，脸和身体都不会被标题压住 */
+export function frameCinematic(spec: FrameSpec, output: FrameSize): CinematicFrame {
+  const shot = SHOTS[spec.style][spec.shot]!;
+  // 仰拍时镜头会碰到地面，放平一些再试
+  let best: ReturnType<typeof aim> | null = null;
+  // 竖版四个人分两排，仰拍后排会被前排挡住，俯拍又显得人小
+  const level = output.height > output.width && spec.cast > 3 ? Math.max(-2, Math.min(0, shot.pitch)) : shot.pitch;
+  for (const flat of [1, 0.6, 0.3, 0]) {
+    const next = aim(spec, shot, level * flat, output);
+    if (!best || next.miss < best.miss - 1) best = next;
+    if (best.miss < 4) break;
+  }
+  return best!.frame;
 }
 
-const rad = (d: number) => (d * Math.PI) / 180;
-
-/** 镜头退到人物都装得下为止，横版竖版走同一条算法，脸不会被裁掉 */
-export function frameCinematic(spec: Pick<CinematicSpec, 'style' | 'shot'> & { cast: number }, output: FrameSize): CinematicFrame {
+function aim(spec: FrameSpec, shot: Shot, pitch: number, output: FrameSize): { frame: CinematicFrame; miss: number } {
   const { width, height } = stageSize(output);
-  const shot = SHOTS[spec.style][spec.shot]!;
   const tall = height > width;
-  const spots = SPOTS[tall ? 'tall' : 'wide'][spec.cast - 1]!;
-  const lift = shot.lift ?? 0;
+  const n = spec.cast;
+  const crowd = tall && n > 1;
+  const [yaw, roll] = tall ? [shot.yaw * (n > 2 ? 0.4 : 0.7), shot.roll * (crowd ? 0.3 : 0.5)] : [shot.yaw, shot.roll];
   const half = Math.tan(rad(shot.fov) / 2);
   // 短边的视角固定，长边跟着画幅变
-  const vertical = tall ? Math.min(half * (height / width), Math.tan(rad(33))) : half;
-  const horizontal = vertical * (width / height);
-  const reach = Math.max(...spots.map(([x]) => Math.abs(x))) + 0.3 + shot.side;
-  const room = tall ? 1.25 : 1;
-  const [low, high] = [shot.low + lift, shot.high + lift];
-  const shift = tall ? 0 : shot.shift * (spec.cast > 2 ? 0.4 : 1);
-  // 人物偏到一边时另一边留白，装下的宽度按窄的那边算
-  const distance = Math.max(((high - low) / 2) * room / vertical, reach / (horizontal * (1 - 2 * Math.abs(shift)))) + 0.4;
-  const [y, p, r] = [rad(shot.yaw), rad(shot.pitch), rad(shot.roll)];
+  const vertical = tall ? Math.min(half * (height / width), Math.tan(rad(26))) : half;
+  const focal = height / 2 / vertical;
+  const [y, p, r] = [rad(yaw), rad(pitch), rad(roll)];
   const back: Point = [Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)];
   const right0: Point = [Math.cos(y), 0, -Math.sin(y)];
   const up0: Point = [Math.sin(y) * Math.sin(p), Math.cos(p), Math.cos(y) * Math.sin(p)];
   const spin = (a: number, b: number): Point => [0, 1, 2].map((i) => a * right0[i]! + b * up0[i]!) as Point;
   const right = spin(Math.cos(r), Math.sin(r)), up = spin(-Math.sin(r), Math.cos(r));
-  const aside = -shift * 2 * horizontal * distance;
-  const middle = (low + high) / 2;
-  const eye = [0, 1, 2].map((i) => (i === 1 ? middle : 0) + back[i]! * distance + right[i]! * aside) as Point;
-  // 仰拍时镜头不钻进地里
-  eye[1] = Math.max(0.3, eye[1]);
-  const reachOf = height / 2 / vertical;
-  const heads = spots.map(([x, , z]): Point => [x, lift * (x === 0 || spec.cast === 1 ? 1 : 0.8) + 1.64, z]);
+
+  const poses = Array.from({ length: n }, (_, i) => { const pose = shot.poses[spec.pose]![i]!; return crowd ? tuck(pose) : n > 3 ? ease(pose) : pose; });
+  const tools = shot.poses[spec.pose]!.slice(0, n).map((pose) => pose === HOIST || pose === CARRY);
+  const reaches = poses.map(reachOf);
+  const feet: Point[] = [], across: number[] = [];
+  const rows: readonly (readonly number[])[] = ROWS[tall ? 'tall' : 'wide'][n - 1]!;
+  const rise = BACK_ROW.rise[n - 1]!;
+  rows.forEach((row, line) => {
+    // 按各自伸出去的手依次排开，再整排居中
+    const gap = !tall ? GAP.wide : line && n === 3 ? GAP.split : GAP.tall;
+    let at = 0;
+    const spots = row.map((who, k) => {
+      if (k > 0) at += reaches[row[k - 1]!]!.right + gap + reaches[who]!.left;
+      return at;
+    });
+    const middle = (spots.at(-1)! + reaches[row.at(-1)!]!.right - reaches[row[0]!]!.left) / 2;
+    row.forEach((who, k) => {
+      const u = spots[k]! - middle, depth = line ? BACK_ROW.depth : n > 1 ? DEPTH[who]! : 0;
+      across[who] = u;
+      feet[who] = [u * right0[0] + depth * Math.sin(y), (shot.lift ?? 0) * (who && !line ? 0.8 : 1) + (line ? rise : 0), u * right0[2] + depth * Math.cos(y)];
+    });
+  });
+
+  const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const see = (eye: Point, at: Point) => {
+    const d: Point = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
+    const k = focal / Math.max(0.05, -dot(d, back));
+    return { x: dot(d, right) * k, y: dot(d, up) * k, k };
+  };
+  const span = (points: readonly { x: number; y: number }[]): Box => ({
+    left: Math.min(...points.map((q) => q.x)), right: Math.max(...points.map((q) => q.x)), bottom: Math.min(...points.map((q) => q.y)), top: Math.max(...points.map((q) => q.y)),
+  });
+  const body = (eye: Point, i: number, low: number) => {
+    const [x, base, z] = feet[i]!, { left, right: out, top } = reaches[i]!;
+    return span([-left, out].flatMap((u) => [low, top].map((h) => see(eye, [x + u * right0[0], base + h, z + u * right0[2]]))));
+  };
+
+  const title = setTitle(spec.title, output);
+  const margin = Math.min(width, height) * 0.055;
+  const ceiling = title ? title.box.bottom - margin * 0.4 : height / 2 - margin;
+  const fit = (low: number) => {
+    const floor = -height / 2 + (low ? 0 : height * (tall ? 0.07 : 0.05));
+    const room = ceiling - floor;
+    const [wide, high] = [width * (tall ? 0.99 : 0.9), Math.min(shot.fill * height, room)];
+    let distance = 7, a = 0, b = 0, off = 0;
+    let eye: Point = [0, 0, 0], box: Box = { left: 0, right: 0, bottom: 0, top: 0 };
+    for (let i = 0; i < 40; i++) {
+      const lift = 1 + back[1] * distance + right[1] * a + up[1] * b;
+      if (lift < 0.3) b += (0.3 - lift) / up[1];
+      eye = [0, 1, 2].map((k) => (k === 1 ? 1 : 0) + back[k]! * distance + right[k]! * a + up[k]! * b) as Point;
+      box = span(poses.map((_, who) => body(eye, who, low)).flatMap((q) => [{ x: q.left, y: q.bottom }, { x: q.right, y: q.top }]));
+      const [w, h] = [box.right - box.left, box.top - box.bottom];
+      const edge = Math.max(0, width * 0.47 - w / 2);
+      const goalX = tall ? 0 : Math.max(-edge, Math.min(edge, shot.shift * (n > 2 ? 0.3 : 1) * width));
+      const goalY = floor + h / 2 + (low ? 0 : (room - h) * 0.42);
+      off = (box.top + box.bottom) / 2 - goalY;
+      const k = focal / distance;
+      a += ((box.left + box.right) / 2 - goalX) / k;
+      b += off / k;
+      distance *= Math.max(w / wide, h / high);
+    }
+    return { eye, box, miss: Math.abs(off) };
+  };
+  // 近景人一多就宽得占满画面，剩下大片空着，改成全身
+  let shown = fit(shot.cut ?? 0);
+  if (shot.cut && shown.box.top - shown.box.bottom < Math.min(0.62 * height, ceiling + height / 2 - 1)) shown = fit(0);
+  const { eye, miss } = shown;
+
+  const heads = feet.map(([x, base, z]): Point => [x, base + 1.64, z]);
   const faces = heads.map((head) => {
-    const d = head.map((v, i) => v - eye[i]!);
-    const dot = (a: Point) => d[0]! * a[0] + d[1]! * a[1] + d[2]! * a[2];
-    const k = reachOf / -dot(back), size = 0.34 * k, x = dot(right) * k, top = dot(up) * k;
+    const { x, y: top, k } = see(eye, head), size = 0.32 * k;
     return { left: x - size, right: x + size, bottom: top - size, top: top + size };
   });
-  const fov = (Math.atan(vertical) * 360) / Math.PI;
   return {
-    camera: { x: eye[0] * UNIT, y: eye[1] * UNIT, z: eye[2] * UNIT - reachOf, pitch: shot.pitch, yaw: shot.yaw, roll: shot.roll, fov },
-    heads, eye, faces,
+    miss,
+    frame: {
+      camera: { x: eye[0] * UNIT, y: eye[1] * UNIT, z: eye[2] * UNIT - focal, pitch, yaw, roll, fov: (Math.atan(vertical) * 360) / Math.PI },
+      heads, eye, feet, across, poses, tools, ledge: rows.length > 1 && !shot.lift ? rise : 0, faces,
+      bodies: feet.map((_, i) => body(eye, i, 0)),
+      heights: feet.map(([x, base, z]) => see(eye, [x, base + TALL, z]).y - see(eye, [x, base, z]).y),
+      title,
+    },
   };
 }
 
@@ -180,28 +291,17 @@ export function wrapTitle(title: string, limit: number): string[] {
   return lines.map((l) => l.trim());
 }
 
-/** 标题放在不碰脸的地方：先试上方（可以小一两档），再试下方，最后再缩小 */
-export function placeCinematicTitle(title: string, faces: readonly Box[], output: FrameSize): { text: string; size: number; x: number; y: number; width: number; box: Box } | null {
+/** 标题固定放在头顶那一条，太长就换行、缩小；取景时人物让开它 */
+function setTitle(title: string, output: FrameSize): Title | null {
   const { width, height } = stageSize(output);
   const tall = height > width;
   const lines = wrapTitle(title, tall ? 6 : 13);
   if (!lines.length) return null;
   const longest = Math.max(...lines.map(units));
-  const free = (b: Box) => faces.every((f) => b.right <= f.left || b.left >= f.right || b.top <= f.bottom || b.bottom >= f.top);
-  const margin = Math.min(width, height) * 0.055;
-  let last: ReturnType<typeof placeCinematicTitle> = null;
-  const tries = [[1, 1], [0.85, 1], [0.74, 1], [0.64, 1], [1, -1], [0.85, -1], [0.72, -1], [0.58, 1], [0.58, -1], [0.46, 1], [0.46, -1]] as const;
-  for (const [scale, side] of tries) {
-    const size = Math.min((tall ? 220 : 235) * scale, (width * 0.88) / longest);
-    const [w, h] = [longest * size * 1.06, lines.length * size * 1.16];
-    const y = side * (height / 2 - margin - h / 2);
-    for (const x of [0, width / 2 - margin - w / 2, -width / 2 + margin + w / 2]) {
-      const box = { left: x - w / 2, right: x + w / 2, bottom: y - h / 2, top: y + h / 2 };
-      last = { text: lines.join('\n'), size: Math.round(size / 1.08) / 10, x: Math.round(x), y: Math.round(y), width: Math.round(w), box };
-      if (free(box)) return last;
-    }
-  }
-  return last;
+  const size = Math.min(tall ? 220 : 200, (width * 0.88) / longest, (height * (tall ? 0.2 : 0.25)) / (lines.length * 1.16));
+  const [w, h] = [longest * size * 1.06, lines.length * size * 1.16];
+  const y = height / 2 - Math.min(width, height) * 0.055 - h / 2;
+  return { text: lines.join('\n'), size: Math.round(size / 1.08) / 10, x: 0, y: Math.round(y), width: Math.round(w), box: { left: -w / 2, right: w / 2, bottom: y - h / 2, top: y + h / 2 } };
 }
 
 function random(seed: number) {
@@ -237,7 +337,12 @@ function tree(s: SetBuilder, at: Point, height: number, size: Point, seed: numbe
   crown(s, leaf, [at[0], at[1] + height + size[1] / 2 - 0.6, at[2]], size, colors, seed);
 }
 
-const turf = (s: SetBuilder, p: Point, count: Point, color = GRASS) => { s.grid('grass_block', p, count, 'floor').color = color; };
+const turf = (s: SetBuilder, p: Point, count: Point, color = GRASS) => {
+  const layer = s.grid('grass_block', p, count, 'floor');
+  layer.color = color;
+  // 略大于格距，相邻两块叠上一点，缝里不会露出被太阳照亮的侧面
+  layer.size = (layer.size as number) * 1.002;
+};
 /** 土坡：上面一层草，下面是土 */
 function terrace(s: SetBuilder, [x, top, z]: Point, [w, h, d]: Point) {
   if (h > 1) s.grid('dirt', [x, top - 1 - (h - 1) / 2, z], [w, h - 1, d], 'floor');
@@ -271,7 +376,7 @@ type Build = (s: SetBuilder) => void;
 const meadowBase: Build = (s) => {
   turf(s, [0, -0.5, -4], [44, 1, 42]);
   // 相邻方块的接缝会透出天空，底下垫一整块绿的
-  s.grid('lime_concrete', [0, -0.53, -4], [1, 1, 1], 'floor', { scaleX: 44, scaleZ: 42 }).color = '#D8D070';
+  s.grid('lime_concrete', [0, -0.506, -4], [1, 1, 1], 'floor', { scaleX: 44, scaleZ: 42 }).color = '#D8D070';
   // 四周一圈坡和远树，镜头从哪一侧看都有东西
   terrace(s, [-11, 1, -11], [10, 1, 9]);
   terrace(s, [-14, 2, -14], [9, 2, 9]);
@@ -395,7 +500,7 @@ const CAVE_LIGHT = {
   lava: { fog: '#260B06', ambient: '#9A7890', key: '#FFE6D2', rim: '#FF9446' },
 } as const;
 /** 背景色、地面色 */
-const BACKDROP = { sky: ['#A9E6F6', '#7CCBEA'], coral: ['#FFB9A3', '#FF947C'], lemon: ['#FFE58C', '#FFCB4A'] } as const;
+const BACKDROP = { sky: ['#A6E4F8', '#74CFF4'], coral: ['#FFB9A3', '#FF947C'], lemon: ['#FFE58C', '#FFCB4A'] } as const;
 
 /** 画风定下的天空、雾、净面和主光；distance 是镜头到人物的距离，雾从人物后面才开始 */
 function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Look; props: Pose } {
@@ -409,7 +514,9 @@ function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Lo
   if (spec.style === 'cave') {
     const c = CAVE_LIGHT[spec.scene as keyof typeof CAVE_LIGHT];
     s.ambient(c.ambient, 0.2);
-    spot(s, c.key, 2.6, [-1.8, 4.6, 5.2], 48, 20, 54, 12);
+    // 人多时灯退高一点、照得宽一点，边上的人也要亮
+    if (spec.skins.length > 2) spot(s, c.key, 3.2, [-1.4, 5.2, 6.4], 47, 11, 84, 14);
+    else spot(s, c.key, 2.6, [-1.8, 4.6, 5.2], 48, 20, 54, 12);
     spot(s, c.rim, 2.4, [2.4, 4.6, -4.4], -48, -24, 60, 10);
     return {
       look: { clean: {}, ao: { radius: 70 }, edge: { width: 2 }, bloom: { threshold: 1, radius: 0.5 },
@@ -421,16 +528,23 @@ function dress(s: SetBuilder, spec: CinematicSpec, distance: number): { look: Lo
   const [wall, floor] = BACKDROP[spec.scene as keyof typeof BACKDROP];
   s.grid('white_concrete', [0, -20, -2], [1, 1, 1], 'floor', {}, 40).color = floor;
   s.grid('white_concrete', [0, 0, -41], [1, 1, 1], 'floor', {}, 40).color = floor;
-  s.ambient('#FFEFE2', 0.74);
-  sunlight(s, '#FFE6CC', 1.15, 68, -26);
-  s.layers.push({ id: s.next(), parent: s.id, name: s.label('anim.scene3d.kinds.area'), type: 'light', kind: 'area', color: '#FFFFFF', width: 1300, height: 600, range: 3000,
-    castShadow: true, props: { x: 0, y: 560, z: 60, intensity: 4.2 } });
+  // 环境光压低、不带暖色：地面不过曝，影子才显得出来，颜色也干净。人物的暖色只由不照地的主光给
+  s.ambient('#F6F8FF', 0.5);
+  sunlight(s, '#FFE2C4', 1.5, 78, -24);
+  s.layers.push({ id: s.next(), parent: s.id, name: s.label('anim.scene3d.kinds.area'), type: 'light', kind: 'area', color: '#FFFFFF', width: 420, height: 320, range: 3000,
+    castShadow: true, props: { x: -110, y: 620, z: 150, intensity: 9 } });
   return {
-    look: { clean: {}, ao: { radius: 40 }, sky: { top: wall, horizon: wall, ground: wall, sunSize: 0, sunGlow: 0, curve: 1 }, fog: { color: wall, near: d + 60, far: d + 900, scatter: 0 } },
-    props: { clouds: 0, fog: 1, ao: 1 },
+    look: { clean: {}, ao: { radius: 55 }, sky: { top: wall, horizon: wall, ground: wall, sunSize: 0, sunGlow: 0, curve: 1 }, fog: { color: wall, near: d + 60, far: d + 900, scatter: 0 } },
+    props: { clouds: 0, fog: 1, ao: 1.4 },
   };
 }
 
+/** 竖版后排脚下的台子 */
+const LEDGE: Record<CinematicScene, readonly [string, string?]> = {
+  hill: ['grass_block', GRASS], lake: ['grass_block', GRASS], blossom: ['grass_block', GRASS],
+  shaft: ['andesite'], crystal: ['smooth_basalt'], lava: ['blackstone'],
+  sky: ['white_concrete', BACKDROP.sky[1]], coral: ['white_concrete', BACKDROP.coral[1]], lemon: ['white_concrete', BACKDROP.lemon[1]],
+};
 const TITLE_STYLE: Record<CinematicStyle, LetteringId> = { meadow: 'snow', cave: 'treasure', studio: 'quartz' };
 const CAVE_TOOLS = ['minecraft:diamond_pickaxe', 'minecraft:iron_pickaxe', 'minecraft:golden_pickaxe', 'minecraft:iron_shovel'] as const;
 
@@ -446,27 +560,32 @@ const away = (eye: Point) => Math.hypot(eye[0], eye[2]);
 export function cinematicDoc(spec: CinematicSpec, name: string, output: FrameSize, label: Label, { vanilla }: { vanilla: boolean }): AnimationDoc {
   const cast = Math.min(MAX_CAST, Math.max(1, spec.skins.length));
   const shot = SHOTS[spec.style][spec.shot]!;
-  const frame = frameCinematic({ style: spec.style, shot: spec.shot, cast }, output);
+  const frame = frameCinematic({ style: spec.style, shot: spec.shot, pose: spec.pose, title: spec.title, cast }, output);
   const { width, height } = stageSize(output);
   const s = new SetBuilder({ width, height }, label, { fov: frame.camera.fov, unit: UNIT });
   SCENES[spec.scene](s);
+  if (frame.ledge) {
+    const [block, color] = LEDGE[spec.scene];
+    const step = s.grid(block, [0, frame.ledge - 0.5, BACK_ROW.depth - 0.45], [4, 1, 2], 'floor');
+    if (color) step.color = color;
+  }
   const { look, props } = dress(s, spec, away(frame.eye));
   s.layers[0] = { ...s.layers[0], look, props, camera: { type: 'perspective', fov: frame.camera.fov, motion: { keys: [{ t: 0, orbit: 0, ...frame.camera }] } } } as Part;
-  const placed = placeCinematicTitle(spec.title, frame.faces, output);
+  const placed = frame.title;
   // 高处的蜜蜂会从标题后面露出半截，有标题时不放
   const layers = placed ? s.layers.filter((l) => l.type !== 'entity' || Number(l.props?.y) < 2.6 * UNIT) : s.layers;
   const scenery = vanilla ? layers : studioSet(layers);
-  const poses = shot.poses[spec.pose]!;
-  const people = frame.heads.map(([x, y, z], i): Part => {
-    const pose = poses[i]!;
+  const { yaw } = frame.camera;
+  const people = frame.feet.map(([x, y, z], i): Part => {
+    const pose = frame.poses[i]!;
     // 往镜头那边转，越靠边转得越多，脸始终朝着镜头
-    const turn = shot.yaw + shot.turn * (i % 2 ? -0.8 : 1) - x * 5;
-    const headY = (pose.headY ?? 0) - (turn - shot.yaw) * 0.55;
+    const turn = yaw + shot.turn * (i % 2 ? -0.8 : 1) - frame.across[i]! * 5;
+    const headY = (pose.headY ?? 0) - (turn - yaw) * 0.55;
     return {
       id: i ? 'rival-' + i : 'hero', name: i ? label('cover.library.layers.rival') + ' ' + i : label('cover.library.layers.hero'), parent: s.id, type: 'player', action: 'still',
       skin: wearable(spec.skins[i] ?? { source: 'default', model: 'wide' }, i, vanilla), size: UNIT,
-      ...(vanilla && spec.style === 'cave' && { items: { mainHand: CAVE_TOOLS[i]! } }),
-      props: { x: x * UNIT, y: Math.round((y - 1.64 + TALL / 2) * UNIT), z: z * UNIT, rotY: turn, ...pose, headY },
+      ...(vanilla && spec.style === 'cave' && frame.tools[i] && { items: { mainHand: CAVE_TOOLS[i]! } }),
+      props: { x: x * UNIT, y: Math.round((y + TALL / 2) * UNIT), z: z * UNIT, rotY: turn, ...pose, headY },
     };
   });
   const title: Part[] = placed ? [{ id: 'title', type: 'text', name: label('cover.layers.title'), text: placed.text, size: placed.size,

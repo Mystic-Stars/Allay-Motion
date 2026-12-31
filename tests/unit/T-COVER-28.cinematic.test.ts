@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CINEMATIC_SCENES, CINEMATIC_STYLES, cinematicDoc, DEFAULT_CINEMATIC, frameCinematic, MAX_CAST, placeCinematicTitle, POSE_SETS, SHOT_COUNT, withStyle, wrapTitle, type CinematicSpec } from '../../apps/desktop/src/shared/animation/cover-cinematic';
+import { CINEMATIC_SCENES, CINEMATIC_STYLES, cinematicDoc, DEFAULT_CINEMATIC, frameCinematic, MAX_CAST, POSE_SETS, SHOT_COUNT, withStyle, wrapTitle, type Box, type CinematicSpec } from '../../apps/desktop/src/shared/animation/cover-cinematic';
 import type { SkinValue } from '../../packages/template-sdk/src/index';
 
 const WIDE = { width: 1920, height: 1080 }, TALL = { width: 1080, height: 1920 };
@@ -11,29 +11,37 @@ const make = (patch: Partial<CinematicSpec>, size = WIDE, vanilla = true) => cin
 const shots = CINEMATIC_STYLES.flatMap((style) => Array.from({ length: SHOT_COUNT }, (_, shot) => ({ style, shot })));
 
 describe('T-COVER-28 大片画风', () => {
-  it.each(shots)('$style 构图 $shot：1–4 人、横竖版，脸都完整在画内，标题不碰脸也不出画', ({ style, shot }) => {
-    for (const size of SIZES) for (let n = 1; n <= MAX_CAST; n++) {
-      const at = `${size.width}x${size.height} ${n} 人`;
-      const { faces } = frameCinematic({ style, shot, cast: n }, size);
-      expect(faces).toHaveLength(n);
-      for (const f of faces) {
-        expect(Math.abs(f.left), at).toBeLessThan(size.width / 2);
-        expect(Math.abs(f.right), at).toBeLessThan(size.width / 2);
-        expect(Math.abs(f.top), at).toBeLessThan(size.height / 2);
-        expect(Math.abs(f.bottom), at).toBeLessThan(size.height / 2);
-      }
-      for (const title of ['一百天', '一起在这个世界生存一百天', 'HARDCORE', 'We survived 100 days together']) {
-        const { box } = placeCinematicTitle(title, faces, size)!;
-        expect(box.left, `${at} ${title}`).toBeGreaterThanOrEqual(-size.width / 2);
-        expect(box.right, `${at} ${title}`).toBeLessThanOrEqual(size.width / 2);
-        for (const f of faces) expect(box.right <= f.left || box.left >= f.right || box.top <= f.bottom || box.bottom >= f.top, `${at} ${title}`).toBe(true);
-      }
+  const apart = (a: Box, b: Box) => a.right <= b.left || a.left >= b.right || a.top <= b.bottom || a.bottom >= b.top;
+  const TITLES = ['', '一百天', '一起在这个世界生存一百天', 'HARDCORE', 'We survived 100 days together'];
+  it.each(shots)('$style 构图 $shot：1–4 人、横竖版、三套姿势，人够大，脸在画内，标题不压身体，人和人不重叠', ({ style, shot }) => {
+    for (const size of SIZES) for (let n = 1; n <= MAX_CAST; n++) for (let pose = 0; pose < POSE_SETS; pose++) for (const title of TITLES) {
+      const at = `${size.width}x${size.height} ${n} 人 姿势 ${pose} “${title}”`;
+      const f = frameCinematic({ style, shot, pose, cast: n, title }, size);
+      const [w, h] = [size.width / 2, size.height / 2];
+      expect(f.bodies, at).toHaveLength(n);
+      // 人物最小占比：站在最前面的约四成，后排透视小一点
+      expect(Math.max(...f.heights) / size.height, at).toBeGreaterThanOrEqual(0.39);
+      expect(Math.min(...f.heights) / size.height, at).toBeGreaterThanOrEqual(0.33);
+      for (const face of f.faces) for (const ok of [face.left > -w, face.right < w, face.bottom > -h, face.top < h]) expect(ok, at).toBe(true);
+      if (title) {
+        const { box } = f.title!;
+        for (const ok of [box.left >= -w, box.right <= w, box.top <= h]) expect(ok, at).toBe(true);
+        for (const body of f.bodies) expect(apart(box, body), at).toBe(true);
+      } else expect(f.title).toBeNull();
+      // 同一排的人连手带工具都不碰；前排不挡后排的脸
+      f.feet.forEach((a, i) => f.feet.forEach((b, j) => {
+        if (i === j) return;
+        const back = f.across.length > 2 && size.height > size.width ? (k: number) => k >= n - 2 : () => false;
+        if (back(i) === back(j)) expect(i < j || Math.abs(f.across[i]! - f.across[j]!) >= 0.94, at).toBe(true);
+        else if (back(i)) expect(apart(f.faces[i]!, { ...f.faces[j]!, bottom: -h }), at).toBe(true);
+        expect(a).not.toEqual(b);
+      }));
     }
   });
 
   it.each(shots)('$style 构图 $shot：镜头和脸之间没有布景方块', ({ style, shot }) => {
     for (const scene of CINEMATIC_SCENES[style]) for (const size of SIZES) for (let n = 1; n <= MAX_CAST; n++) {
-      const { eye, heads } = frameCinematic({ style, shot, cast: n }, size);
+      const { eye, heads } = frameCinematic({ style, shot, pose: 0, title: '', cast: n }, size);
       const doc = make({ style, scene, shot, skins: cast(n) }, size);
       const player = doc.layers.find((l) => l.id === 'hero');
       if (player?.type !== 'player') throw new Error('no hero');
