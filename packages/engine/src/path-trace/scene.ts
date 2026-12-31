@@ -117,9 +117,9 @@ export function isTraced(mesh: THREE.Mesh): boolean {
 
 const reads = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, i: number, k: number): number => (a ? a.getComponent(i, k) : 0);
 
-/** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳 */
-export function environment(sky: Float32Array | null, light: LightState): THREE.DataTexture {
-  const sun = sunOf(light);
+/** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳（withSun 为 false 时不画） */
+export function environment(sky: Float32Array | null, light: LightState, withSun = true): THREE.DataTexture {
+  const sun = withSun ? sunOf(light) : -1;
   const { width: W, height: H } = SKY_SIZE;
   const env = new Float32Array(W * H * 4);
   const ambient = light.ambient.toArray();

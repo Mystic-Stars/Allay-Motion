@@ -4,6 +4,8 @@ import weightsUrl from '../../../packages/engine/assets/oidn/rt_hdr_alb_nrm.tza?
 import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
+import { Engine } from '../../../packages/engine/src/index';
+import { SpectralRecorder } from '../../../packages/engine/src/path-trace/spectral-scene';
 import { askedModels, FAKE_STAMP, fakeResolveResource, setModelTrouble } from './fake-resources';
 import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type LoadRequest, type OutputSettings } from '../../../packages/template-sdk/src/index';
 
@@ -161,6 +163,24 @@ export const compositorHarness = {
       return out;
     } finally {
       host.dispose();
+    }
+  },
+
+  /** 导出成 SpectralGI 的录制（tests/engine/spectral.spec.ts）。引擎直接在页面里跑：应用还没有入口，Worker 的接口里没有它 */
+  async spectral(code: string, scenario: string, output: OutputSettings, times: number[], unitsPerBlock: number) {
+    const engine = new Engine();
+    try {
+      await engine.init({ mode: 'export', strictDeterminism: true, canvas: undefined }, { resolveResource: fakeResolveResource, log: () => undefined });
+      await engine.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP });
+      const recorder = new SpectralRecorder({ unitsPerBlock });
+      await engine.visitTraceSources(times, (source, t) => recorder.capture(source, t));
+      const { files, ...rest } = await recorder.finish();
+      const text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+      // 取完场景，引擎照常能画
+      const after = await sha256(new Uint8Array(await engine.renderFrame(0, { subframes: 1, shutterAngle: 0 })));
+      return { ...rest, after, files: Object.fromEntries([...files].map(([name, b]) => [name, text(b)])) };
+    } finally {
+      engine.dispose();
     }
   },
 
