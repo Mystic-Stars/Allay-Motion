@@ -1124,7 +1124,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             const b = own.get(id);
             if (!b) continue;
             const e = b.timed ? 1e-9 : 0;
-            if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
+            if (b.def.hidden === true || b.seen < b.from - e || b.seen >= b.to - e) continue;
             const v = (p) => sample(b.tracks[p], b.time);
             o.position.x += v('x');
             o.position.y += v('y');
@@ -1241,7 +1241,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
         const time = at === undefined ? b.time : at;
-        if (b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
+        const seen = at === undefined ? b.seen : at;
+        if (b.def.hidden === true || seen < b.from - e || seen >= b.to - e) continue;
         const v = (p) => (at === undefined ? sample(b.tracks[p], time) : valueAt(b, p, at));
         const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
         p.position[0] += v('x');
@@ -1267,8 +1268,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const live = new Map();
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
-        const time = at === undefined ? b.time : at;
-        if (b.def.sway && b.def.hidden !== true && time >= b.from - e && time < b.to - e) live.set(b.def.bone, b.def.sway);
+        const seen = at === undefined ? b.seen : at;
+        if (b.def.sway && b.def.hidden !== true && seen >= b.from - e && seen < b.to - e) live.set(b.def.bone, b.def.sway);
       }
       if (live.size === 0) return;
       const stand = (t, exact) => {
@@ -1311,7 +1312,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
         const time = at === undefined ? b.time : at;
-        if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e || (only && !only.includes(b.def.id))) continue;
+        const seen = at === undefined ? b.seen : at;
+        if (!b.def.ik || b.def.hidden === true || seen < b.from - e || seen >= b.to - e || (only && !only.includes(b.def.id))) continue;
         aims.push({ b, time, base: goalBase(l, b.def.ik, world ? undefined : at) });
       }
       if (world) place.copy(world);
@@ -4366,6 +4368,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       /** 自己的关键帧、出入点用的时刻；子层用的时刻；是否在所有上层整组合成的时长之内 */
       childT: 0,
       childOk: true,
+      /** 判断出入点用的时刻：只在末帧和上面两个不同（seenAt） */
+      seen: 0,
+      childSeen: 0,
       timed: false,
       remap: def.composite && def.remap ? compileTrack(def.remap, 0) : null,
       /** 世界变换（不含图层自己的大小、不含复制器的偏移）、可见、不透明度：子图层从这里接着算 */
@@ -4530,8 +4535,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   function templateShot(clip, outer) {
     const layer = layers[clip.index];
     const local = clockOf(layer, outer);
+    const seen = clockOf(layer, seenAt(outer));
     const e = layer.timed ? 1e-9 : 0;
-    if (local < layer.from - e || local >= layer.to - e) return -1;
+    if (seen < layer.from - e || seen >= layer.to - e) return -1;
     const time = clip.start + (local - clip.from) * clip.rate;
     const cuts = clip.child.cameraCuts;
     let lo = 0;
@@ -4680,6 +4686,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }
 
+  /**
+   * 判断出入点用的时刻（同 composition-time.ts 的 seenAt）。成片两端都渲染，末帧恰好在 t = duration：
+   * 区间左闭右开，到时长为止的图层会在这一帧全部消失，所以末帧的出入点按结束前一瞬判断。转场除外，它的末帧要让出全透明画面
+   */
+  function seenAt(outer) {
+    return doc.category !== 'transition' && outer >= duration ? duration - 1e-4 : outer;
+  }
+  /** 整组合成的 t 时刻，在它的子层是几秒 */
+  function childClock(l, t) {
+    return l.remap ? sample(l.remap, t) : t - (typeof l.def.offset === 'number' ? l.def.offset : 0);
+  }
   /** 每个图层自己的时刻，和它给子层的时刻 */
   function clocks(outer) {
     for (let k = 0; k < order.length; k++) {
@@ -4687,16 +4704,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const parent = l.parent >= 0 ? layers[l.parent] : null;
       const t = parent ? parent.childT : outer;
       const clipOk = parent ? parent.childOk : true;
+      const seen = parent ? parent.childSeen : seenAt(outer);
       l.time = t;
+      l.seen = seen;
       if (l.def.composite) {
-        const ct = l.remap ? sample(l.remap, t) : t - (typeof l.def.offset === 'number' ? l.def.offset : 0);
-        l.childT = ct;
-        l.childOk = clipOk && (typeof l.def.length !== 'number' || (ct >= -1e-9 && ct < l.def.length - 1e-9));
+        l.childT = childClock(l, t);
+        const cs = seen === t ? l.childT : childClock(l, seen);
+        l.childSeen = cs;
+        l.childOk = clipOk && (typeof l.def.length !== 'number' || (cs >= -1e-9 && cs < l.def.length - 1e-9));
       } else {
         l.childT = t;
+        l.childSeen = seen;
         l.childOk = clipOk;
       }
-      if (l.def.ghost) l.time = ghostTime(l.def.ghost, t);
+      if (l.def.ghost) l.time = l.seen = ghostTime(l.def.ghost, t);
     }
   }
   function solveLinks(outer) {
@@ -5024,14 +5045,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const l = layers[i];
         const parent = l.parent >= 0 ? layers[l.parent] : null;
         const t = l.time;
+        const seen = l.seen;
         const clipOk = parent ? parent.childOk : true;
         // 换算后的帧时刻带浮点误差（0.7 − 0.5 < 0.2），出入点按 1e-9 的容差比较，避免边界帧错位
         const e = l.timed ? 1e-9 : 0;
         const parentOpacity = parent ? parent.opacity : 1;
         const parentVisible = parent ? parent.visible : true;
-        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk && (!l.def.ghost || t >= 0);
+        l.visible = seen >= l.from - e && seen < l.to - e && l.def.hidden !== true && parentVisible && clipOk && (!l.def.ghost || t >= 0);
         // 哪一份都看不见时：刚变成看不见的那一帧照常走完（把画面关掉），之后跳过，直到又看得见
-        const live = l.def.hidden !== true && parentVisible && clipOk && t >= l.from - 1e-6 && t < l.to + l.lag + 1e-6;
+        const live = l.def.hidden !== true && parentVisible && clipOk && seen >= l.from - 1e-6 && seen < l.to + l.lag + 1e-6;
         const skip = !live && l.idle;
         l.idle = !live;
         if (skip && !l.anchored) continue;
@@ -5076,7 +5098,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           if (tt !== last || columns) {
             last = tt;
             opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity * (l.def.ghost ? l.def.ghost.opacity : 1);
-            inside = (!l.def.ghost || tt >= 0) && tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+            inside = (!l.def.ghost || tt >= 0) && seen - c.delay >= l.from - e && seen - c.delay < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
             draw = sample(l.tracks.draw, tt);
             localAt(l, tt, local);
           }

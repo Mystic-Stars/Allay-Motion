@@ -2,6 +2,7 @@
 // 某一时刻哪些图层可见、每条属性轨道处在哪两个关键帧之间、用的哪个缓动——这些都是文档本身的数据，
 // 不需要在 Worker 里埋运行时探针（画面仍是时间的纯函数，硬性规则 2）。
 // 文本位置来自一个记录位置的 JSON 解析（用户自己排版的文本也能定位），不依赖 serializeAnimation 的格式。
+import { seenAt } from './composition-time';
 import { loopPoint } from './edit';
 import type { ResolvedDoc } from './resolve';
 import { bindingSites, copyCount, isKeyed, offsetToLineColumn, type AnimationDoc } from './schema';
@@ -117,11 +118,12 @@ const easeLabel = (e: unknown): string => (e === undefined ? 'linear' : Array.is
 export function liveMarks(doc: ResolvedDoc, text: string, t: number, spans = locateJson(text), raw?: AnimationDoc): LiveMark[] {
   if (!spans) return [];
   const marks: LiveMark[] = [];
+  const seen = seenAt(doc, t);
   if (raw) marks.push(...bindingMarks(raw, doc, text, t, spans));
   doc.layers.forEach((layer, li) => {
     const from = layer.from ?? 0;
     const to = layer.to ?? Infinity;
-    if (t < from || t >= to) return;
+    if (seen < from || seen >= to) return;
     const ls = spans.get(`layers.${li}`);
     if (!ls) return;
     marks.push({ kind: 'layer', line: lineOf(text, ls.start), endLine: lineOf(text, ls.start), label: layer.name });
@@ -235,6 +237,7 @@ function short(v: unknown): string {
  */
 export function bindingMarks(raw: AnimationDoc, resolved: ResolvedDoc, text: string, t: number, spans: Map<string, JsonSpan>): LiveMark[] {
   const out: LiveMark[] = [];
+  const seen = seenAt(resolved, t);
   const paramLine = new Map<string, { line: number; endLine: number }>();
   raw.params.forEach((p, i) => {
     const s = spans.get(`params.${i}`);
@@ -246,7 +249,7 @@ export function bindingMarks(raw: AnimationDoc, resolved: ResolvedDoc, text: str
     if (head === 'layers' && typeof li === 'number') {
       const layer = resolved.layers[li];
       if (!layer) continue;
-      if (t < (layer.from ?? 0) || t >= (layer.to ?? Infinity)) continue;
+      if (seen < (layer.from ?? 0) || seen >= (layer.to ?? Infinity)) continue;
       if (typeof ki === 'number' && typeof prop === 'string') {
         // 关键帧的值：只在它两侧的区间生效时标
         const keys = (layer.props as Record<string, { keys?: { t: number }[] } | number | undefined>)[prop];

@@ -198,6 +198,13 @@ describe('T-ANIM-LAYERS-3 编辑和转模板使用同一个局部时钟', () => 
     expect(sim.instance.pending?.()).toBeNull();
   });
 
+  it('T-ANIM-207 插到结尾的模板在末帧仍然显示，走到自己的最后一帧', async () => {
+    const sim = await simulate(AnimationDocSchema.parse({ ...doc(), duration: 3 }), true);
+    for (const time of [2, 3]) sim.instance.update(time);
+    expect(sim.times).toEqual([2, 4]);
+    expect(sim.scene.children[0]!.visible).toBe(true);
+  });
+
   it('拆开的每半段继续原来时钟，隐藏和静音互相独立', async () => {
     const split = splitLayers(doc(), ['clip'], 1.75, ' B');
     if ('error' in split) throw new Error(split.error);

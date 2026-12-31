@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { parseManifest, type SetupContext, type TemplateInstance, type TemplateModule } from '../../packages/template-sdk/src/index';
 import { animationManifest, animationTemplateCode, animationTemplateFiles, GENERATED_MARKER } from '../../apps/desktop/src/shared/animation/compile';
 import { sampleTrack } from '../../apps/desktop/src/shared/animation/edit';
+import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
+import { layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { analyzeTemplateCode } from '../../apps/desktop/src/shared/template-code';
 import { ProjectDataSchema, ProjectFileSchema } from '../../apps/desktop/src/shared/project';
@@ -142,6 +144,7 @@ function fakeCtx(probe: Probe): SetupContext {
       item: async () => ({ single: () => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial()) }),
     },
     text: { create: () => ({ object: new THREE.Object3D(), width: 10, height: 10, setOpacity: () => undefined }) },
+    compositions: { create: () => ({ object: new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial()), scene: new THREE.Scene(), setOpacity: () => undefined, setBlend: () => undefined, setEffects: () => undefined }) },
     sprite: { create: () => ({ object: new THREE.Object3D(), setSize: () => undefined, setOpacity: () => undefined }) },
     random: () => {
       throw new Error('not used');
@@ -230,6 +233,50 @@ describe('T-ANIM-2 生成的模板在 Worker 契约下运行', () => {
       shuffled.inst.update(times[i]!);
       expect(shuffled.probe.matrices[0]!.toArray().concat(shuffled.probe.opacities[0]!)).toEqual(forward[i]);
     }
+  });
+
+  describe('T-ANIM-207 末帧 t = duration 不闪空', () => {
+    const blocks = (...spans: [from: number | undefined, to: number | undefined, extra?: object][]) =>
+      spans.map(([from, to, extra], i) => ({ id: `b${i}`, name: 'B', type: 'block' as const, block: 'minecraft:stone', size: 100, props: {}, ...(from !== undefined && { from }), ...(to !== undefined && { to }), ...extra }));
+    /** 每一刻 Worker 画了哪几层；编辑器的选择框要和它一致 */
+    const shown = async (patch: object, times: number[]) => {
+      const d = AnimationDocSchema.parse({ ...newAnimationDoc('Test'), ...patch });
+      const { inst, probe } = await run(d);
+      const ids = d.layers.filter((l) => l.type === 'block').map((l) => l.id);
+      return times.map((t) => {
+        inst.update(t);
+        const drawn = ids.filter((_, i) => probe.visible[i]);
+        const frames = layerFrames(resolveDoc(d), t, () => (x) => x, 1080, true).filter((f) => f.visible && ids.includes(f.id)).map((f) => f.id);
+        expect(frames, `t = ${t}`).toEqual(drawn);
+        return drawn.join();
+      });
+    };
+
+    it('出点等于或超过时长的图层在末帧仍然显示，提前结束的不回来', async () => {
+      expect(await shown({ duration: 11, layers: blocks([undefined, 11], [0, 12], [0, 10.9], [2, undefined]) }, [0, 660 / 60 - 1 / 60, 11])).toEqual(['b0,b1,b2', 'b0,b1,b3', 'b0,b1,b3']);
+    });
+
+    it('中间和末尾的切换点都不会两层同时出现', async () => {
+      // b2 从时长处才开始（先拆分、后缩短时长）：末帧仍是 b1，不闪出下一段
+      expect(await shown({ duration: 2, layers: blocks([0, 1], [1, 2], [2, 3]) }, [0.99, 1, 1.99, 2])).toEqual(['b0', 'b1', 'b1', 'b1']);
+    });
+
+    it('整组合成：组、组内时长和子层都恰好在末帧结束，平移和重映射过的也一样', async () => {
+      const group = (extra: object) => ({ id: 'g', name: 'G', type: 'group', composite: true, to: 2, props: {}, ...extra });
+      const inside = { parent: 'g' };
+      expect(await shown({ duration: 2, layers: [group({ offset: 0.5, length: 1.5 }), ...blocks([0, 1.5, inside], [0, 1, inside])] }, [1, 1.9, 2])).toEqual(['b0,b1', 'b0', 'b0']);
+      const remap = { keys: [{ t: 0, v: 0 }, { t: 2, v: 4 }] };
+      expect(await shown({ duration: 2, layers: [group({ remap }), ...blocks([0, 4, inside], [0, 2, inside])] }, [0.5, 1.9, 2])).toEqual(['b0,b1', 'b0', 'b0']);
+    });
+
+    it('时长绑定到参数、出入点一起伸缩时也一样', async () => {
+      const params = [{ key: 'len', type: 'duration', label: { en: 'L', 'zh-CN': 'L' }, default: 0.7, min: 0.1, max: 5 }];
+      expect(await shown({ duration: { $param: 'len' }, params, layers: blocks([0, 0.7]) }, [0.6, 0.7])).toEqual(['b0', 'b0']);
+    });
+
+    it('转场保持左闭右开：到时长为止的图层在末帧让出全透明画面', async () => {
+      expect(await shown({ duration: 2, category: 'transition', cutTime: 1, layers: blocks([0, 2]) }, [1.99, 2])).toEqual(['b0', '']);
+    });
   });
 
   it('图层的可见区间 [from, to)', async () => {

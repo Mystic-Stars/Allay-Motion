@@ -14,7 +14,7 @@ import type { Perspective } from './schema';
 import { pinnedLayers } from './scene3d';
 import { cameraIdAt, shotCamera } from './shots';
 import { linkedFrame } from './property-links';
-import { childTime } from './composition-time';
+import { childTime, seenAt } from './composition-time';
 import type { EaseEval } from './edit';
 import { propValue } from './edit';
 import type { ResolvedDoc, ResolvedLayer } from './resolve';
@@ -217,7 +217,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
   doc = linkedFrame(doc, outer, ease, localClocks);
   const D = cameraDistance(doc, stageHeight);
   const byId = new Map(doc.layers.map((l, i) => [l.id, i]));
-  const clocks = new Map<string, { t: number; ok: boolean }>();
+  const clocks = new Map<string, { t: number; seen: number; ok: boolean }>();
   // 铺在地上的路径要按父级的三个方向画
   const spatial = space || doc.layers.some((l) => l.path?.flat) || (doc.camera.type === 'perspective' && doc.camera.motion);
   const planes: Basis[] = [];
@@ -234,9 +234,11 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     // 舞台用原始文档，父级决定子层的采样时刻；对齐命令传入的则是已平移的视图。
     const clock = parentFrame ? clocks.get(parentFrame.id) : undefined;
     const t = clock?.t ?? outer;
+    // 出入点另取一个时刻，只在末帧和 t 不同
+    const seen = clock?.seen ?? seenAt(source, outer);
     if (localClocks && l.type === 'group' && l.composite) {
-      const ct = childTime(l, t, ease);
-      clocks.set(l.id, { t: ct, ok: l.length === undefined || (ct >= -1e-9 && ct < l.length - 1e-9) });
+      const cs = childTime(l, seen, ease);
+      clocks.set(l.id, { t: childTime(l, t, ease), seen: cs, ok: l.length === undefined || (cs >= -1e-9 && cs < l.length - 1e-9) });
     } else if (clock) clocks.set(l.id, clock);
     const v = (p: Parameters<typeof propValue>[1]) => propValue(l, p, t, ease);
     // 路径：位置是路径上的点加上 x、y；自动朝向时 rotZ 加上切线方向（同 Worker）
@@ -270,7 +272,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     const z = (parentFrame ? parentFrame.z : 0) + unitZ * (depthAt + (socket?.[14] ?? 0));
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
-    const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
+    const inside = seen >= (l.from ?? 0) - (clock ? 1e-9 : 0) && seen < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
     const parent = parentFrame && doc.layers[parentFrame.index];
     const parentOpacity = parent?.type === 'group' && parent.composite ? 1 : parentFrame?.opacity ?? 1;
     const frame: LayerFrame = {
