@@ -1011,6 +1011,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `bevel` | `width`：棱一侧的宽度（2，约一格的五十分之一） | `bevel` 倒角亮边的强度（1，0–8）：方块凸出来的每条棱一条细亮边，跟着所有的灯和影子走，相邻方块的接缝不亮 |
+| `shafts` | `distance`：光在空气里走多远散掉大半（2000），越小近处越浓；`forward`：朝着光看时亮多少（0.4，0–0.9） | `shafts` 光柱的强度（1，0–8）：投影子的平行光和聚光灯在空气里看得见，被方块挡住的地方没有。点光源和面光没有 |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
 | `reflect` | `kind`（`ground` 反光地面、`water` 水面）、`height` 所在高度、`roughness`、`ripple`、`rippleSize`、`rippleSpeed`；水另有 `color`、`clarity`（看得见多深） | `reflect` 倒影的强度（1，0–2） |
 | `lines` | `width` 线宽、`color`、`angle` 折边角度、`silhouette` / `crease` / `material` 轮廓、折边、材质交界的开关、`fade` 多远开始变细 | `lines` 描边的浓淡（1，0–1） |

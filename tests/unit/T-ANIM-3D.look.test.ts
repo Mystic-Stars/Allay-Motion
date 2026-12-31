@@ -93,6 +93,22 @@ it('T-ANIM-3D-B1 倒角亮边：旧工程没有这一项；缺省宽度和引擎
   expect(plain.bevel).toBe(0);
 });
 
+it('T-ANIM-3D-S1 光柱：旧工程没有这一项；缺省值和引擎的一样，强度能打关键帧', async () => {
+  const lookOf = (d: AnimationDoc) => (d.layers[0] as Extract<AnimationDoc['layers'][number], { type: 'group' }>).look;
+  expect(lookOf(make([scene({ look: { sky: {} } })]))?.shafts).toBeUndefined();
+  const d = make([scene({ look: { shafts: {} }, props: { shafts: { keys: [{ t: 0, v: 0 }, { t: 1, v: 3 }] } } })]);
+  expect(lookProps(lookOf(d))).toContain('shafts');
+  const run = await runAnimation(d);
+  run.instance.update(1);
+  const [s, plain] = [new LookState(), new LookState()];
+  s.set(run.compositions[0]!.look!);
+  plain.set({ shafts: { strength: 1 } });
+  expect(s.shafts).toBeCloseTo(3);
+  expect([s.shaftsDistance, s.shaftsForward]).toEqual([plain.shaftsDistance, plain.shaftsForward]);
+  plain.set({});
+  expect(plain.shafts).toBe(0);
+});
+
 describe('T-ANIM-3D-LOOK 格式', () => {
   it('只有三维场景能有画面处理；写了哪一部分就补哪一部分的默认值，存盘再读一样', () => {
     const d = make([scene({ look: { sky: {}, focus: {} } })]);

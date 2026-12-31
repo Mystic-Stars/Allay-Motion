@@ -105,6 +105,23 @@ export default {
       c.setLighting({ point: [{ position: [0, 100, 0], range: 900, intensity: 1, castShadow: !has('through') }, { position: [-600, 100, 0], range: 200, intensity: 1 }] });
       return still();
     }
+    // 光柱：侧面看一盏朝下的聚光灯，灯下右半边挡着一块板；sun 时是顶上开了一道口的盖子
+    if (name === 'shafts') {
+      const block = await ctx.resources.block('test:cube_a', { shading: false });
+      const slab = (x, y, w) => {
+        const b = at(block.single(), x, y, 0, 1);
+        b.scale.set(w, 20, 1200);
+        c.scene.add(b);
+      };
+      if (has('sun')) {
+        slab(-1100, 300, 2000);
+        slab(1100, 300, 2000);
+      } else slab(150, 100, 300);
+      c.setCamera(lens(40, 0, 0, 1583.6, 0, 0, 0));
+      const through = has('through');
+      c.setLighting(has('sun') ? { directional: [{ direction: [0, -1, 0], intensity: 1, castShadow: !through, shadowDistance: 4000 }] } : { spot: [{ position: [0, 500, 0], direction: [0, -1, 0], range: 2000, angle: 40, softness: 0.1, intensity: 4, castShadow: !through }] });
+      return still(() => c.setLook({ tone: 'clip', ...(has('sky') ? { sky: { top: 0x101010, horizon: 0x101010 } } : {}), ...(has('blur') ? { focus: { distance: 1500, aperture: 10 } } : {}), ...(has('none') ? {} : { shafts: { strength: has('off') ? 0 : has('double') ? 2 : 1, distance: 1000 } }) }));
+    }
     // 平视一块立着的方块：地面反光（water 时没有地面，铺水）
     if (name === 'mirror') {
       const floor = (await ctx.resources.block('test:cube_a', { shading: false })).single();

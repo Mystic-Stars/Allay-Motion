@@ -47,9 +47,10 @@ import { createShadowTarget, type LightState, type SunShadow } from './lighting'
 import { MirrorView, REFLECT_DEFAULTS, REFLECT_MAIN, ripplePhases, rippleTile, waterLight } from './reflect';
 import { BEVEL_FRAGMENT } from './look-bevel';
 import { LINES_FRAGMENT } from './look-lines';
+import { SHAFTS_AT, SHAFTS_BLUR_FRAGMENT, SHAFTS_FRAGMENT } from './look-shafts';
 import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64, bevel: 8 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64, bevel: 8, shafts: 8 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -120,6 +121,10 @@ export class LookState {
   /** 倒角亮边：强度、宽度（设计单位） */
   bevel = 0;
   bevelWidth = 2;
+  /** 光柱：强度、走多远散掉大半、朝着光看时亮多少 */
+  shafts = 0;
+  shaftsDistance = 2000;
+  shaftsForward = 0.4;
   /** 盔甲和物品的高光，lighting.ts 用 */
   shine = 0;
   /** 反光地面、水面，reflect.ts 用 */
@@ -152,7 +157,7 @@ export class LookState {
       return;
     }
     if (typeof look !== 'object') throw new TypeError('setLook() expects an object or null');
-    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines, bevel } = look;
+    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines, bevel, shafts } = look;
     this.on = true;
     this.time = num(look.time, 0, -1e6, 1e6);
     this.sky = !!sky;
@@ -201,6 +206,9 @@ export class LookState {
     this.edgeWidth = num(edge?.width, 3, 0.1, 200);
     this.bevel = num(bevel?.strength, 0, 0, LOOK_LIMITS.bevel);
     this.bevelWidth = num(bevel?.width, 2, 0.1, 200);
+    this.shafts = num(shafts?.strength, 0, 0, LOOK_LIMITS.shafts);
+    this.shaftsDistance = num(shafts?.distance, 2000, 10, LOOK_LIMITS.distance);
+    this.shaftsForward = num(shafts?.forward, 0.4, 0, 0.9);
     this.shine = num(look.shine, 0, 0, LOOK_LIMITS.shine);
     const kind = reflection?.kind === 'water' ? 'water' : 'ground';
     this.reflectAmount = num(reflection?.amount, 1, 0, LOOK_LIMITS.reflect);
@@ -378,9 +386,9 @@ float fogAt(float dist, float y0, float y1) {
  * 有景深时先按深度虚化一遍再给 'traced' 盖，不然虚化的边缘上雾是硬边；'view' 只画镜头看到的天空；'around' 画四面八方的天空（等距柱状，没有太阳盘和雾）
  */
 type AirKind = 'scene' | 'traced' | 'fog' | 'view' | 'around';
-const AIR = (dof: boolean, ao: boolean, edge: boolean, kind: AirKind = 'scene') => /* glsl */ `${HEAD}
+const AIR = (dof: boolean, ao: boolean, edge: boolean, kind: AirKind = 'scene', shafts = false) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
-${kind === 'traced' && dof ? 'uniform sampler2D tFog;\n' : ''}${VIEW}${COC}${HASH}${SURFACE(ao, edge)}
+${kind === 'traced' && dof ? 'uniform sampler2D tFog;\n' : ''}${VIEW}${COC}${HASH}${SURFACE(ao, edge)}${shafts ? SHAFTS_AT : ''}
 ${SKY_UNIFORMS}layout(location = 0) out vec4 outColor;
 ${dof ? 'layout(location = 1) out vec4 outCoc;' : ''}
 
@@ -404,7 +412,7 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
     c.a = fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y);
     c.rgb = fogTone(dir, mu) * c.a;
   }
-` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
+` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}${kind === 'traced' && dof && shafts ? '  c.a = max(c.a, min(1.0, max(fog.r, max(fog.g, fog.b))));\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
     c.rgb = mix(c.rgb, fogTone(dir, mu) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
   }
@@ -421,7 +429,9 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
     float k = uSky * (1.0 - c.a);
     c = vec4(c.rgb + sky * k, c.a + k);
   }
-  outColor = vec4(c.rgb * uExposure, c.a);
+${!shafts || (kind === 'traced' && dof) ? '' : `  vec3 beam = shaftsAt(at, -view.z);
+  c = vec4(c.rgb + beam, ${kind === 'fog' ? 'c.a' : 'max(c.a, min(1.0, c.a + max(beam.r, max(beam.g, beam.b))))'});
+`}  outColor = vec4(c.rgb * uExposure, c.a);
 ${dof ? '  outCoc = vec4(hit ? cocAt(-view.z) : uAperture);' : ''}
 }`;
 
@@ -706,6 +716,8 @@ interface Targets {
   fog: WebGLRenderTarget | null;
   /** 遮蔽：算的一张、平均过的一张 */
   ao: [WebGLRenderTarget, WebGLRenderTarget] | null;
+  /** 光柱：错开取样的一张、平均过的一张 */
+  shafts: [WebGLRenderTarget, WebGLRenderTarget] | null;
   bloom: WebGLRenderTarget[];
   /** 折成合成缓冲像素（每像素 12 字节）的显存 */
   pixels: number;
@@ -720,7 +732,7 @@ export interface LookBudget {
 const halfOf = (n: number) => Math.max(1, Math.ceil(n / 2));
 
 /** 这些设置在 w × h 的缓冲上要多少显存（折成每像素 12 字节的合成缓冲像素） */
-interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean; fog?: boolean }
+interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean; fog?: boolean; shafts?: boolean }
 export function lookPixels(w: number, h: number, on: Parts): number {
   const half = halfOf(w) * halfOf(h);
   let bytes = w * h * (on.dof ? 10 : 8);
@@ -728,6 +740,7 @@ export function lookPixels(w: number, h: number, on: Parts): number {
   if (on.motes) bytes += half * 8;
   if (on.fog) bytes += w * h * 8;
   if (on.ao) bytes += half * 2;
+  if (on.shafts) bytes += half * 16;
   if (on.bloom) bytes += half * 0.25 * 1.34 * 8;
   return Math.ceil(bytes / 12);
 }
@@ -758,6 +771,11 @@ const REFLECT_FRAGMENT = (added: boolean) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
 ${VIEW}${HASH}${SKY_UNIFORMS}layout(location = 0) out vec4 outColor;
 ${SKY}${REFLECT_MAIN(added)}`;
+
+/** 用过 LightRig.values() 的一步画完：不留阴影贴图的引用 */
+function dropShadows(m: RawShaderMaterial): void {
+  for (const k of ['uLitShadow', 'uLitPtShadow', 'uLitArShadow']) if (m.uniforms[k]) m.uniforms[k].value = null;
+}
 
 export class LookRig {
   private readonly scene = new Scene();
@@ -842,7 +860,7 @@ export class LookRig {
   }
 
   private prepare(w: number, h: number, on: Parts): Targets {
-    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}${on.fog ? 'f' : ''}`;
+    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}${on.fog ? 'f' : ''}${on.shafts ? 's' : ''}`;
     if (this.targets?.key === key) return this.targets;
     this.freeTargets();
     const pixels = lookPixels(w, h, on);
@@ -865,6 +883,7 @@ export class LookRig {
       motes: on.motes ? make(hw, hh) : null,
       fog: on.fog ? make(w, h) : null,
       ao: on.ao ? [mask(), mask()] : null,
+      shafts: on.shafts ? [make(hw, hh), make(hw, hh)] : null,
       bloom,
       pixels,
     };
@@ -876,11 +895,12 @@ export class LookRig {
    * rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素。
    * shaded：场景是光影包画的，'sky' 时它连天空也画了。包自己有的雾、遮蔽不再加；太阳由光影的游戏时间决定，和场景的平行光不是一个方向，
    * 所以边缘亮边、太阳盘和光晕也不画。包的输出已经做过色调映射，高光不再压一次。
-   * traced：rt 里的颜色是路径追踪画的（已经有天空和景深），深度仍是实时画的
+   * traced：rt 里的颜色是路径追踪画的（已经有天空和景深），深度仍是实时画的。lights 是 LightRig.values()，画光柱用
    */
-  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false, traced = false): void {
-    const haze = traced && s.fog > 0 && s.blurs;
-    const on = { dof: haze || (s.blurs && !traced), fog: haze, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded && !traced };
+  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false, traced = false, lights: Record<string, unknown> | null = null): void {
+    const beams = s.shafts > 0 && lights !== null && light?.on === true && !shaded;
+    const haze = traced && (s.fog > 0 || beams) && s.blurs;
+    const on = { dof: haze || (s.blurs && !traced), fog: haze, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded && !traced, shafts: beams };
     const sky = s.sky && shaded !== 'sky' && !traced;
     const { width: w, height: h } = rt;
     const T = this.prepare(w, h, on);
@@ -900,6 +920,13 @@ export class LookRig {
       this.pass(T.ao[0], this.material('ao', () => AO_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach });
       this.pass(T.ao[1], this.material('aoBlur', () => AO_BLUR_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach, tAo: T.ao[0].texture });
       Object.assign(surface, { tAo: T.ao[1].texture, uAo: s.occlusion });
+    }
+    if (T.shafts) {
+      const m = this.material('shafts', () => SHAFTS_FRAGMENT(HEAD, VIEW));
+      this.pass(T.shafts[0], m, { ...lights, ...view, uShafts: new Vector3(s.shafts, s.shaftsDistance, s.shaftsForward) });
+      dropShadows(m);
+      this.pass(T.shafts[1], this.material('shaftsBlur', () => SHAFTS_BLUR_FRAGMENT(HEAD, VIEW)), { ...view, tShafts: T.shafts[0].texture });
+      surface.tShafts = T.shafts[1].texture;
     }
     if (edge)
       Object.assign(surface, {
@@ -929,10 +956,10 @@ export class LookRig {
       return { tCoc: T.air.textures[1], tBlur: T.blur!.textures[0], tCover: T.blur!.textures[1], uHalfInv: new Vector2(1 / T.blur!.width, 1 / T.blur!.height) };
     };
     if (haze) {
-      this.pass(T.air, this.material('fog', () => AIR(true, false, false, 'fog')), { ...air, uSky: 0, uExposure: 1 });
+      this.pass(T.air, this.material(`fog${beams}`, () => AIR(true, false, false, 'fog', beams)), { ...air, uSky: 0, uExposure: 1 });
       this.pass(T.fog!, this.material('fogBlur', () => FOG_FRAGMENT), { ...source, ...blur(), uInv: new Vector2(1 / w, 1 / h) });
     }
-    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}${traced}`, () => AIR(on.dof, on.ao, edge, traced ? 'traced' : 'scene')), haze ? { ...air, tFog: T.fog!.texture } : air);
+    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}${traced}${beams}`, () => AIR(on.dof, on.ao, edge, traced ? 'traced' : 'scene', beams)), haze ? { ...air, tFog: T.fog!.texture } : air);
     const dof = on.dof && !traced;
     if (dof) Object.assign(source, blur());
     if (on.motes) {
@@ -969,7 +996,7 @@ export class LookRig {
       source.uBloom = s.bloom / total;
     }
     const final = this.material(`final${kind}${on.bloom}`, () => FINAL_FRAGMENT(dof, on.motes, on.bloom));
-    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky || (traced && s.sky) ? 1.5 / 255 : 0 });
+    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky || beams || (traced && s.sky) ? 1.5 / 255 : 0 });
     this.unbind();
   }
 
@@ -1082,7 +1109,7 @@ export class LookRig {
       uLineWater: new Vector3(s.reflectHeight, s.reflectClarity, traced && s.reflect === 'water' ? 1 : 0),
       uFocus: s.focus, uAperture: (s.aperture * unit) / 2, uBlurred: traced && s.blurs ? 1 : 0,
     });
-    for (const k of ['uLitShadow', 'uLitPtShadow', 'uLitArShadow']) if (m.uniforms[k]) m.uniforms[k].value = null;
+    dropShadows(m);
     this.unbind();
   }
 
@@ -1213,7 +1240,7 @@ export class LookRig {
   private freeTargets(): void {
     const T = this.targets;
     if (!T) return;
-    for (const rt of [T.air, T.half, T.blur, T.motes, ...(T.ao ?? []), ...T.bloom]) rt?.dispose();
+    for (const rt of [T.air, T.half, T.blur, T.motes, ...(T.ao ?? []), ...(T.shafts ?? []), ...T.bloom]) rt?.dispose();
     this.budget.add(-T.pixels);
     this.targets = null;
   }

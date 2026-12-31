@@ -145,6 +145,35 @@ test('T-ENG-PT-13 描边：高质量渲染和实时画在同样的地方', async
   }
 });
 
+test('T-ENG-PT-19 光柱：高质量渲染和实时一样亮，不增加噪点，有景深时也有；重复渲染一致', async () => {
+  test.setTimeout(180_000);
+  // 方块上方的空中一小片
+  const points = Array.from({ length: 400 }, (_, i): [number, number] => [150 + (i % 20), 40 + Math.floor(i / 20)]);
+  const [on, twice] = await call('tracedFrames', CODE, 'shafts', OUT, [0, 0], 16, points);
+  const [[off], [blur]] = [await call('tracedFrames', CODE, 'shafts off', OUT, [0], 16, points), await call('tracedFrames', CODE, 'shafts blur', OUT, [0], 16, points)];
+  expect(on!.reason, on!.message).toBeNull();
+  expect(twice!.hash).toBe(on!.hash);
+  const stats = (p: number[][]) => {
+    const l = p.map(luma);
+    const mean = l.reduce((a, b) => a + b, 0) / l.length;
+    // 相邻像素的差：渐变很小，颗粒很大
+    return { mean, rough: l.reduce((a, v, i) => a + (i % 20 ? Math.abs(v - l[i - 1]!) : 0), 0) / l.length };
+  };
+  const [t, r, o, b] = [stats(on!.traced), stats(on!.realtime), stats(off!.traced), stats(blur!.traced)];
+  console.log(`[path-trace] shafts ${JSON.stringify({ t, r, o, b })}`);
+  expect(t.mean).toBeGreaterThan(o.mean + 8);
+  expect(Math.abs(t.mean - r.mean)).toBeLessThan(4);
+  expect(t.rough).toBeLessThan(r.rough + 0.5);
+  expect(b.mean).toBeGreaterThan(o.mean + 8);
+  // 透明背景：光柱自己有不透明度，和实时差不多
+  for (const name of ['shafts clear', 'shafts clear blur']) {
+    const [c] = await call('tracedFrames', CODE, name, OUT, [0], 16, [[160, 50], [4, 170]]);
+    console.log(`[path-trace] ${name} ${JSON.stringify([c!.traced, c!.realtime])}`);
+    expect(c!.traced[0]![3]!, name).toBeGreaterThan(8);
+    expect(Math.abs(c!.traced[0]![3]! - c!.realtime[0]![3]!), name).toBeLessThan(12);
+  }
+});
+
 test('T-ENG-PT-18 倒角亮边：高质量渲染和实时亮在同样的棱上', async () => {
   test.setTimeout(120_000);
   const points: [number, number][] = [[141, 70], [141, 71], [141, 72], [141, 90]];

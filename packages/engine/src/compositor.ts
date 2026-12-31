@@ -906,7 +906,7 @@ export class Compositor {
           this.drawPart(n, false, false);
         } else renderer.render(n.scene, n.camera);
         if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
-        if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
+        if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null, look.shafts > 0 ? this.rig!.values() : null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
       if (sum) this.addTo(rt, sum, 1, false);

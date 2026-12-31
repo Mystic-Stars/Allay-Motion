@@ -203,7 +203,7 @@ void litDither(float k) {
 }
 `;
 
-const LIGHT_SOURCES = /* glsl */ `
+const LIGHT_DECLARED = /* glsl */ `
 uniform vec3 uLitAmbient;
 uniform highp int uLitDirCount;
 uniform vec3 uLitDir[${LIGHT_LIMITS.directional}];
@@ -231,7 +231,8 @@ uniform highp int uLitPtShadows; // 前几盏点光源投影子
 uniform float uLitPtStrength[${LIGHT_LIMITS.pointShadows}];
 uniform highp float uLitPtRows;
 uniform highp sampler2DShadow uLitPtShadow;
-// 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
+`;
+const LIGHT_SOURCES = /* glsl */ `${LIGHT_DECLARED}// 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
 float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
   float range = uLitPoint[i].w;
   highp vec3 a = abs(to);
@@ -398,6 +399,8 @@ vec3 litLight(float emission) {
 ${LIGHT_SUM}  return sum + emission;
 }
 `;
+/** 只有灯光的统一变量 */
+export const LIGHT_UNIFORMS = `\nuniform highp int uLitMode;${LIGHT_DECLARED}`;
 /** 画面处理里算光：先把 vLitPos 设成世界里的一点，litAt 是朝 n 的面在那里接到的光。统一变量由 LightRig.values() 给 */
 export const LIGHT_AT = /* glsl */ `
 uniform highp int uLitMode;

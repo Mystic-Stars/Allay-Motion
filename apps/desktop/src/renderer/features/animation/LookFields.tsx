@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel' | 'shafts';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -195,6 +195,13 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
             <>
               {number('bevelWidth', look.bevel.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('bevel', { width }))}
               <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('bevelHint')}</p>
+            </>
+          ))}
+          {part('shafts', look.shafts && (
+            <>
+              {number('shaftsDistance', look.shafts.distance, { min: 10, max: 1_000_000, step: 20 }, (distance) => patch('shafts', { distance }))}
+              {number('shaftsForward', look.shafts.forward, { min: 0, max: 0.9, step: 0.01 }, (forward) => patch('shafts', { forward }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('shaftsHint')}</p>
             </>
           ))}
           {part('shine', null)}
