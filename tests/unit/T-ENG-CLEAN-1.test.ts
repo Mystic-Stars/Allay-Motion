@@ -90,6 +90,25 @@ describe('T-ENG-CLEAN-2 皮肤净面', () => {
     expect(px(out, 16, 25)).not.toEqual(px(out, 16, 26));
   });
 
+  it('身上孤立的小斑点并进周围；交界上的格子、对比强的首饰和整个头都不动', () => {
+    const before = skin();
+    const put = (x: number, y: number, c: number[]) => before.set([...c, 255], (y * 64 + x) * 4);
+    put(20, 29, [135, 88, 66]);
+    put(21, 29, [135, 88, 66]);
+    put(30, 30, [250, 210, 60]);
+    // 交界：两边各占一半
+    put(34, 25, [135, 88, 66]);
+    put(3, 10, [10, 110, 115]);
+    const out = cleanSkin(before, 1);
+    expect(px(out, 20, 29)).toEqual(px(out, 16, 30));
+    expect(px(out, 21, 29)).toEqual(px(out, 16, 30));
+    expect(px(out, 30, 30)[2]).toBeLessThan(80);
+    expect(px(out, 30, 30)[0]).toBeGreaterThan(230);
+    expect(px(out, 34, 25)[0]).toBeLessThan(150);
+    expect(px(out, 34, 25)[0]).toBeGreaterThan(120);
+    expect(px(out, 3, 10)).not.toEqual(px(out, 3, 9));
+  });
+
   it('五官照原样，amount 为 0 时整张不变', () => {
     const before = skin();
     const out = cleanSkin(before, 1);

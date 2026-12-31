@@ -215,11 +215,56 @@ function fullLines(ids: readonly number[], off: (i: number) => number, w: number
 /** 皮肤里颜色差到这么多才算两种（脸的正面更严，五官和发际线不会并掉） */
 const SKIN_GAP = 0.075;
 const FACE_GAP = 0.03;
+/** 皮肤里这么大以内、颜色只差一档的孤立小块算斑点，并进占多数的邻色 */
+const SPOT_SIZE = 4;
+const SPOT_GAP = 0.2;
+const SPOT_SHARE = 0.6;
 /** 64 × 64 皮肤里脸的正面：身体层和帽子层 */
 const isFace = (x: number, y: number) => y >= 8 && y < 16 && ((x >= 8 && x < 16) || (x >= 40 && x < 48));
 
+const tone = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], 2 * (a[1] - b[1]), 2 * (a[2] - b[2]));
+
+/** 身体各部分的展开图每 16 行一排：上面 4 行是顶底两面，下面 12 行是连着的四个侧面，两段之间不算相邻 */
+const band = (i: number) => (i >> 10) * 2 + ((i >> 6) % 16 < 4 ? 0 : 1);
+
+function dropSpots(groups: { color: Lab; ids: number[] }[]): void {
+  const of = new Map<number, number>();
+  groups.forEach((g, k) => g.ids.forEach((i) => of.set(i, k)));
+  // 并掉一块之后旁边的可能也成了孤立的，走两遍
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Map(of);
+    const seen = new Set<number>();
+    for (const start of of.keys()) {
+      if (start < 16 * 64 || seen.has(start)) continue;
+      const own = of.get(start)!;
+      const spot = [start];
+      const beside = new Map<number, number>();
+      let edges = 0;
+      seen.add(start);
+      for (const i of spot) for (const j of [i % 64 ? i - 1 : -1, i % 64 < 63 ? i + 1 : -1, i - 64, i + 64]) {
+        const g = of.get(j);
+        if (g === undefined || band(j) !== band(i)) continue;
+        if (g !== own) {
+          beside.set(g, (beside.get(g) ?? 0) + 1);
+          edges++;
+        } else if (!seen.has(j)) {
+          seen.add(j);
+          spot.push(j);
+        }
+      }
+      if (spot.length > SPOT_SIZE || edges === 0) continue;
+      const [major, count] = [...beside].reduce((a, b) => (b[1] > a[1] ? b : a));
+      if (count / edges >= SPOT_SHARE && tone(groups[own]!.color, groups[major]!.color) < SPOT_GAP) for (const i of spot) next.set(i, major);
+    }
+    for (const [i, g] of next) of.set(i, g);
+  }
+  for (const g of groups) g.ids.length = 0;
+  for (const [i, g] of of) groups[g]!.ids.push(i);
+}
+
 /**
- * 皮肤的净面（64 × 64，normalizeSkin 整理过的）：相近的颜色并成一种。只按颜色并，不看位置，所以衣服、头发、皮肤的边界一个像素都不动。
+ * 皮肤的净面（64 × 64，normalizeSkin 整理过的）：相近的颜色并成一种，再把身上孤立的小斑点并进周围。
+ * 斑点要四周大半是同一种颜色、而且和它只差一档；边界上的格子和对比强的首饰不满足，留着。整个头不做这一步，五官和发际线不动。
  * amount 是和原图混合的比例
  */
 export function cleanSkin(pixels: Uint8Array, amount: number): Uint8Array {
@@ -241,7 +286,7 @@ export function cleanSkin(pixels: Uint8Array, amount: number): Uint8Array {
       let best: (typeof groups)[number] | null = null;
       let near = face ? FACE_GAP : SKIN_GAP;
       for (const g of groups) {
-        const d = Math.hypot(c[0] - g.color[0], 2 * (c[1] - g.color[1]), 2 * (c[2] - g.color[2]));
+        const d = tone(c, g.color);
         if (d < near) [best, near] = [g, d];
       }
       if (!best) {
@@ -252,6 +297,7 @@ export function cleanSkin(pixels: Uint8Array, amount: number): Uint8Array {
       best.color = [0, 1, 2].map((k) => best.color[k]! + (c[k]! - best.color[k]!) * share) as Lab;
       best.ids.push(...ids);
     }
+    if (!face) dropSpots(groups);
     for (const g of groups) {
       const c = rgb(g.color);
       for (const i of g.ids) for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(pixels[i * 4 + k]! + (c[k]! - pixels[i * 4 + k]!) * amount);
