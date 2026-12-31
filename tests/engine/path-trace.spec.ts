@@ -9,6 +9,7 @@ import type { Harness } from './harness/harness';
 const ROOT = resolve(import.meta.dirname, '../..');
 const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
 const CODE = readFileSync(join(ROOT, 'tests/fixtures/templates/path-trace.js'), 'utf8');
+const LOOK = readFileSync(join(ROOT, 'tests/fixtures/templates/scene3d-look.js'), 'utf8');
 const OUT = { width: 320, height: 180, fps: 30 };
 
 let app: ElectronApplication;
@@ -186,6 +187,23 @@ test('T-ENG-PT-19 光柱：高质量渲染和实时一样亮，不增加噪点�
     console.log(`[path-trace] ${name} ${JSON.stringify([c!.traced, c!.realtime])}`);
     expect(c!.traced[0]![3]!, name).toBeGreaterThan(8);
     expect(Math.abs(c!.traced[0]![3]! - c!.realtime[0]![3]!), name).toBeLessThan(12);
+  }
+});
+
+test('T-ENG-PT-22 平铺的草方块：描边和倒角亮边在接缝上不亮', async () => {
+  test.setTimeout(120_000);
+  const points: [number, number][] = [];
+  for (let y = 108; y < 170; y++) for (let x = 10; x < 310; x++) points.push([x, y]);
+  const shot = async (scenario: string) => {
+    const [f] = await call('tracedFrames', LOOK, scenario, OUT, [0], 8, points);
+    expect(f!.reason, f!.message).toBeNull();
+    return f!.traced.map(luma);
+  };
+  const plain = await shot('seam');
+  for (const kind of ['edge', 'bevel']) {
+    const n = (await shot(`seam ${kind}`)).filter((l, i) => l > plain[i]! + 4).length;
+    console.log(`[path-trace] seam ${kind} ${n} of ${points.length}`);
+    expect(n, kind).toBeLessThan(10);
   }
 });
 

@@ -242,6 +242,15 @@ test('T-ENG-LOOK-23 光柱：聚光灯的锥里亮、锥外没有，板子底下
   const sun = await pixels('shafts sun sky', 0, [at(0, 0), at(-400, 0), at(400, 0)]);
   expect(sum(sun[0]!)).toBeGreaterThan(sum(sun[1]!) + 20);
   near(sun[1]!, sun[2]!, 3);
+  // 镜头在盖子外面，前面有一段敞亮的空气：口子还是比两边亮
+  const front = await pixels('shafts sun front sky', 0, [at(0, 0), at(-400, 0)]);
+  console.log(`[shafts] sun ${sun.map(sum)} front ${front.map(sum)}`);
+  expect(sum(front[0]!)).toBeGreaterThan(sum(front[1]!) + 3);
+  // 整片空中都照得到时有上限：天空仍看得见，透明的背景只盖上薄薄一层
+  const [open] = await pixels('shafts sun open', 0, [at(0, 0)]);
+  console.log(`[shafts] open ${open}`);
+  expect(open![3]!).toBeGreaterThan(4);
+  expect(open![3]!).toBeLessThan(40);
   const [r] = await call('compCompare', CODE, 'shafts sky off', 'shafts sky none', OUT, N8, [0]);
   expect(r!.differing).toBe(0);
   const again = await call('compFrames', CODE, 'shafts sky blur', OUT, N8, [5, 0, 5], []);
@@ -261,6 +270,22 @@ test('T-ENG-LOOK-24 三层雾：在每一层的距离上是那一层的颜色，
   expect(sky![2]!).toBeGreaterThan(240);
   const again = await call('compFrames', CODE, 'foglayers mid sky', OUT, N8, [5, 0, 5], []);
   expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
+test('T-ENG-SEAM-1 平铺的草方块：侧面的叠加层不盖过旁边方块的顶面，描边和倒角亮边在接缝上不亮', async () => {
+  const out = { width: 640, height: 360, fps: 30 };
+  // 下面四成都是地面，离画面边缘远一点
+  const points: [number, number][] = [];
+  for (let y = 216; y < 346; y++) for (let x = 14; x < 626; x++) points.push([x, y]);
+  const shot = async (scenario: string) => (await call('compFrames', CODE, scenario, out, N1, [0], points)).frames[0]!.pixels;
+  const side = (await shot('seam side')).filter((p) => sum(p) > 60).length;
+  const plain = await shot('seam');
+  const brighter = (p: number[][]) => p.filter((c, i) => sum(c) > sum(plain[i]!) + 12).length;
+  const [edge, bevel] = [brighter(await shot('seam edge')), brighter(await shot('seam bevel'))];
+  console.log(`[seam] side ${side}, edge ${edge}, bevel ${bevel} of ${points.length}`);
+  expect(plain.every((c) => c[3] === 255)).toBe(true);
+  // 几何上贴在一起的两条棱偶尔差一个舍入误差，零星几个像素不成线
+  for (const n of [side, edge, bevel]) expect(n).toBeLessThan(20);
 });
 
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
