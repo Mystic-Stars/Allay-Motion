@@ -281,10 +281,10 @@ export async function texturesPresent(resources: EngineResources, ids: readonly 
 
 /** ctx.resources.block(id, { shading, optional })（04-templates.md 4.5） */
 export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }, warn: Warn): Promise<BlockHandle | null>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps } | undefined, warn: Warn): Promise<BlockHandle>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps } | undefined, warn: Warn): Promise<BlockHandle | null> {
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number } | undefined, warn: Warn): Promise<BlockHandle>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number } | undefined, warn: Warn): Promise<BlockHandle | null> {
   if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid block id');
-  resources = resources.withTextures(opts?.textures);
+  resources = resources.withTextures(opts?.textures).withClean(opts?.clean);
   // 可选：方块目录里没有、或者它要的贴图（按方块目录）在资源栈里不全时返回 null，不记警告
   if (opts?.optional === true && !(await texturesPresent(resources, blockRequiredTextures(id), warn))) return null;
   const parts = await loadParts(resources, id, opts?.shading !== false, warn);

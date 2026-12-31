@@ -1093,7 +1093,7 @@ export class Engine implements EngineApi {
 
     const resourceApi = (resources: EngineResources): SetupContext['resources'] => ({
       texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-      block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+      block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
       item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
       blockParticle: (state, opts) => blockParticle(resources, state, opts, warn),
       animation: (texture) => textureAnimation(texture),

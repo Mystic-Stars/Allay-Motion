@@ -401,7 +401,7 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 | 编号 | 内容 | 测试 |
 |---|---|---|
 | T-ENG-LOOK-22 | 棱上亮，接缝和面中间不变，太阳被挡住时变暗；强度 0 和没开逐字节相同，乱序一致 | `tests/engine/scene3d-look.spec.ts` |
-| T-ENG-PT-18 | 高质量渲染和实时亮在同样的棱上 | `tests/engine/path-trace.spec.ts` |
+| T-ENG-PT-21 | 高质量渲染和实时亮在同样的棱上 | `tests/engine/path-trace.spec.ts` |
 | T-ANIM-3D-B1 | 缺省值两边一致、关键帧、旧工程没有 | `tests/unit/T-ANIM-3D.look.test.ts` |
 
 ### 2.12.8 光柱
