@@ -50,6 +50,8 @@ export interface LitKind {
   gloss?: number;
   /** 几何里有逐顶点的材质编号 lineId（图集里一个材质有很多种贴图），描边用；0 是不参与 */
   tiles?: boolean;
+  /** 和本体同一个形状、叠在它上面的第几层（从 1 起，几何的单位是模型像素）。实时渲染靠画的先后，路径追踪要按它抬高 */
+  over?: number;
 }
 
 /** 整个物体画很多份时（object-copies.ts）每一份的不透明度；带灯光的合成里和别的合在一起抖动 */

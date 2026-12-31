@@ -536,6 +536,8 @@ export const SceneLookSchema = z.strictObject({
     /** 离镜头比这近的逐渐淡掉，0 是不淡 */
     near: finite.min(0).max(100_000).default(0),
   }).optional(),
+  /** 净面：方块和结构的贴图压掉碎噪点、只留大色块。amount 是压掉多少；装载时算好，不能打关键帧 */
+  clean: z.strictObject({ amount: finite.min(0).max(1).default(1) }).optional(),
   /** 环境光遮蔽：radius 是多远以内的东西算挡住；边缘亮边：width 是亮边的宽度；高光：盔甲、金属和附魔物品 */
   ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
   edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),

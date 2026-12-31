@@ -1008,6 +1008,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
 | `motes` | `count`（1–20000）、`size`、`spread`、`color`、`drift`（每秒飘多远）、`seed`；`shape`（`round` / `square`）、`stretch`：沿运动方向拖长，单位是秒（0–2）；`near`：离镜头比这近的逐渐淡掉（0 是不淡，在界面里新打开时是 200） | `motes` 亮度（4） |
+| `clean` | `amount` 压掉多少（1，0–1） | 无。方块、结构的贴图去掉碎噪点，只留砖缝、木板缝、矿点和零星几个点，树叶填实；按资源栈里的贴图现算，带动画的和边长超过 128 的不动 |
 | `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `bevel` | `width`：棱一侧的宽度（2，约一格的五十分之一） | `bevel` 倒角亮边的强度（1，0–8）：方块凸出来的每条棱一条细亮边，跟着所有的灯和影子走，相邻方块的接缝不亮 |

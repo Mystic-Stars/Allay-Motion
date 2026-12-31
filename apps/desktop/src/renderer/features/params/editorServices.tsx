@@ -1,7 +1,7 @@
 // 交给编辑器控件（@allay/ui/editor）的服务：翻译、方块与物品目录、缩略图、贴图预览、图片选择、最近使用、连续操作的起止。
 import { BLOCKS, ITEMS, SOUND_EVENTS, StackCatalogSchema, type StackCatalog } from '@allay/assets';
 import { AllayLoader } from '@allay/mascot';
-import { COVER_FONT_FAMILIES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
+import { COVER_FONT_FAMILIES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID, VANILLA_SKINS } from '@allay/template-sdk';
 import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption, type SkinServices, type StructureServices } from '@allay/ui/editor';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserFontInfo } from '../../../shared/resources';
@@ -193,7 +193,10 @@ function useSkinServices(): SkinServices {
   return useMemo<SkinServices>(
     () => ({
       library: list.map((s) => ({ id: s.id, name: s.name })),
-      presets: cover ? COVER_SKINS.map((id) => ({ ...coverSkin(id), name: t(`cover.skins.${id}`) })) : [],
+      presets: [
+        ...VANILLA_SKINS.map((id) => ({ texture: `minecraft:entity/player/wide/${id}`, name: `${id[0]!.toUpperCase()}${id.slice(1)}` })),
+        ...(cover ? COVER_SKINS.map((id) => ({ ...coverSkin(id), name: t(`cover.skins.${id}`) })) : []),
+      ],
       importSkin: async () => {
         const r = await importSkin();
         if (r && 'error' in r) notify('error', t(`editor.skin.importError.${r.error}`));

@@ -167,7 +167,7 @@ export async function createStructureHandle(resources: EngineResources, id: stri
   const movable = opts?.movable === undefined ? undefined : MovableCellsSchema.parse(opts.movable);
   const optional = opts?.optional === true;
   const loaded = await resources.structure(id);
-  resources = resources.withTextures(opts?.textures);
+  resources = resources.withTextures(opts?.textures).withClean(opts?.clean);
   if (!loaded) {
     if (optional) return null;
     throw new Error(`structure ${id} is not available`);
@@ -213,7 +213,7 @@ export function createStructureBuilder(resources: EngineResources, warn: Warn, o
       }
     }
     const loaded = prepareStructure(data, models, data.warnings);
-    const handle = await makeHandle(resources.withTextures(opts.textures), id, loaded, opts, warn, (texture) => {
+    const handle = await makeHandle(resources.withTextures(opts.textures).withClean(opts.clean), id, loaded, opts, warn, (texture) => {
       if (done()) texture.dispose();
       else own(texture);
     }, false, false);
@@ -267,7 +267,7 @@ function meshSource(resources: EngineResources, id: string, loaded: LoadedStruct
   const cutaway = opts?.cutaway === true;
   const luminance = opts?.luminance === true;
   const movable = opts?.movable ?? [];
-  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${movable.length > 0 ? `|${JSON.stringify(movable)}` : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}`;
+  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${movable.length > 0 ? `|${JSON.stringify(movable)}` : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}${opts?.clean ? `|clean${opts.clean}` : ''}`;
   const prepare = async () => {
     // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
     const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
@@ -319,7 +319,7 @@ export async function inspectStructureBudget(resolve: ResolveResource, id: strin
   try {
     const loaded = await base.structure(id);
     if (!loaded) return { code: 'missing' };
-    const source = meshSource(base.withTextures(opts.textures), id, loaded, opts, () => undefined, () => undefined, true);
+    const source = meshSource(base.withTextures(opts.textures).withClean(opts.clean), id, loaded, opts, () => undefined, () => undefined, true);
     const { options, textures } = await source.prepare();
     const { triangles, drawCalls, sortedFaces, sortedDraws } = measureStructureMesh(loaded.data, loaded.baked, options, textures);
     if (copies !== undefined) {

@@ -24,5 +24,6 @@ export const BuildStructureOptionsSchema = z.strictObject({
   cutaway: z.boolean().optional(),
   luminance: z.boolean().optional(),
   textures: TextureSwapsSchema.optional(),
+  clean: z.number().min(0).max(1).optional(),
   movable: MovableCellsSchema.optional(),
 });
