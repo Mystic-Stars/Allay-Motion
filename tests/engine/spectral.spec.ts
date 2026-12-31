@@ -35,6 +35,7 @@ test('T-ENG-SGI-5 从引擎导出：天空、地面和转动的方块都在；�
   expect([scene.width, scene.height]).toEqual([320, 180]);
   // 地面和方块各六个面；卡片没有登记灯光，雾没有对应
   expect(a.quads).toBe(12);
+  expect(a.lens?.focus).toBeCloseTo(1400 / 80);
   expect(a.notes).toEqual(expect.arrayContaining(['fog', 'untraced']));
   expect(a.notes).not.toContain('background');
   expect([...scene.camera.slice(0, 3)]).toEqual([0, 500 / 80, 1400 / 80]);

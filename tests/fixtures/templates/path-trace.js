@@ -58,7 +58,7 @@ export default {
     if (name === 'water') c.setLook({ reflection: { kind: 'water', height: 60, ripple: 0, clarity: 100 } });
     if (name === 'lines') c.setLook({ lines: { width: 12, color: 0x000000 } });
     if (name === 'bevel') c.setLook({ bevel: { width: 12, strength: flags.includes('off') ? 0 : 2 } });
-    if (flags.includes('sky')) c.setLook({ sky: { top: 0x3060c0, horizon: 0xf0a060, ground: 0x304020 }, fog: { amount: 0.5, near: 800, far: 6000 }, dof: { aperture: 3, focus: 1400 } });
+    if (flags.includes('sky')) c.setLook({ sky: { top: 0x3060c0, horizon: 0xf0a060, ground: 0x304020 }, fog: { amount: 0.5, near: 800, far: 6000 }, focus: { aperture: 3, distance: 1400 } });
     return { duration: 1, cutTime: null, update: (t) => { box.rotation.y = t; } };
   },
 };
