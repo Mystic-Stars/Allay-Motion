@@ -117,10 +117,12 @@ export default {
       const block = await ctx.resources.block('test:cube_a', { shading: false });
       const slab = (x, y, w) => {
         const b = at(block.single(), x, y, 0, 1);
-        b.scale.set(w, 20, 1200);
+        b.scale.set(w, 20, has('sun') && !has('front') ? 4000 : 1200);
         c.scene.add(b);
       };
-      if (has('sun')) {
+      if (has('open')) {
+        // 没有东西挡
+      } else if (has('sun')) {
         slab(-1100, 300, 2000);
         slab(1100, 300, 2000);
       } else slab(150, 100, 300);
@@ -129,8 +131,6 @@ export default {
       c.setLighting(has('sun') ? { directional: [{ direction: [0, -1, 0], intensity: 1, castShadow: !through, shadowDistance: 4000 }] } : { spot: [{ position: [0, 500, 0], direction: [0, -1, 0], range: 2000, angle: 40, softness: 0.1, intensity: 4, castShadow: !through }] });
       return still(() => c.setLook({ tone: 'clip', ...(has('sky') ? { sky: { top: 0x101010, horizon: 0x101010 } } : {}), ...(has('blur') ? { focus: { distance: 1500, aperture: 10 } } : {}), ...(has('none') ? {} : { shafts: { strength: has('off') ? 0 : has('double') ? 2 : 1, distance: 1000 } }) }));
     }
-    // 平视一块立着的方块：地面反光（water 时没有地面，铺水）
-    if (name === 'mirror') {
     // 平铺的草方块（侧面有叠加层），镜头低、带倾斜。side：灯水平照过去，顶面全黑、朝镜头的侧面才亮
     if (name === 'seam') {
       const [w, d] = [44, 42];
@@ -151,6 +151,8 @@ export default {
       else c.setLighting({ ambient: [{ intensity: 0.3 }], directional: [{ direction: [0.6, -0.5, -0.6], intensity: 0.6, castShadow: true, shadowDistance: 5200 }] });
       return still(() => c.setLook({ tone: 'clip', ...(has('edge') ? { edge: { strength: 4, width: 3 } } : {}), ...(has('bevel') ? { bevel: { strength: 4, width: 3 } } : {}) }));
     }
+    // 平视一块立着的方块：地面反光（water 时没有地面，铺水）
+    if (name === 'mirror') {
       const floor = (await ctx.resources.block('test:cube_a', { shading: false })).single();
       floor.scale.set(6000, 100, 6000);
       floor.position.set(0, -50, 0);

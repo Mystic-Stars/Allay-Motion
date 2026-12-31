@@ -10,6 +10,12 @@ const SUN_STEPS = 20;
 const SPOT_STEPS = 12;
 /** 强度 1 时有多亮 */
 const DENSITY = 0.3;
+/** 一条视线最多攒多少太阳光（整条都照得到、无限远是 1）：穿过一道光柱的几乎不变，一路都亮的空旷处压到这么多，不会糊成一片。乘上这条视线有多长，近处的东西不发灰；天空按一半算 */
+const OPEN_AIR = 0.1;
+/** 压过以后补回来一点，窄的光柱和压之前差不多亮 */
+const SUN_GAIN = 2.2;
+/** 过了上限还照这么多往上加：前面有一段敞亮的空气时，后面的光柱仍分得出来 */
+const REST = 0.08;
 
 /** 需要 HEAD、VIEW。灯光的统一变量由 LightRig.values() 给 */
 export const SHAFTS_FRAGMENT = (head: string, view: string): string => /* glsl */ `${head}
@@ -68,6 +74,7 @@ void main() {
       // 近处散射得多，取点也密
       float u0 = exp(-s0 / fade);
       float u1 = exp(-s1 / fade);
+      float most = ${OPEN_AIR} * max(min(0.5, 1.0 - exp(-far / fade)), 1e-4);
       float lit = 0.0;
       for (int i = 0; i < ${SUN_STEPS}; i++) {
         float s = -fade * log(mix(u0, u1, (float(i) + turn) / ${SUN_STEPS}.0));
@@ -75,7 +82,8 @@ void main() {
         vec2 e = min(c.xy, 1.0 - c.xy);
         lit += clamp(min(e.x, e.y) / 0.05, 0.0, 1.0) * textureLod(uLitShadow, vec3(c.xy, min(c.z, 1.0)), 0.0);
       }
-      sum += uLitDirColor[uLitShadowIndex] * phase(dot(uLitDir[uLitShadowIndex], way)) * (u0 - u1) * lit / ${SUN_STEPS}.0;
+      lit *= (u0 - u1) / ${SUN_STEPS}.0;
+      sum += uLitDirColor[uLitShadowIndex] * phase(dot(uLitDir[uLitShadowIndex], way)) * (${SUN_GAIN} * most * (1.0 - exp(-lit / most)) + ${REST} * lit);
     }
   }
   for (int i = 0; i < ${LIGHT_LIMITS.point}; i++) {
@@ -152,10 +160,10 @@ void main() {
   outColor = vec4(total > 0.0 ? sum / total : texelFetch(tShafts, at, 0).rgb, 1.0);
 }`;
 
-/** 在天空和雾那一步里用：按深度放大到原来的大小。需要 VIEW */
+/** 在天空和雾那一步里用：按深度放大到原来的大小。返回预乘的颜色和盖住后面多少，再强也看得见后面的东西。需要 VIEW */
 export const SHAFTS_AT = /* glsl */ `
 uniform sampler2D tShafts;
-vec3 shaftsAt(ivec2 at, float dist) {
+vec4 shaftsAt(ivec2 at, float dist) {
   ivec2 top = textureSize(tShafts, 0) - 1;
   ivec2 base = (at - 1) >> 1;
   vec3 sum = vec3(0.0);
@@ -169,6 +177,9 @@ vec3 shaftsAt(ivec2 at, float dist) {
     sum += texelFetch(tShafts, q, 0).rgb * w;
     total += w;
   }
-  return sum / total;
+  sum /= total;
+  float peak = max(sum.r, max(sum.g, sum.b));
+  float a = 1.0 - exp(-peak);
+  return vec4(sum * (a / max(peak, 1e-6)), a);
 }
 `;

@@ -454,7 +454,7 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
     c.a = fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y);
     c.rgb = fogTone(dir, mu${layered ? ', dist' : ''}) * c.a;
   }
-` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}${kind === 'traced' && dof && shafts ? '  c.a = max(c.a, min(1.0, max(fog.r, max(fog.g, fog.b))));\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
+` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}${kind === 'traced' && dof && shafts ? '  c.a = max(c.a, fog.a);\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
     c.rgb = mix(c.rgb, fogTone(dir, mu${layered ? ', dist' : ''}) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
   }
@@ -471,8 +471,8 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
     float k = uSky * (1.0 - c.a);
     c = vec4(c.rgb + sky * k, c.a + k);
   }
-${!shafts || (kind === 'traced' && dof) ? '' : `  vec3 beam = shaftsAt(at, -view.z);
-  c = vec4(c.rgb + beam, ${kind === 'fog' ? 'c.a' : 'max(c.a, min(1.0, c.a + max(beam.r, max(beam.g, beam.b))))'});
+${!shafts || (kind === 'traced' && dof) ? '' : `  vec4 beam = shaftsAt(at, -view.z);
+  c = vec4(c.rgb * (1.0 - beam.a) + beam.rgb, c.a + beam.a * (1.0 - c.a));
 `}  outColor = vec4(c.rgb * uExposure, c.a);
 ${dof ? '  outCoc = vec4(hit ? cocAt(-view.z) : uAperture);' : ''}
 }`;
