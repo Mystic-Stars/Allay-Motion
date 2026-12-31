@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { LightState } from '../lighting';
 import type { LookState } from '../look';
-import { buildTraceScene, disposeTraceScene, environment, SKY_SIZE, sunOf, type TraceScene } from './scene';
+import { buildTraceScene, disposeTraceScene, environment, isTraced, SKY_SIZE, sunOf, type TraceScene } from './scene';
 
 export type TraceFailure = 'no-gpu' | 'no-scene' | 'shader' | 'camera' | 'out-of-memory' | 'device-lost';
 export class TraceError extends Error {
@@ -76,7 +76,7 @@ export class TraceSession {
 
   private readonly jobs = new Map<object, TraceJob>();
   private readonly pictures = new Map<object, THREE.DataTexture>();
-  private failure: TraceError | null = null;
+  protected failure: TraceError | null = null;
 
   /** 追踪好的画面；还没有时为 null */
   picture(key: object): THREE.Texture | null {
@@ -127,5 +127,32 @@ export class TraceSession {
     for (const t of this.pictures.values()) t.dispose();
     this.jobs.clear();
     this.pictures.clear();
+  }
+}
+
+/** 不追踪，只留下这一遍里第一个能追踪的合成（Engine.visitTraceSources） */
+export class SourceReader extends TraceSession {
+  private source: TraceSource | null = null;
+
+  constructor() {
+    super(new FrameSky());
+  }
+
+  /** 素材没装好时这一遍会重来 */
+  reset(): void {
+    this.source = null;
+    this.failure = null;
+  }
+
+  override capture(_key: object, s: TraceSource): void {
+    if (this.source) return;
+    let found = false;
+    s.scene.traverseVisible((o) => { found ||= o instanceof THREE.Mesh && isTraced(o); });
+    if (found) this.source = s;
+  }
+
+  result(): TraceSource {
+    if (this.source) return this.source;
+    throw this.failure ?? new TraceError('no-scene', 'nothing in this frame can be path traced');
   }
 }

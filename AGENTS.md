@@ -20,6 +20,7 @@
 | `docs/07-allay-mascot.md` | 悦灵的形象、组件、出场编排 | 改悦灵 |
 | `docs/animation-editor.md` | 动画文档格式、动画编辑器、三维场景、特效 | 改动画编辑器或 MCP 的动画工具（篇幅长，读相关的节） |
 | `docs/structures.md`、`docs/entity-models.md` | 结构导入与编辑、生物和玩家模型 | 改结构、存档导入、实体（篇幅长，读相关的节） |
+| `docs/spectral-gi.md` | 导出成 SpectralGI 的场景、接入方案（还没接） | 改这个导出，或者接外部渲染器 |
 | `docs/model-editor.md`、`docs/cover-maker.md` | 建模编辑与 Blockbench 组件、封面制作 | 改对应功能 |
 | `docs/09-compliance.md` | 素材与品牌的规则、许可、需要人确认的事项 | 开工前通读；引入任何素材或依赖之前 |
 
