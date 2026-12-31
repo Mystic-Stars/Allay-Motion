@@ -16,6 +16,7 @@ import { defaultShape } from '../../../shared/animation/path';
 import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType, isPartLayer } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
+import { seenAt } from '../../../shared/animation/composition-time';
 import { docDuration, resolveDoc, resolveShared, type ResolvedDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
@@ -184,8 +185,9 @@ function fitNew(cur: NonNullable<ReturnType<typeof currentAnimation>>, layer: La
     return { fields: { ...(from !== null && { from }), ...(to !== null && { to }) } as Partial<Layer>, notice: t('anim.notices.fitTime', { max: limit }) };
   }
   if (!SCENE_LAYER_TYPES.includes(layer.type) || layer.type === 'group') return null;
-  const at = editTime();
-  const scene = resolveDoc(cur.doc).layers.findLast((l) => isScene(l) && !l.hidden && (l.parent ?? null) === inside && at >= (l.from ?? 0) && at < (l.to ?? Infinity));
+  const doc = resolveDoc(cur.doc);
+  const at = seenAt(doc, editTime());
+  const scene = doc.layers.findLast((l) => isScene(l) && !l.hidden && (l.parent ?? null) === inside && at >= (l.from ?? 0) && at < (l.to ?? Infinity));
   return scene ? { fields: { parent: scene.id } as Partial<Layer>, notice: t('anim.notices.fitScene', { max: limit, name: scene.name }) } : null;
 }
 

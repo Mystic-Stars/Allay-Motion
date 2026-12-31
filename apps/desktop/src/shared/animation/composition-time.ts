@@ -132,6 +132,14 @@ export function compositionPath(doc: AnimationDoc, id: string | null): Group[] {
   return path;
 }
 
+/**
+ * 判断图层出入点用的时刻（runtime.template.js 里有同样的一份）。成片两端都渲染，末帧恰好在 t = duration：
+ * 区间左闭右开，到时长为止的图层会在这一帧全部消失，所以末帧的出入点按结束前一瞬判断。转场除外，它的末帧要让出全透明画面。
+ */
+export function seenAt(doc: { category: AnimationDoc['category']; duration: number }, outer: number): number {
+  return doc.category !== 'transition' && outer >= doc.duration ? doc.duration - 1e-4 : outer;
+}
+
 export function childTime(group: Group, t: number, ease: EaseEval): number {
   return group.remap ? sampleTrack(group.remap, 0, t, ease) : t - (group.offset ?? 0);
 }
