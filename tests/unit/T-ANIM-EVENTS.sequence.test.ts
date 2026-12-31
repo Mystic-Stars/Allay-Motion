@@ -16,6 +16,7 @@ import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { cuePreviewTime, duelTimes, eventCues, eventEnd, eventTime, miningTimes } from '../../apps/desktop/src/shared/animation/event-cues';
 import { defaultDuel, defaultMining, EventInputSchema, type EventPlan } from '../../apps/desktop/src/shared/animation/event-plan';
 import { arrangeEvent, canReviseEvent, previewEvent } from '../../apps/desktop/src/shared/animation/event-sequence';
+import { layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { AnimationDocSchema, isKeyed, LayerSchema, MAX_LAYERS, MAX_SOUNDS, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc, type AnimProp } from '../../apps/desktop/src/shared/animation/schema';
 
 const base = () => newAnimationDoc('Film', 'Block', { duration: 2 });
@@ -38,6 +39,16 @@ const keys = (doc: AnimationDoc, id: string, prop: AnimProp) => {
 };
 
 describe('T-ANIM-EVENTS 事件时序', () => {
+  it('T-ANIM-207 编排出的动画到末帧仍有画面：场景和角色都还在', () => {
+    for (const plan of [duel(), mine()]) {
+      const doc = previewEvent(base(), request(plan), canvas, 'en', name)!;
+      expect(doc.duration).toBe(eventEnd(plan));
+      const visible = (t: number) => layerFrames(resolveDoc(doc), t, easeEval, 1080, true).filter((f) => f.visible).map((f) => f.id);
+      expect(visible(eventEnd(plan))).toEqual(visible(eventEnd(plan) - 1 / 60));
+      expect(visible(eventEnd(plan))).toContain('event-1-lead');
+    }
+  });
+
   it('两人迎面冲刺、拔剑、同步格挡击退，翻滚后一人反击。位置、镜头、角色外观和效果可以单独编辑', () => {
     const src = base();
     const before = serializeAnimation(src);

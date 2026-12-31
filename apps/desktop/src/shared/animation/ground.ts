@@ -2,6 +2,7 @@
 // 高度取烘焙好的方块模型里朝上的面，所以台阶、半砖、地毯、雪层都按画出来的样子算；草、花这些没有朝上的面，不算。
 import { canonicalBlockState, type BakedBlock, type StructureData } from '@allay/assets';
 import type { Basis } from './camera-plane';
+import { seenAt } from './composition-time';
 import { sampleTrack, type EaseEval } from './edit';
 import type { ResolvedDoc, ResolvedLayer } from './resolve';
 import { roleSize } from './roles';
@@ -117,9 +118,10 @@ export function groundUnder(doc: ResolvedDoc, layer: string, ease: EaseEval, str
     // 不用 parents：它的原点已经挪到图层自己的 z 上
     const parent = outer < 0 ? WORLD : all.planes[outer]!;
     const world = (['x', 'y', 'z'] as const).map((k) => parent.origin[k] + px * parent.right[k] + py * parent.up[k] + pz * parent.back[k]);
+    const seen = seenAt(doc, t);
     let best: GroundHit | null = null;
     for (const { l, i, s } of surfaces) {
-      if (t < (l.from ?? 0) || t >= (l.to ?? Infinity) || (l.shatter && t >= (l.from ?? 0) + l.shatter.at)) continue;
+      if (seen < (l.from ?? 0) || seen >= (l.to ?? Infinity) || (l.shatter && t >= (l.from ?? 0) + l.shatter.at)) continue;
       const single = l.type === 'block';
       const at = all.planes[i]!;
       const d = [world[0]! - at.origin.x, world[1]! - at.origin.y, world[2]! - at.origin.z] as const;
@@ -166,10 +168,11 @@ export function groundY(doc: ResolvedDoc, layer: string, t: number, ease: EaseEv
   const foot = own.origin.y - (own.up.y * height) / 2;
   let best: number | null = null;
   let bestAbove: number | null = null;
+  const seen = seenAt(doc, t);
   groundLayers(doc, layer).forEach(({ l, i }) => {
     const s = structures.get(l.type === 'block' ? blockGroundKey(stateOf(l)) : l.id);
     const at = planes[i];
-    if (t < (l.from ?? 0) || t >= (l.to ?? Infinity) || (l.shatter && t >= (l.from ?? 0) + l.shatter.at)) return;
+    if (seen < (l.from ?? 0) || seen >= (l.to ?? Infinity) || (l.shatter && t >= (l.from ?? 0) + l.shatter.at)) return;
     if (!at || !upright(at) || (l.type === 'structure' ? !s : empty.test(l.block))) return;
     const unit = at.up.y * l.size;
     if (!(unit > 0)) return;
