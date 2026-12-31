@@ -95,11 +95,11 @@ export interface EntityModel {
   dispose(): void;
 }
 
-/** 一层的材质：cutout 和本体一样（可染色）；translucent 半透明；eyes 不受光、加法混合 */
-function layerMaterial(layer: ModelLayer, texture: THREE.Texture, color: string | undefined): THREE.Material {
+/** 一层的材质：cutout 和本体一样（可染色）；translucent 半透明；eyes 不受光、加法混合。index 是第几层（从 0 起） */
+function layerMaterial(layer: ModelLayer, texture: THREE.Texture, color: string | undefined, index: number): THREE.Material {
   if (layer.kind === 'eyes')
     return registerLit(new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setRGB(...srgb(layer.tint ?? '#FFFFFF'), THREE.SRGBColorSpace), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), { kind: 'unlit' });
-  if (layer.kind === 'emissive') return registerLit(new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }), { kind: 'unlit' });
+  if (layer.kind === 'emissive') return registerLit(new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }), { kind: 'unlit', over: index + 1 });
   const m = createEntityMaterial(texture);
   setEntityLights(m, LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
   if (layer.tint) (m.uniforms.tint!.value as THREE.Vector3).set(...srgb(color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : layer.tint));
@@ -169,7 +169,7 @@ export function createEntityModel(
       tex.wrapT = THREE.RepeatWrapping;
       tex.needsUpdate = true;
     }
-    const m = layerMaterial(layer, tex, opts.color);
+    const m = layerMaterial(layer, tex, opts.color, index);
     const id = layerTexture(layer, opts.variant ?? '');
     // 滚动的层是贴图的副本，画上去对不准
     if (opts.paint !== undefined && id !== null && !layer.scroll) markPaintable(m, id);
