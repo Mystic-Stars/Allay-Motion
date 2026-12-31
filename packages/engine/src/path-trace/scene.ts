@@ -277,7 +277,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
       // 自发光层按贴图的透明度叠在本体上；不标成透明，库就不看贴图的 alpha，整层是盖住本体的壳
       const blended = kind.kind === 'unlit' && material.transparent;
       // 实体的几何以模型像素为单位，一格 16 像素
-      const lift = kind.over ? kind.over * LIFT * 16 : material.polygonOffset ? LIFT : 0;
+      const lift = kind.over ? kind.over * LIFT * 16 : material.polygonOffset || material.userData.overlay ? LIFT : 0;
 
       // 按（这一格的不透明度，发光等级）分开，各是一份材质
       const parts = new Map<string, { opacity: number; level: number; corners: number[] }>();

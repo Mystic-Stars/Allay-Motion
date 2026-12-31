@@ -131,6 +131,26 @@ export default {
     }
     // 平视一块立着的方块：地面反光（water 时没有地面，铺水）
     if (name === 'mirror') {
+    // 平铺的草方块（侧面有叠加层），镜头低、带倾斜。side：灯水平照过去，顶面全黑、朝镜头的侧面才亮
+    if (name === 'seam') {
+      const [w, d] = [44, 42];
+      const grass = (await ctx.resources.block('minecraft:grass_block', { shading: false })).instanced(w * d);
+      const m = grass.object.matrix.clone();
+      for (let i = 0; i < w * d; i++) {
+        m.makeScale(100, 100, 100);
+        m.setPosition(((i % w) - (w - 1) / 2) * 100, -50, (Math.floor(i / w) - (d - 1) / 2) * 100 - 400);
+        grass.setMatrix(i, m);
+      }
+      grass.commit();
+      c.scene.add(grass.object);
+      const eye = lens(40, -171, 135, 596, -30, 95, 103);
+      eye.rotateZ(-0.12);
+      eye.updateMatrixWorld();
+      c.setCamera(eye);
+      if (has('side')) c.setLighting({ directional: [{ direction: [1, 0, -1], intensity: 3 }] });
+      else c.setLighting({ ambient: [{ intensity: 0.3 }], directional: [{ direction: [0.6, -0.5, -0.6], intensity: 0.6, castShadow: true, shadowDistance: 5200 }] });
+      return still(() => c.setLook({ tone: 'clip', ...(has('edge') ? { edge: { strength: 4, width: 3 } } : {}), ...(has('bevel') ? { bevel: { strength: 4, width: 3 } } : {}) }));
+    }
       const floor = (await ctx.resources.block('test:cube_a', { shading: false })).single();
       floor.scale.set(6000, 100, 6000);
       floor.position.set(0, -50, 0);

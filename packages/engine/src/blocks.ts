@@ -122,13 +122,9 @@ function patchBlockShader(material: THREE.MeshBasicMaterial, instanced: boolean)
 export function makeMaterial(map: THREE.Texture, render: RenderType, overlay: boolean, instanced: boolean): THREE.MeshBasicMaterial {
   // interpolate 的动画贴图换成混好的当前帧（resources.ts displayTexture），其余原样
   const m = new THREE.MeshBasicMaterial({ map: displayTexture(map), vertexColors: true });
-  // 侧面叠加层（草方块侧面）：抠图并往前偏一点，避免和侧面打架
+  // 侧面叠加层（草方块侧面）：抠图。和侧面是同一组顶点，深度一样，排在侧面后面画就盖得住。
+  // 不能用 polygonOffset 往前偏：侧面几乎侧对镜头时一个像素里深度差很多，偏一点就盖过旁边方块的顶面，接缝上露出一条细线（T-ENG-SEAM-1）
   if (overlay || render === 'cutout') m.alphaTest = 0.5;
-  if (overlay) {
-    m.polygonOffset = true;
-    m.polygonOffsetFactor = -1;
-    m.polygonOffsetUnits = -1;
-  }
   // 逐实例不透明度要混合，所以实例化的方块一律走透明队列（不透明度为 1 时结果与不透明一样）
   m.transparent = instanced || render === 'translucent';
   // 光影按它区分“贴图本身半透明”和“只为逐实例淡出才走透明队列”

@@ -272,6 +272,22 @@ test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，
   const [a, b, later] = [await pixels('mirror water', 3, points), await pixels('mirror water', 3, points), await pixels('mirror water', 12, points)];
   expect(b).toEqual(a);
   expect(later).not.toEqual(a);
+test('T-ENG-SEAM-1 平铺的草方块：侧面的叠加层不盖过旁边方块的顶面，描边和倒角亮边在接缝上不亮', async () => {
+  const out = { width: 640, height: 360, fps: 30 };
+  // 下面四成都是地面，离画面边缘远一点
+  const points: [number, number][] = [];
+  for (let y = 216; y < 346; y++) for (let x = 14; x < 626; x++) points.push([x, y]);
+  const shot = async (scenario: string) => (await call('compFrames', CODE, scenario, out, N1, [0], points)).frames[0]!.pixels;
+  const side = (await shot('seam side')).filter((p) => sum(p) > 60).length;
+  const plain = await shot('seam');
+  const brighter = (p: number[][]) => p.filter((c, i) => sum(c) > sum(plain[i]!) + 12).length;
+  const [edge, bevel] = [brighter(await shot('seam edge')), brighter(await shot('seam bevel'))];
+  console.log(`[seam] side ${side}, edge ${edge}, bevel ${bevel} of ${points.length}`);
+  expect(plain.every((c) => c[3] === 255)).toBe(true);
+  // 几何上贴在一起的两条棱偶尔差一个舍入误差，零星几个像素不成线
+  for (const n of [side, edge, bevel]) expect(n).toBeLessThan(20);
+});
+
 });
 
 test('T-ENG-LOOK-8 附魔光效按受光后的颜色加：暗处和亮处加的量一样（游戏的规则），不会在暗处过曝', async () => {

@@ -419,6 +419,7 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 | 编号 | 内容 | 测试 |
 |---|---|---|
 | T-ENG-LOOK-23 | 锥里亮、锥外没有，板子底下是暗的；太阳只从口子里照进来；强度 0 和没开逐字节相同，乱序一致 | `tests/engine/scene3d-look.spec.ts` |
+| T-ENG-SEAM-1、T-ENG-PT-22 | 平铺的草方块：侧面叠加层不盖过旁边方块的顶面，描边和倒角亮边在接缝上不亮（实时、高质量） | `tests/engine/scene3d-look.spec.ts`、`path-trace.spec.ts` |
 | T-ENG-PT-19 | 高质量渲染和实时一样亮，不增加噪点，有景深、透明背景时也对 | `tests/engine/path-trace.spec.ts` |
 | T-ANIM-3D-S1 | 缺省值两边一致、关键帧、旧工程没有 | `tests/unit/T-ANIM-3D.look.test.ts` |
 
