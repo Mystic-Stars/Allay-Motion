@@ -38,6 +38,7 @@ import {
   type VectorFontSetPayload,
 } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { cleanTexture, MAX_CLEAN_SIZE } from './clean-texture';
 import { loadWithOlderNames } from './entity-textures';
 import { glintOffsetAt } from './glint';
 import { normalizeResourceId, ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
@@ -268,6 +269,8 @@ export class EngineResources {
   private stamp: string | null = null;
   private readonly textures = new Map<string, Promise<THREE.Texture>>();
   private readonly animated = new Set<THREE.Texture>();
+  /** 每张原贴图做出来的净面贴图（按强度），跟着原贴图一起释放 */
+  private readonly cleanTextures = new WeakMap<THREE.Texture, Map<number, THREE.Texture>>();
   private placeholder: THREE.Texture | null = null;
   /** 资源栈字体，随 stamp 清空 */
   private readonly stackFonts = new Map<string, Promise<FontAsset | null>>();
@@ -550,6 +553,38 @@ export class EngineResources {
     view.texture = texture as EngineResources['texture'];
     view.placeholderTexture = () => this.placeholderTexture();
     return view;
+  }
+
+  /**
+   * 方块贴图换成“净面”的一份视图（ctx.resources.block / structure 的 clean，clean-texture.ts）：只动 block/ 下不带动画的贴图。
+   * 接在 withTextures 后面用，换过的贴图一样处理
+   */
+  withClean(amount: unknown): EngineResources {
+    if (amount === undefined || amount === 0) return this;
+    if (typeof amount !== 'number' || !(amount > 0 && amount <= 1)) throw new TypeError('clean must be a number between 0 and 1');
+    const view = Object.create(this) as EngineResources;
+    const texture = async (id: string, warn: Warn, optional = false, filter: TextureFilter = 'nearest') => {
+      const from = await this.texture(id, warn, optional, filter);
+      return from && this.cleaned(from, amount);
+    };
+    view.texture = texture as EngineResources['texture'];
+    view.placeholderTexture = () => this.placeholderTexture();
+    return view;
+  }
+
+  private cleaned(from: THREE.Texture, amount: number): THREE.Texture {
+    const info = textureInfo(from);
+    if (!info || info.missing || info.animation || !/^[^:]+:block\//.test(normalizeResourceId(info.id) ?? '') || Math.max(info.width, info.height) > MAX_CLEAN_SIZE) return from;
+    const made = this.cleanTextures.get(from) ?? new Map<number, THREE.Texture>();
+    this.cleanTextures.set(from, made);
+    let tex = made.get(amount);
+    if (!tex) {
+      const data = cleanTexture(info.pixels, info.width, info.height, amount, info.id.endsWith('_leaves'));
+      tex = this.buildTexture(info.id, { width: info.width, height: info.height, data }, 'nearest', null, null);
+      from.addEventListener('dispose', () => made.get(amount)?.dispose());
+      made.set(amount, tex);
+    }
+    return tex;
   }
 
   private async swappedTexture(id: string, swap: string, warn: Warn): Promise<THREE.Texture | null> {

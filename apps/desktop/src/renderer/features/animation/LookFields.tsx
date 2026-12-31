@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel' | 'clean';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -187,6 +187,12 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
               ))}
               {number('stretch', look.motes.stretch, { min: 0, max: 2, step: 0.005 }, (stretch) => patch('motes', { stretch }))}
               {number('nearFade', look.motes.near, { min: 0, max: 100_000, step: 10 }, (near) => patch('motes', { near }))}
+            </>
+          ))}
+          {part('clean', look.clean && (
+            <>
+              {number('cleanAmount', look.clean.amount, { min: 0, max: 1, step: 0.01 }, (amount) => patch('clean', { amount }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('cleanHint')}</p>
             </>
           ))}
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}

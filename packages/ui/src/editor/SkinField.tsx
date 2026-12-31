@@ -1,4 +1,4 @@
-import type { SkinValue } from '@allay/template-sdk';
+import { withSkinModel, type SkinValue } from '@allay/template-sdk';
 import { Plus, SlidersHorizontal } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 import { ToggleGroupItem } from '../components/ui/misc';
@@ -20,7 +20,12 @@ export interface SkinFieldProps {
 
 const IMPORT = '__import__';
 const MANAGE = '__manage__';
-const keyOf = (v: SkinValue): string => v.source === 'default' ? `default:${v.model}` : v.source === 'preset' ? `preset:${v.texture}` : `user:${v.id}`;
+// 原版默认皮肤两种手臂各有一张贴图，下拉里只列一项，按粗手臂的那张认
+const listed = (v: SkinValue): SkinValue => (v.source === 'preset' ? { ...withSkinModel(v, 'wide'), model: v.model } : v);
+const keyOf = (value: SkinValue): string => {
+  const v = listed(value);
+  return v.source === 'default' ? `default:${v.model}` : v.source === 'preset' ? `preset:${v.texture}` : `user:${v.id}`;
+};
 
 export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const editor = useEditor();
@@ -49,7 +54,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
     else if (k.startsWith('user:')) onChange({ source: 'user', id: k.slice('user:'.length), model: value.model });
     else if (k.startsWith('preset:')) {
       const texture = k.slice('preset:'.length);
-      onChange({ source: 'preset', texture, model: presets.find((p) => p.texture === texture)?.model ?? value.model });
+      onChange(withSkinModel({ source: 'preset', texture, model: 'wide' }, presets.find((p) => p.texture === texture)?.model ?? value.model));
     }
   };
 
@@ -88,7 +93,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
                 <span className="truncate">{editor.t('skin.defaultSlim')}</span>
               </SelectItem>
               {presets.map((p) => <SelectItem key={p.texture} value={`preset:${p.texture}`}>{p.name}</SelectItem>)}
-              {value.source === 'preset' && !presets.some((p) => p.texture === value.texture) && <SelectItem value={current}>{value.texture}</SelectItem>}
+              {value.source === 'preset' && !presets.some((p) => `preset:${p.texture}` === current) && <SelectItem value={current}>{value.texture}</SelectItem>}
             </div>
             {(library.length > 0 || !known) && (
               <div role="presentation">
@@ -134,7 +139,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
             key={m}
             value={m}
             pressed={value.model === m}
-            onPressedChange={(p: boolean) => p && value.model !== m && onChange({ ...value, model: m })}
+            onPressedChange={(p: boolean) => p && value.model !== m && onChange(withSkinModel(value, m))}
             aria-label={editor.t(`skin.${m}`)}
             data-testid={testId ? `${testId}-arms-${m}` : undefined}
             className="px-2 text-xs"
