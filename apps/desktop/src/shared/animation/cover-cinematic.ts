@@ -376,8 +376,6 @@ type Build = (s: SetBuilder) => void;
 
 const meadowBase: Build = (s) => {
   turf(s, [0, -0.5, -4], [44, 1, 42]);
-  // 相邻方块的接缝会透出天空，底下垫一整块绿的
-  s.grid('lime_concrete', [0, -0.506, -4], [1, 1, 1], 'floor', { scaleX: 44, scaleZ: 42 }).color = '#D8D070';
   // 四周一圈坡和远树，镜头从哪一侧看都有东西
   terrace(s, [-11, 1, -11], [10, 1, 9]);
   terrace(s, [-14, 2, -14], [9, 2, 9]);
