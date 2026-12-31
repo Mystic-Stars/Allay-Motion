@@ -1,4 +1,4 @@
-// 高质量渲染（docs/path-tracing.md 的 T-ENG-PT-1 至 T-ENG-PT-6）：同一帧重复渲染逐字节一致、影子、没有登记灯光的东西照常叠上、
+// 高质量渲染（docs/path-tracing.md 的 T-ENG-PT-*）：同一帧重复渲染逐字节一致、影子、没有登记灯光的东西照常叠上、
 // 透明通道、不能画时说明原因、取消。场景在 tests/fixtures/templates/path-trace.js。要支持 WebGPU 的显卡。
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -95,6 +95,21 @@ test('T-ENG-PT-16 特效那样写深度的半透明片：前后几层都叠上�
   expect(stack).toEqual(f!.realtime[0]);
   expect(hidden![3]).toBe(255);
   expect(hidden![1]!).toBeLessThan(hidden![0]! * 1.3);
+});
+
+test('T-ENG-PT-18 实体的发光层：贴图全透明的地方露出本体，半透明的叠上去，不透明的全亮，都和实时画的相近', async () => {
+  test.setTimeout(120_000);
+  // 手臂、腿上各取全透明、半透明、不透明的格子（贴图见 harness/fake-resources.ts）
+  const points: [number, number][] = [[317, 68], [317, 88], [317, 110], [370, 223], [370, 240], [372, 202]];
+  const [f] = await call('tracedFrames', CODE, 'warden', { ...OUT, width: 640, height: 360 }, [0], 64, points);
+  expect(f!.reason, f!.message).toBeNull();
+  console.log(`[path-trace] emissive ${JSON.stringify([f!.traced, f!.realtime])}`);
+  for (const [bare, half, glow] of [f!.realtime.slice(0, 3), f!.realtime.slice(3)]) {
+    expect(bare![0]).toBeGreaterThan(80);
+    expect(half![1]! - bare![1]!).toBeGreaterThan(60);
+    expect(glow).toEqual([0, 255, 255, 255]);
+  }
+  for (const [i, p] of f!.traced.entries()) for (let k = 0; k < 4; k++) expect(Math.abs(p[k]! - f!.realtime[i]![k]!), `点 ${i} 通道 ${k}`).toBeLessThan(30);
 });
 
 test('T-ENG-PT-11 聚光灯、面光：照到的地方和实时的亮度相近，圈外都是黑的', async () => {

@@ -93,7 +93,7 @@ import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
 import { LinearMean } from './path-trace/mean';
-import { FrameSky, TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
+import { FrameSky, SourceReader, TraceError, type TraceSource, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
 import { SUPERSAMPLE } from './pipeline';
 import { patchVertexColorAlpha } from './vertex-color';
 import { waitForWebGL2 } from './webgl-ready';
@@ -777,6 +777,31 @@ export class Engine implements EngineApi {
     }
   }
 
+  /**
+   * 按顺序走过这些时刻，把画面里第一个带灯光的三维合成当时的样子交给 visit（docs/spectral-gi.md）。
+   * 场景是活的，visit 要当场抄走。杂务和导出引擎可用；界面还没有入口，所以不在 EngineApi 里
+   */
+  async visitTraceSources(times: readonly number[], visit: (source: TraceSource, t: number) => void): Promise<void> {
+    if (!times.every((t) => Number.isFinite(t) && t >= 0)) throw new TypeError('invalid times');
+    if (this.mode === 'preview') throw new Error('visitTraceSources() is for export and utility engines');
+    const active = this.requireActive();
+    if (!active.compositor) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
+    for (const time of times) {
+      const t = Math.min(active.duration, time);
+      const reader = new SourceReader();
+      active.compositor.tracing = reader;
+      try {
+        await this.whenReady(active, () => {
+          reader.reset();
+          return this.pipeline!.renderToPixelsAsync(this.passOptions(active, t, { subframes: 1, shutterAngle: 0 }), 'straight', [0, 0, 0]);
+        });
+      } finally {
+        active.compositor.tracing = null;
+      }
+      visit(reader.result(), t);
+    }
+  }
+
   async readPreview(t: number): Promise<ArrayBuffer> {
     if (this.mode !== 'preview') throw new Error('readPreview() is only for the preview engine');
     await this.render(t);
@@ -1068,7 +1093,7 @@ export class Engine implements EngineApi {
 
     const resourceApi = (resources: EngineResources): SetupContext['resources'] => ({
       texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-      block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+      block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps; clean?: number }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
       item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
       blockParticle: (state, opts) => blockParticle(resources, state, opts, warn),
       animation: (texture) => textureAnimation(texture),

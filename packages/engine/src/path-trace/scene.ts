@@ -26,7 +26,7 @@ export const SKY_SIZE = { width: 2048, height: 1024 } as const;
 const SUN_RADIUS = 1;
 /** 光圈换算：实时版的弥散圆是半分辨率像素，对着同一画面看图定的 */
 const BOKEH = 2.4;
-/** 叠在同一平面上的贴图层沿法线抬起多少 */
+/** 叠在同一平面上的贴图层沿法线抬起多少（格） */
 const LIFT = 0.002;
 const GLINT_SIZE = 256;
 
@@ -117,9 +117,9 @@ export function isTraced(mesh: THREE.Mesh): boolean {
 
 const reads = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, i: number, k: number): number => (a ? a.getComponent(i, k) : 0);
 
-/** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳 */
-export function environment(sky: Float32Array | null, light: LightState): THREE.DataTexture {
-  const sun = sunOf(light);
+/** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳（withSun 为 false 时不画） */
+export function environment(sky: Float32Array | null, light: LightState, withSun = true): THREE.DataTexture {
+  const sun = withSun ? sunOf(light) : -1;
   const { width: W, height: H } = SKY_SIZE;
   const env = new Float32Array(W * H * 4);
   const ambient = light.ambient.toArray();
@@ -274,7 +274,10 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
       const emission = surface.y;
       const bright = kind.luminance && emission > 0;
       const shiny = (kind.gloss ?? 0) > 0 && (look?.on ? look.shine : 0) > 0;
-      const lift = material.polygonOffset ? LIFT : 0;
+      // 自发光层按贴图的透明度叠在本体上；不标成透明，库就不看贴图的 alpha，整层是盖住本体的壳
+      const blended = kind.kind === 'unlit' && material.transparent;
+      // 实体的几何以模型像素为单位，一格 16 像素
+      const lift = kind.over ? kind.over * LIFT * 16 : material.polygonOffset ? LIFT : 0;
 
       // 按（这一格的不透明度，发光等级）分开，各是一份材质
       const parts = new Map<string, { opacity: number; level: number; corners: number[] }>();
@@ -357,7 +360,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
             side: THREE.DoubleSide,
             // 阈值跟着不透明度缩：淡出时镂空的边不变
             alphaTest: translucent ? 0 : (u ? 0.1 : material.alphaTest) * opacity,
-            transparent: translucent || opacity < 1,
+            transparent: translucent || blended || opacity < 1,
             opacity,
           });
           const level = kind.kind === 'unlit' ? 1 : bright ? part.level * emission : kind.luminance ? 0 : emission;

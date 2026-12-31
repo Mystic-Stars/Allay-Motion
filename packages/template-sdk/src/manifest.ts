@@ -203,9 +203,15 @@ export const SkinModelSchema = z.enum(['wide', 'slim']);
 export const SkinValueSchema = z.discriminatedUnion('source', [
   z.strictObject({ source: z.literal('default'), model: SkinModelSchema }),
   z.strictObject({ source: z.literal('user'), id: SkinIdSchema, model: SkinModelSchema }),
-  // 资源包里的成套皮肤：只收命名空间下的单个名字，不接受文件引用或路径。
-  z.strictObject({ source: z.literal('preset'), texture: z.string().regex(/^[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}$/), model: SkinModelSchema }),
+  // 资源包里的成套皮肤：只收命名空间下的单个名字，或原版自带的默认皮肤，不接受文件引用或别的路径。
+  z.strictObject({ source: z.literal('preset'), texture: z.string().regex(/^(?:[a-z][a-z0-9_-]{0,31}:skin\/[a-z][a-z0-9_-]{0,31}|minecraft:entity\/player\/(?:wide|slim)\/[a-z]{1,31})$/), model: SkinModelSchema }),
 ]);
+/** 原版除 Steve、Alex 以外的默认皮肤，两种手臂各有一张；贴图从用户自己的资源栈取 */
+export const VANILLA_SKINS = ['ari', 'efe', 'kai', 'makena', 'noor', 'sunny', 'zuri'] as const;
+/** 皮肤换一种手臂：原版默认皮肤连贴图一起换成那种手臂的一张 */
+export function withSkinModel(value: SkinValue, model: 'wide' | 'slim'): SkinValue {
+  return value.source === 'preset' ? { ...value, model, texture: value.texture.replace(/^(minecraft:entity\/player\/)(?:wide|slim)\//, `$1${model}/`) } : { ...value, model };
+}
 export type SkinValue = z.infer<typeof SkinValueSchema>;
 const SkinParam = z.looseObject({ ...base, type: z.literal('skin'), default: SkinValueSchema });
 
