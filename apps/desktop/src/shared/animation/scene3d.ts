@@ -212,7 +212,7 @@ export function fxTargets(doc: Pick<AnimationDoc, 'layers'>, id: string): Layer[
 /** 画面处理里现在起作用的属性：只列开着的部分的 */
 export function lookProps(look: SceneLook | undefined): AnimProp[] {
   if (!look) return [];
-  const mix = [look.sky?.topTo, look.sky?.horizonTo, look.sky?.groundTo, look.fog?.colorTo].some((c) => c !== undefined);
+  const mix = [look.sky?.topTo, look.sky?.horizonTo, look.sky?.groundTo, look.fog?.layers ? undefined : look.fog?.colorTo].some((c) => c !== undefined);
   return [
     ...(look.sky ? (['sky', 'clouds', 'cloudShift'] as const) : []),
     ...(mix ? (['skyMix'] as const) : []),
@@ -227,6 +227,8 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.shine ? (['shine'] as const) : []),
     ...(look.reflect ? (['reflect'] as const) : []),
     ...(look.lines ? (['lines'] as const) : []),
+    ...(look.bevel ? (['bevel'] as const) : []),
+    ...(look.shafts ? (['shafts'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }
