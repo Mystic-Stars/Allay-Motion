@@ -1,9 +1,11 @@
 // 封面的命令和菜单项（docs/cover-maker.md 2）：新建封面、导出封面、从当前帧新建封面、把封面帧设为播放头。
 // 封面就是带 cover 字段的动画文档，编辑全部沿用动画编辑器（features/animation）。
-import { FrameCorners, ImageSquare } from '@phosphor-icons/react';
+import { FrameCorners, ImageSquare, Sparkle } from '@phosphor-icons/react';
+import { SkinValueSchema } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { coverFromAnimation, coverName, newCoverDoc, snapCoverTime } from '../../../shared/animation/cover';
+import { CINEMATIC_SCENES, CINEMATIC_STYLES, cinematicDoc, MAX_CAST, POSE_SETS, SHOT_COUNT } from '../../../shared/animation/cover-cinematic';
 import { CoverLayoutIdSchema, DEFAULT_COVER_ID, layoutDoc } from '../../../shared/animation/cover-layouts';
 import type { AnimationDoc } from '../../../shared/animation/schema';
 import { docDuration } from '../../../shared/animation/resolve';
@@ -33,6 +35,16 @@ const NewCover = z.strictObject({
   blank: z.boolean().optional(),
   layout: CoverLayoutIdSchema.optional(),
 });
+const Cinematic = z.strictObject({
+  style: z.enum(CINEMATIC_STYLES),
+  scene: z.enum([...CINEMATIC_SCENES.meadow, ...CINEMATIC_SCENES.cave, ...CINEMATIC_SCENES.studio]),
+  shot: z.int().min(0).max(SHOT_COUNT - 1),
+  pose: z.int().min(0).max(POSE_SETS - 1),
+  skins: z.array(SkinValueSchema).min(1).max(MAX_CAST),
+  title: z.string().max(40),
+  width: Dimension,
+  height: Dimension,
+}).refine((v) => (CINEMATIC_SCENES[v.style] as readonly string[]).includes(v.scene), { path: ['scene'], message: 'scene does not belong to this style' });
 const ApplyLayout = z.strictObject({
   layout: CoverLayoutIdSchema,
   revision: z.int().nonnegative(),
@@ -108,6 +120,15 @@ export async function newCover({ name = t('cover.defaultName'), width = DEFAULT_
   return true;
 }
 
+/** “大片画风”选好以后进封面工作区，灯光、镜头、姿势都是普通图层 */
+async function newCinematicCover({ width, height, ...spec }: z.infer<typeof Cinematic>): Promise<boolean> {
+  const vanilla = coverVanilla(useResourceStore.getState().state);
+  if (vanilla === null || !(await confirmDiscard())) return false;
+  const output = { width, height, fps: DEFAULT_OUTPUT.fps };
+  openCover(cinematicDoc(spec, spec.title.trim() || t(`cover.cinematic.styles.${spec.style}`), output, t, { vanilla }), output);
+  return true;
+}
+
 /** 从当前动画的播放头这一刻新建封面（复制，原动画不动） */
 export async function coverFromCurrentFrame(): Promise<boolean> {
   const cur = currentAnimation();
@@ -166,6 +187,17 @@ export const COVER_COMMANDS: AnyCommand[] = [
     output: z.boolean(),
     run: (input) => newCover(input),
   }),
+  defineCommand({ id: 'coverCinematicDialog', titleKey: 'cover.cinematic.title', category: 'file', icon: Sparkle, effect: 'read', run: () => useUiStore.getState().openDialog('coverCinematic') }),
+  defineCommand({
+    id: 'coverCinematic',
+    titleKey: 'cover.cinematic.title',
+    category: 'file',
+    effect: 'write',
+    hideInPalette: true,
+    input: Cinematic,
+    output: z.boolean(),
+    run: newCinematicCover,
+  }),
   defineCommand({ id: 'coverExport', titleKey: 'cover.commands.export', category: 'export', icon: FrameCorners, effect: 'read', enabled: previewReady, run: () => useUiStore.getState().openDialog('coverExport') }),
   defineCommand({
     id: 'coverFromFrame',
@@ -190,6 +222,7 @@ export const COVER_COMMANDS: AnyCommand[] = [
 
 export const COVER_MENU_ITEMS: MenuItemDef[] = [
   { id: 'file.newCover', menu: 'file', group: 0, order: 1.5, command: 'coverNewDialog', testId: 'menu-cover-new' },
+  { id: 'file.coverCinematic', menu: 'file', group: 0, order: 1.55, command: 'coverCinematicDialog', testId: 'menu-cover-cinematic' },
   { id: 'file.coverFromFrame', menu: 'file', group: 0, order: 1.6, command: 'coverFromFrame', testId: 'menu-cover-from-frame' },
   { id: 'file.exportCover', menu: 'file', group: 2, order: 5, command: 'coverExport', testId: 'menu-cover-export' },
 ];

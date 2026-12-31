@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'clean';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines' | 'bevel' | 'clean' | 'shafts';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -137,7 +137,19 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           ))}
           {part('fog', fog && (
             <>
-              <Row label={label('fogAuto')}>
+              <Row label={label('fogLayers')}>
+                <Switch
+                  checked={!!fog.layers}
+                  aria-label={label('fogLayers')}
+                  data-testid="anim-look-fogLayers"
+                  onCheckedChange={(on) => {
+                    const { layers: _l, ...rest } = fog;
+                    const span = fog.far - fog.near;
+                    save(SceneLookSchema.parse({ ...look, fog: on ? { ...rest, layers: { near: { distance: span * 0.2 }, mid: { distance: span * 0.5 } } } : rest }));
+                  }}
+                />
+              </Row>
+              {!fog.layers && <Row label={label('fogAuto')}>
                 <BooleanField
                   value={fog.color === undefined}
                   label={label('fogAuto')}
@@ -147,10 +159,27 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
                     save({ ...look, fog: auto ? rest : { ...rest, color: sky?.horizon ?? '#C0D8FF' } });
                   }}
                 />
-              </Row>
-              {fog.color !== undefined && color('fogColor', fog.color, (v) => patch('fog', { color: v }))}
-              {number('near', fog.near, { min: 0, max: Math.min(100_000, fog.far - 1), step: 20 }, (near) => patch('fog', { near }))}
-              {number('far', fog.far, { min: fog.near + 1, max: 1_000_000, step: 50 }, (far) => patch('fog', { far }))}
+              </Row>}
+              {!fog.layers && fog.color !== undefined && color('fogColor', fog.color, (v) => patch('fog', { color: v }))}
+              {number('near', fog.near, { min: 0, max: Math.min(100_000, fog.far - 1 - (fog.layers?.mid.distance ?? 0)), step: 20 }, (near) => patch('fog', { near }))}
+              {number('far', fog.far, { min: fog.near + 1 + (fog.layers?.mid.distance ?? 0), max: 1_000_000, step: 50 }, (far) => patch('fog', { far }))}
+              {fog.layers && (
+                <>
+                  <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('fogLayersHint')}</p>
+                  {(['near', 'mid', 'far'] as const).map((key) => {
+                    const layers = fog.layers!;
+                    const set = (fields: { color?: string; distance?: number; amount?: number }) => patch('fog', { layers: { ...layers, [key]: { ...layers[key], ...fields } } });
+                    const name = `fogLayer.${key}`;
+                    return (
+                      <Fragment key={key}>
+                        {color(`${name}.color`, layers[key].color, (v) => set({ color: v }))}
+                        {key !== 'far' && number(`${name}.distance`, layers[key].distance, key === 'near' ? { min: 0, max: layers.mid.distance - 1, step: 20 } : { min: layers.near.distance + 1, max: fog.far - fog.near - 1, step: 20 }, (distance) => set({ distance }))}
+                        {number(`${name}.amount`, layers[key].amount, { min: 0, max: 1, step: 0.01 }, (amount) => set({ amount }))}
+                      </Fragment>
+                    );
+                  })}
+                </>
+              )}
               {number('height', fog.height, { min: 0, max: 100_000, step: 20 }, (height) => patch('fog', { height }))}
               {fog.height > 0 && number('base', fog.base, { min: -100_000, max: 100_000, step: 20 }, (base) => patch('fog', { base }))}
               {number('scatter', fog.scatter, { min: 0, max: 4, step: 0.05 }, (scatter) => patch('fog', { scatter }))}
@@ -192,11 +221,25 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           {part('clean', look.clean && (
             <>
               {number('cleanAmount', look.clean.amount, { min: 0, max: 1, step: 0.01 }, (amount) => patch('clean', { amount }))}
+              {number('cleanSkin', look.clean.skin, { min: 0, max: 1, step: 0.01 }, (skin) => patch('clean', { skin }))}
               <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('cleanHint')}</p>
             </>
           ))}
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}
           {part('edge', look.edge && number('edgeWidth', look.edge.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('edge', { width })))}
+          {part('bevel', look.bevel && (
+            <>
+              {number('bevelWidth', look.bevel.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('bevel', { width }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('bevelHint')}</p>
+            </>
+          ))}
+          {part('shafts', look.shafts && (
+            <>
+              {number('shaftsDistance', look.shafts.distance, { min: 10, max: 1_000_000, step: 20 }, (distance) => patch('shafts', { distance }))}
+              {number('shaftsForward', look.shafts.forward, { min: 0, max: 0.9, step: 0.01 }, (forward) => patch('shafts', { forward }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('shaftsHint')}</p>
+            </>
+          ))}
           {part('shine', null)}
           {part('lines', lines && (
             <>

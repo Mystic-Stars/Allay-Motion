@@ -1,6 +1,6 @@
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
-import { ArrowLeft, CubeFocus, FilmSlate, FolderOpen, ImageSquare, Play, SquaresFour } from '@phosphor-icons/react';
+import { ArrowLeft, CubeFocus, FilmSlate, FolderOpen, ImageSquare, Sparkle, Play, SquaresFour } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RecentProject } from '../../../shared/project';
@@ -218,6 +218,10 @@ export function StartPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" disabled={!ready} onClick={() => trigger('coverCinematicDialog')} data-testid="start-cinematic">
+            <Sparkle size={ICON.sm} />
+            {t('cover.cinematic.title')}
+          </Button>
           <Button variant="secondary" disabled={!ready} onClick={() => trigger('coverNewDialog')} data-testid="start-cover">
             <ImageSquare size={ICON.sm} />
             {t('start.cover')}

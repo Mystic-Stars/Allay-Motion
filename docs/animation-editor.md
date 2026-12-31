@@ -1007,13 +1007,15 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 部分 | 字段 | 可做关键帧的属性（缺省） |
 |---|---|---|
 | `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`curve`：地平线的颜色伸多高；`sunSize`（度）、`sunGlow`；`glowColor`、`glowSize`：太阳那一侧换成的颜色和范围，`glowColorTo` 是它的第二种颜色；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`halo` 光晕强度的倍数（1）、`haloMix` 光晕换到 `glowColorTo`（0，不跟着 `skyMix`）、`clouds` 云量（0.4）、`cloudShift`（0） |
-| `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter` | `fog` 浓度（0.8） |
+| `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter`；`layers`：近、中、远三层，各有 `color` 和 `amount`（再乘浓度），近、中两层的 `distance` 从 `near` 算起、要一层比一层远，远的一层在 `far`。写了 `layers` 就不看 `color`、`colorTo`，地平线附近的天空跟着远的一层 | `fog` 浓度（0.8） |
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
 | `motes` | `count`（1–20000）、`size`、`spread`、`color`、`drift`（每秒飘多远）、`seed`；`shape`（`round` / `square`）、`stretch`：沿运动方向拖长，单位是秒（0–2）；`near`：离镜头比这近的逐渐淡掉（0 是不淡，在界面里新打开时是 200） | `motes` 亮度（4） |
-| `clean` | `amount` 压掉多少（1，0–1） | 无。方块、结构的贴图去掉碎噪点，只留砖缝、木板缝、矿点和零星几个点，树叶填实；按资源栈里的贴图现算，带动画的和边长超过 128 的不动 |
+| `clean` | `amount` 方块、`skin` 人物皮肤压掉多少（都是 1，0–1） | 无。方块、结构的贴图去掉碎噪点，只留砖缝、木板缝、矿点和零星几个点，树叶填实；按资源栈里的贴图现算，带动画的和边长超过 128 的不动。皮肤只并相近的颜色，五官、发际线和衣服边界不动 |
 | `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
+| `bevel` | `width`：棱一侧的宽度（2，约一格的五十分之一） | `bevel` 倒角亮边的强度（1，0–8）：方块凸出来的每条棱一条细亮边，跟着所有的灯和影子走，相邻方块的接缝不亮 |
+| `shafts` | `distance`：光在空气里走多远散掉大半（2000），越小近处越浓；`forward`：朝着光看时亮多少（0.4，0–0.9） | `shafts` 光柱的强度（1，0–8）：投影子的平行光和聚光灯在空气里看得见，被方块挡住的地方没有。点光源和面光没有 |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
 | `reflect` | `kind`（`ground` 反光地面、`water` 水面）、`height` 所在高度、`roughness`、`ripple`、`rippleSize`、`rippleSpeed`；水另有 `color`、`clarity`（看得见多深） | `reflect` 倒影的强度（1，0–2） |
 | `lines` | `width` 线宽、`color`、`angle` 折边角度、`silhouette` / `crease` / `material` 轮廓、折边、材质交界的开关、`fade` 多远开始变细 | `lines` 描边的浓淡（1，0–1） |

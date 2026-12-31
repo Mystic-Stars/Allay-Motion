@@ -140,9 +140,9 @@ export interface SetupContext {
      * 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，
      * 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图
      */
-    block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle | null>;
-    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean */
-    block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle>;
+    block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle | null>;
+    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean；color（#RRGGBB）是染色，草方块、树叶这些只染按群系着色的面，别的整块染 */
+    block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle>;
     /**
      * 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。
      * state 可以带方块状态。没有素材时是占位贴图
@@ -473,6 +473,8 @@ export interface PlayerOptions {
   bend?: boolean;
   /** 会动的五官（pose.face）；没有身体网格时不起作用 */
   face?: PlayerFace;
+  /** 皮肤的“净面”，0–1，默认 0：相近的颜色并成一种，五官、发际线和衣服的边界不动。只管皮肤，不管盔甲和物品 */
+  clean?: number;
   /** 披风（pose.cape）；穿着鞘翅时不画，和游戏一样 */
   cape?: PlayerCape;
   /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
@@ -1069,6 +1071,11 @@ export interface CompositionLook {
     base?: number;
     /** 朝太阳看过去时雾有多亮（0–4，缺省 0） */
     scatter?: number;
+    /**
+     * 近、中、远三层，各有颜色和浓淡（amount 0–1，缺省 0.2、0.55、1，再乘上面的 amount）；给了就不看 color。
+     * 近、中两层的 distance 从 near 算起，缺省是 near 到 far 的两成和一半；远的一层在 far
+     */
+    layers?: { near: { color: number; distance?: number; amount?: number }; mid: { color: number; distance?: number; amount?: number }; far: { color: number; amount?: number } };
   };
   /** 景深：distance 是对焦面离镜头多远，aperture 是无穷远处糊开的半径（设计单位，0–96） */
   focus?: { distance: number; aperture: number };
@@ -1083,6 +1090,16 @@ export interface CompositionLook {
   occlusion?: { strength: number; radius?: number };
   /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
   edge?: { strength: number; width?: number };
+  /**
+   * 倒角亮边：方块凸出来的每条棱当成削掉了窄窄一条，照到这条斜面上的光（所有的灯，带影子）画成细亮边。相邻方块同一个面之间的缝不算棱。
+   * strength 0–8，width 是一侧的宽度（设计单位，缺省 2）
+   */
+  bevel?: { strength: number; width?: number };
+  /**
+   * 光柱：空气里的灰尘接住光，投影子的平行光和所有的聚光灯在空中看得见，被东西挡住的地方没有。strength 0–8；
+   * distance 是光在空气里走多远散掉大半（设计单位，缺省 2000），越小近处越浓；forward 0–0.9 越大朝着光看时越亮（缺省 0.4，0 是各个方向一样）
+   */
+  shafts?: { strength: number; distance?: number; forward?: number };
   /**
    * 倒影，画在水平面 height 上，镜头要在它上面。'ground' 让这个高度上已有的地面反光；'water' 在这个高度铺一片望不到边的水，露出水面的东西照常看得见。
    * amount 0–2，缺省 1（地面反光一半，水按看的角度）；roughness 0–1 越大越糊（缺省地面 0.15、水 0）；ripple 是波纹的强弱 0–1（缺省地面 0、水 0.3），

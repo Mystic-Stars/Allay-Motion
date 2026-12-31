@@ -205,8 +205,7 @@ void litDither(float k) {
 }
 `;
 
-const FRAGMENT_LIGHT = /* glsl */ `
-varying highp vec3 vLitPos;
+const LIGHT_DECLARED = /* glsl */ `
 uniform vec3 uLitAmbient;
 uniform highp int uLitDirCount;
 uniform vec3 uLitDir[${LIGHT_LIMITS.directional}];
@@ -234,7 +233,8 @@ uniform highp int uLitPtShadows; // 前几盏点光源投影子
 uniform float uLitPtStrength[${LIGHT_LIMITS.pointShadows}];
 uniform highp float uLitPtRows;
 uniform highp sampler2DShadow uLitPtShadow;
-// 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
+`;
+const LIGHT_SOURCES = /* glsl */ `${LIGHT_DECLARED}// 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
 float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
   float range = uLitPoint[i].w;
   highp vec3 a = abs(to);
@@ -353,15 +353,8 @@ float litShadow(vec3 n, float slope) {
   // 靠近阴影范围的边上淡出，免得有一条硬边
   return mix(1.0, sum / 16.0, clamp(inside / 0.05, 0.0, 1.0));
 }
-// 照到这一点的光（线性）。emission 是自发光
-vec3 litLight(float emission) {
-  if (uLitMode < 2) return vec3(1.0 + emission);
-  if (uLitMode == 3 || uLitMode >= 5) return vec3(0.0);
-  highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
-  highp float len = length(c);
-  vec3 n = len > 0.0 ? c / len : vec3(0.0, 1.0, 0.0);
-  litN = n;
-  // 环境光带上游戏的面明暗（顶 1、底 0.5、南北 0.8、东西 0.6，sRGB 系数），只有环境光时方块仍看得出棱角
+`;
+const LIGHT_SUM = /* glsl */ `  // 环境光带上游戏的面明暗（顶 1、底 0.5、南北 0.8、东西 0.6，sRGB 系数），只有环境光时方块仍看得出棱角
   vec3 w = n * n;
   float shade = w.x * 0.6 + w.y * (n.y > 0.0 ? 1.0 : 0.5) + w.z * 0.8;
   vec3 sum = uLitAmbient * pow((shade + 0.055) / 1.055, 2.4);
@@ -395,7 +388,27 @@ vec3 litLight(float emission) {
     if (i < uLitArShadows) d *= mix(1.0, litAreaShadow(i, n), uLitArStrength[i]);
     sum += uLitAreaColor[i] * d;
   }
-  return sum + emission;
+`;
+const FRAGMENT_LIGHT = /* glsl */ `
+varying highp vec3 vLitPos;${LIGHT_SOURCES}// 照到这一点的光（线性）。emission 是自发光
+vec3 litLight(float emission) {
+  if (uLitMode < 2) return vec3(1.0 + emission);
+  if (uLitMode == 3 || uLitMode >= 5) return vec3(0.0);
+  highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
+  highp float len = length(c);
+  vec3 n = len > 0.0 ? c / len : vec3(0.0, 1.0, 0.0);
+  litN = n;
+${LIGHT_SUM}  return sum + emission;
+}
+`;
+/** 只有灯光的统一变量 */
+export const LIGHT_UNIFORMS = `\nuniform highp int uLitMode;${LIGHT_DECLARED}`;
+/** 画面处理里算光：先把 vLitPos 设成世界里的一点，litAt 是朝 n 的面在那里接到的光。统一变量由 LightRig.values() 给 */
+export const LIGHT_AT = /* glsl */ `
+uniform highp int uLitMode;
+highp vec3 vLitPos;${LIGHT_SOURCES}vec3 litAt(vec3 n) {
+  if (uLitMode < 2) return vec3(1.0);
+${LIGHT_SUM}  return sum;
 }
 `;
 
@@ -773,6 +786,11 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}${tiles ? '  vLitLineId
     this.uniforms.uLitShadow!.value = map;
     this.uniforms.uLitShadowIndex!.value = state.shadowIndex;
     this.sun = { map, matrix: this.uniforms.uLitShadowMatrix!.value as Matrix4, texel: (this.uniforms.uLitShadowInfo!.value as Vector3).y };
+  }
+
+  /** 现在的灯和阴影贴图，给画面处理里用 LIGHT_AT 的一步；用完要把贴图放掉 */
+  values(): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(this.uniforms).map(([k, u]) => [k, u.value as unknown]));
   }
 
   /** 画完一个合成：别处（主场景、不带灯光的合成）一律按原来的样子画 */

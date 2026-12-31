@@ -111,15 +111,15 @@
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle | null>;",
+          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle | null>;",
           "doc": "可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，\n不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图"
         },
         {
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number }): Promise<BlockHandle>;",
-          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean"
+          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps; clean?: number; color?: string }): Promise<BlockHandle>;",
+          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图；clean 同 StructureOptions.clean；color（#RRGGBB）是染色，草方块、树叶这些只染按群系着色的面，别的整块染"
         },
         {
           "name": "blockParticle",
@@ -1421,6 +1421,13 @@
           "optional": true,
           "signature": "face?: PlayerFace;",
           "doc": "会动的五官（pose.face）；没有身体网格时不起作用"
+        },
+        {
+          "name": "clean",
+          "kind": "property",
+          "optional": true,
+          "signature": "clean?: number;",
+          "doc": "皮肤的“净面”，0–1，默认 0：相近的颜色并成一种，五官、发际线和衣服的边界不动。只管皮肤，不管盔甲和物品"
         },
         {
           "name": "cape",
@@ -2959,6 +2966,98 @@
               "optional": true,
               "signature": "scatter?: number;",
               "doc": "朝太阳看过去时雾有多亮（0–4，缺省 0）"
+            },
+            {
+              "name": "layers",
+              "kind": "property",
+              "optional": true,
+              "signature": "layers: { … };",
+              "doc": "近、中、远三层，各有颜色和浓淡（amount 0–1，缺省 0.2、0.55、1，再乘上面的 amount）；给了就不看 color。\n近、中两层的 distance 从 near 算起，缺省是 near 到 far 的两成和一半；远的一层在 far",
+              "members": [
+                {
+                  "name": "near",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "near: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "distance",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "distance?: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                },
+                {
+                  "name": "mid",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "mid: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "distance",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "distance?: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                },
+                {
+                  "name": "far",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "far: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -3136,6 +3235,59 @@
               "kind": "property",
               "optional": true,
               "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "bevel",
+          "kind": "property",
+          "optional": true,
+          "signature": "bevel: { … };",
+          "doc": "倒角亮边：方块凸出来的每条棱当成削掉了窄窄一条，照到这条斜面上的光（所有的灯，带影子）画成细亮边。相邻方块同一个面之间的缝不算棱。\nstrength 0–8，width 是一侧的宽度（设计单位，缺省 2）",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "width",
+              "kind": "property",
+              "optional": true,
+              "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "shafts",
+          "kind": "property",
+          "optional": true,
+          "signature": "shafts: { … };",
+          "doc": "光柱：空气里的灰尘接住光，投影子的平行光和所有的聚光灯在空中看得见，被东西挡住的地方没有。strength 0–8；\ndistance 是光在空气里走多远散掉大半（设计单位，缺省 2000），越小近处越浓；forward 0–0.9 越大朝着光看时越亮（缺省 0.4，0 是各个方向一样）",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "distance",
+              "kind": "property",
+              "optional": true,
+              "signature": "distance?: number;",
+              "doc": ""
+            },
+            {
+              "name": "forward",
+              "kind": "property",
+              "optional": true,
+              "signature": "forward?: number",
               "doc": ""
             }
           ]

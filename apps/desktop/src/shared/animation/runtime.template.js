@@ -107,8 +107,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula, facingTable, facingAt, scriptFactory, createScriptHost) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'facing', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'bevel', 'shafts', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open', 'crack', 'slack', 'amount'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, facing: 1, draw: 1, slack: 0.1, amount: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, bevel: 1, shafts: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0, crack: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -172,7 +172,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const BONE_IK = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'];
   const BLOCK_ONLY = ['open', 'crack'];
   const LIGHT_ONLY = ['intensity', 'colorMix'];
-  const LOOK_ONLY = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'];
+  const LOOK_ONLY = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'bevel', 'shafts', 'exposure', 'warmth', 'vignette'];
   const FACE = ['eyeX', 'eyeY', 'lidRight', 'lidLeft', 'browRight', 'browLeft', 'browTilt', 'mouthOpen', 'mouthWide', 'smile'];
   /** 副本能单独写的属性 */
   const COPY_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw'];
@@ -1148,10 +1148,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       },
     };
   }
-  /** 所在场景的“净面”（look.clean）：方块和结构的贴图压掉多少碎噪点。只在装载时读，不能打关键帧 */
-  function cleanOf(def) {
+  /** 所在场景的“净面”（look.clean）：方块和结构的贴图压掉多少碎噪点，skin 是人物皮肤的。只在装载时读，不能打关键帧 */
+  function cleanOf(def, skin = false) {
     const box = doc.layers.find((d) => d.id === containerOf(def));
-    return box && box.look && box.look.clean ? box.look.clean.amount : 0;
+    return box && box.look && box.look.clean ? box.look.clean[skin ? 'skin' : 'amount'] : 0;
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
@@ -1559,7 +1559,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const { blink, ...looks } = (player && def.expression) || { brows: false };
     const face = player && (def.expression || FACE.some((p) => tracks[p].motions)) ? {} : null;
     const blinkSeed = blink ? (blink.seed !== undefined ? blink.seed : mix(0, ...[...def.id].map((c) => c.charCodeAt(0)))) : 0;
-    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(face ? { face: looks } : {}), ...(player && def.cape ? { cape: def.cape } : {}), ...(player ? { clean: cleanOf(def, true) } : {}), ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
@@ -3546,8 +3546,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       setOpacity = (o) => text.setOpacity(o);
     } else {
       const lit = { shading: !(stage && stage.lit) };
-      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures, clean: cleanOf(def) })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
-      holder.add(paintable(def, dye(def, object)));
+      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures, clean: cleanOf(def), ...(typeof def.color === 'string' ? { color: def.color } : {}) })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
+      holder.add(paintable(def, def.type === 'block' ? object : dye(def, object)));
       if (stage) present = presenter(def, null, stage, tracks, holder);
       else {
         const mats = ownMaterials(object);
@@ -3860,10 +3860,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
       const unflipped = new THREE.Matrix4();
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures, clean: cleanOf(def) })).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures, clean: cleanOf(def), ...(typeof def.color === 'string' ? { color: def.color } : {}) })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
-        holder.add(dye(def, inst.object));
+        holder.add(inst.object);
         if (!stage) orderLayer(holder, index, false);
         holder.userData.layer = def.id;
         destination.add(holder);
@@ -4132,7 +4132,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const v = (p) => sample(l.tracks[p], t);
     const k = Math.min(1, Math.max(0, v('skyMix')));
     const out = { time: l.childT, exposure: v('exposure'), warmth: v('warmth'), vignette: v('vignette'), tone: look.tone };
-    const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines } = look;
+    const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect, lines, bevel, shafts } = look;
     if (sky) {
       out.sky = {
         top: tone(sky.top, sky.topTo, k), horizon: tone(sky.horizon, sky.horizonTo, k), ground: tone(sky.ground, sky.groundTo, k),
@@ -4140,7 +4140,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
       };
     }
-    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
+    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.layers ? { layers: { near: { ...fog.layers.near, color: tone(fog.layers.near.color) }, mid: { ...fog.layers.mid, color: tone(fog.layers.mid.color) }, far: { ...fog.layers.far, color: tone(fog.layers.far.color) } } } : fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
     if (focus) {
       const target = focus.target ? layers[byId.get(focus.target)] : null;
       if (target) focusAt.setFromMatrixPosition(target.world);
@@ -4153,6 +4153,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (ao) out.occlusion = { strength: v('ao'), radius: ao.radius };
     if (edge) out.edge = { strength: v('edge'), width: edge.width };
     if (shine) out.shine = v('shine');
+    if (bevel) out.bevel = { strength: v('bevel'), width: bevel.width };
+    if (shafts) out.shafts = { strength: v('shafts'), distance: shafts.distance, forward: shafts.forward };
     if (reflect) out.reflection = { ...reflect, amount: v('reflect'), color: mixHex(reflect.color) };
     if (lines) out.lines = { ...lines, amount: v('lines'), color: mixHex(lines.color) };
     if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };

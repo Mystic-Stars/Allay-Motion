@@ -267,9 +267,9 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
 export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
 /**
  * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、太阳光晕的强度（乘在 sunGlow 上）和换色、云量、云的平移、
- * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
+ * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、描边、倒角亮边、光柱、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'bevel', 'shafts', 'exposure', 'warmth', 'vignette'] as const;
 /** 骨骼图层的 ik（手脚目标，docs/animation-editor.md 6.23）用的：够到目标的强度、目标点、肘或膝转多少度 */
 export const BONE_IK_PROPS = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
@@ -296,7 +296,7 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   // 雨、雪下得多大：0 停了，1 是写着的滴数
   amount: 1,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, bevel: 1, shafts: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -518,6 +518,12 @@ export const SceneLookSchema = z.strictObject({
     height: finite.min(0).max(100_000).default(0),
     base: finite.min(-100_000).max(100_000).default(0),
     scatter: finite.min(0).max(4).default(0.4),
+    /** 近、中、远三层，写了就不看 color、colorTo。近、中两层的 distance 从 near 算起，远的一层在 far；amount 再乘 fog 属性 */
+    layers: z.strictObject({
+      near: z.strictObject({ color: hex.default('#7FB8B0'), distance: finite.min(0).max(1_000_000).default(1500), amount: finite.min(0).max(1).default(0.2) }).prefault({}),
+      mid: z.strictObject({ color: hex.default('#9ED3CB'), distance: finite.min(0).max(1_000_000).default(3700), amount: finite.min(0).max(1).default(0.55) }).prefault({}),
+      far: z.strictObject({ color: hex.default('#C4EAE4'), amount: finite.min(0).max(1).default(1) }).prefault({}),
+    }).optional(),
   }).optional(),
   /** 景深：对焦在 target 图层的原点上，不写时对焦在场景的原点；再加上 focus 属性的偏移 */
   focus: z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() }).optional(),
@@ -536,12 +542,16 @@ export const SceneLookSchema = z.strictObject({
     /** 离镜头比这近的逐渐淡掉，0 是不淡 */
     near: finite.min(0).max(100_000).default(0),
   }).optional(),
-  /** 净面：方块和结构的贴图压掉碎噪点、只留大色块。amount 是压掉多少；装载时算好，不能打关键帧 */
-  clean: z.strictObject({ amount: finite.min(0).max(1).default(1) }).optional(),
+  /** 净面：方块和结构的贴图压掉碎噪点、只留大色块。amount 是方块压掉多少，skin 是人物皮肤压掉多少；装载时算好，不能打关键帧 */
+  clean: z.strictObject({ amount: finite.min(0).max(1).default(1), skin: finite.min(0).max(1).default(1) }).optional(),
   /** 环境光遮蔽：radius 是多远以内的东西算挡住；边缘亮边：width 是亮边的宽度；高光：盔甲、金属和附魔物品 */
   ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
   edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),
   shine: z.strictObject({}).optional(),
+  /** 倒角亮边：方块凸出来的棱接住光的一条细亮边，width 是一侧的宽度 */
+  bevel: z.strictObject({ width: finite.min(0.1).max(200).default(2) }).optional(),
+  /** 光柱：投影子的平行光和聚光灯在空气里看得见。distance 是走多远散掉大半，forward 越大朝着光看时越亮 */
+  shafts: z.strictObject({ distance: finite.min(10).max(1_000_000).default(2000), forward: finite.min(0).max(0.9).default(0.4) }).optional(),
   /**
    * 倒影：ground 让 height 这个高度上已有的地面反光，water 在这个高度铺一片望不到边的水。镜头要在它上面。
    * 粗糙和波纹不写时按种类取（REFLECT_DEFAULTS）；color 是水的颜色，clarity 是看得见多深
@@ -1450,6 +1460,9 @@ const SingleAnimationDocShape = z
         });
       }
       if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
+      const layers = look?.fog?.layers;
+      if (look?.fog && layers && !(layers.near.distance < layers.mid.distance && layers.mid.distance < look.fog.far - look.fog.near))
+        ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'layers'], message: 'fog.layers distances are measured from fog.near and must grow: near.distance < mid.distance < far - near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {
         if (scene === null) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a light must be inside a 3D scene' });

@@ -45,10 +45,12 @@ import {
 import type { CompositionLook } from '@allay/template-sdk';
 import { createShadowTarget, type LightState, type SunShadow } from './lighting';
 import { MirrorView, REFLECT_DEFAULTS, REFLECT_MAIN, ripplePhases, rippleTile, waterLight } from './reflect';
+import { BEVEL_FRAGMENT } from './look-bevel';
 import { LINES_FRAGMENT } from './look-lines';
+import { SHAFTS_AT, SHAFTS_BLUR_FRAGMENT, SHAFTS_FRAGMENT } from './look-shafts';
 import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64, bevel: 8, shafts: 8 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -92,6 +94,10 @@ export class LookState {
   readonly fogColor = new Vector3();
   fogNear = 0;
   fogFar = 1;
+  /** 近、中、远三层：颜色和浓淡；近、中两层离雾开始的地方多远。fogLayered 为 false 时是一种颜色的雾 */
+  fogLayered = false;
+  readonly fogStops = [new Vector4(), new Vector4(), new Vector4()];
+  readonly fogSteps = new Vector2(1, 2);
   fogHeight = 0;
   fogBase = 0;
   fogScatter = 0;
@@ -116,6 +122,13 @@ export class LookState {
   occlusionRadius = 60;
   edge = 0;
   edgeWidth = 3;
+  /** 倒角亮边：强度、宽度（设计单位） */
+  bevel = 0;
+  bevelWidth = 2;
+  /** 光柱：强度、走多远散掉大半、朝着光看时亮多少 */
+  shafts = 0;
+  shaftsDistance = 2000;
+  shaftsForward = 0.4;
   /** 盔甲和物品的高光，lighting.ts 用 */
   shine = 0;
   /** 反光地面、水面，reflect.ts 用 */
@@ -148,7 +161,7 @@ export class LookState {
       return;
     }
     if (typeof look !== 'object') throw new TypeError('setLook() expects an object or null');
-    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines } = look;
+    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines, bevel, shafts } = look;
     this.on = true;
     this.time = num(look.time, 0, -1e6, 1e6);
     this.sky = !!sky;
@@ -173,6 +186,17 @@ export class LookState {
     rgb(this.fogColor, fog?.color, 0xc0d8ff);
     this.fogNear = num(fog?.near, 0, 0, LOOK_LIMITS.distance);
     this.fogFar = Math.max(this.fogNear + 1, num(fog?.far, 8000, 1, LOOK_LIMITS.distance));
+    const layers = fog?.layers;
+    this.fogLayered = !!layers;
+    if (layers) {
+      const span = this.fogFar - this.fogNear;
+      const near = num(layers.near?.distance, span * 0.2, 0, span);
+      this.fogSteps.set(near, Math.max(near, num(layers.mid?.distance, span * 0.5, 0, span)));
+      ([[layers.near, 0x7fb8b0, 0.2], [layers.mid, 0x9ed3cb, 0.55], [layers.far, 0xc4eae4, 1]] as const).forEach(([l, color, amount], i) => {
+        const c = rgb(new Vector3(), l?.color, color);
+        this.fogStops[i]!.set(c.x, c.y, c.z, num(l?.amount, amount, 0, 1));
+      });
+    }
     this.fogHeight = num(fog?.height, 0, 0, LOOK_LIMITS.distance);
     this.fogBase = num(fog?.base, 0, -LOOK_LIMITS.distance, LOOK_LIMITS.distance);
     this.fogScatter = num(fog?.scatter, 0, 0, 4);
@@ -195,6 +219,11 @@ export class LookState {
     this.occlusionRadius = num(occlusion?.radius, 60, 1, 10_000);
     this.edge = num(edge?.strength, 0, 0, LOOK_LIMITS.edge);
     this.edgeWidth = num(edge?.width, 3, 0.1, 200);
+    this.bevel = num(bevel?.strength, 0, 0, LOOK_LIMITS.bevel);
+    this.bevelWidth = num(bevel?.width, 2, 0.1, 200);
+    this.shafts = num(shafts?.strength, 0, 0, LOOK_LIMITS.shafts);
+    this.shaftsDistance = num(shafts?.distance, 2000, 10, LOOK_LIMITS.distance);
+    this.shaftsForward = num(shafts?.forward, 0.4, 0, 0.9);
     this.shine = num(look.shine, 0, 0, LOOK_LIMITS.shine);
     const kind = reflection?.kind === 'water' ? 'water' : 'ground';
     this.reflectAmount = num(reflection?.amount, 1, 0, LOOK_LIMITS.reflect);
@@ -275,6 +304,32 @@ uint hash(uvec3 p) {
 float rnd(ivec2 p, int k) { return float(hash(uvec3(uint(p.x + 65536), uint(p.y + 65536), uint(k))) >> 8u) / 16777215.0; }
 `;
 
+/** 三层雾：每两层之间平滑过渡，在各层的距离上正好是那一层的颜色和浓淡，看得出一层一层 */
+const FOG_LAYERS = /* glsl */ `uniform vec4 uFogStops[3]; // 颜色、浓淡
+uniform vec2 uFogSteps; // 近、中两层离雾开始的地方多远，远的一层在 uFogShape.y
+vec4 fogLayer(float dist) {
+  float d = dist - uFogShape.x;
+  float last = uFogShape.y - uFogShape.x;
+  vec4 c = mix(vec4(uFogStops[0].rgb, 0.0), uFogStops[0], smoothstep(0.0, max(uFogSteps.x, 1.0), d));
+  c = mix(c, uFogStops[1], smoothstep(uFogSteps.x, max(uFogSteps.y, uFogSteps.x + 1.0), d));
+  return mix(c, uFogStops[2], smoothstep(uFogSteps.y, max(last, uFogSteps.y + 1.0), d));
+}
+vec3 fogTone(vec3 dir, float mu, float dist) {
+  return fogLayer(dist).rgb + uSunColor * uSun.z * uSun.w * (0.45 * pow(max(mu, 0.0), 3.0) + 0.6 * pow(max(mu, 0.0), 14.0));
+}
+float fogAt(float dist, float y0, float y1) {
+  float k = fogLayer(dist).a;
+  if (uFogShape.z > 0.0) {
+    // 沿视线把随高度变薄的密度积分起来
+    float a = clamp((y0 - uFogShape.w) / uFogShape.z, -1.0, 40.0);
+    float b = clamp((y1 - uFogShape.w) / uFogShape.z, -1.0, 40.0);
+    float g = b - a;
+    k = 1.0 - pow(max(1.0 - k, 0.0), abs(g) < 1e-3 ? exp(-a) : (exp(-a) - exp(-b)) / g);
+  }
+  return uFog * k;
+}
+`;
+
 /** 天空、云和雾：画背景和倒影共用 */
 const SKY_UNIFORMS = /* glsl */ `uniform float uExposure;
 uniform vec4 uGlow; // 太阳那一侧的颜色、多少
@@ -293,7 +348,8 @@ uniform float uFogAuto;
 uniform vec3 uFogColor;
 uniform vec4 uFogShape; // 近、远、高度、起点高度
 `;
-const SKY = /* glsl */ `float vnoise(vec2 p) {
+/** layered：近、中、远三层颜色的雾，算颜色时多要一个距离 */
+const SKY = (layered = false) => /* glsl */ `float vnoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = p - i;
   f = f * f * (3.0 - 2.0 * f);
@@ -349,7 +405,7 @@ vec4 clouds(vec3 dir, float mu) {
   vec3 c = uCloudColor * shade * (1.0 + uSunColor * uSun.w * 0.55 * pow(max(mu, 0.0), 6.0));
   return vec4(c, d * edge);
 }
-vec3 fogTone(vec3 dir, float mu) {
+${layered ? FOG_LAYERS : /* glsl */ `vec3 fogTone(vec3 dir, float mu) {
   vec3 base = uFogAuto > 0.5 ? mix(sunSide(uHorizon, mu, 0.0), gradient(dir, mu), 0.35) + halo(mu) * 0.5 : uFogColor;
   return base + uSunColor * uSun.z * uSun.w * (0.45 * pow(max(mu, 0.0), 3.0) + 0.6 * pow(max(mu, 0.0), 14.0));
 }
@@ -365,20 +421,20 @@ float fogAt(float dist, float y0, float y1) {
   }
   return uFog * (1.0 - exp(-depth));
 }
-`;
+`}`;
 
 /**
  * 高质量渲染（docs/path-tracing.md）用的几种：'traced' 的颜色是路径追踪画好的，已经有虚化和天空，只在清楚的地方加边缘亮边，再盖上雾；'fog' 只画雾（预乘），
  * 有景深时先按深度虚化一遍再给 'traced' 盖，不然虚化的边缘上雾是硬边；'view' 只画镜头看到的天空；'around' 画四面八方的天空（等距柱状，没有太阳盘和雾）
  */
 type AirKind = 'scene' | 'traced' | 'fog' | 'view' | 'around';
-const AIR = (dof: boolean, ao: boolean, edge: boolean, kind: AirKind = 'scene') => /* glsl */ `${HEAD}
+const AIR = (dof: boolean, ao: boolean, edge: boolean, kind: AirKind = 'scene', shafts = false, layered = false) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
-${kind === 'traced' && dof ? 'uniform sampler2D tFog;\n' : ''}${VIEW}${COC}${HASH}${SURFACE(ao, edge)}
+${kind === 'traced' && dof ? 'uniform sampler2D tFog;\n' : ''}${VIEW}${COC}${HASH}${SURFACE(ao, edge)}${shafts ? SHAFTS_AT : ''}
 ${SKY_UNIFORMS}layout(location = 0) out vec4 outColor;
 ${dof ? 'layout(location = 1) out vec4 outCoc;' : ''}
 
-${SKY}void main() {
+${SKY(layered)}void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / uSize;
 ${kind === 'view' || kind === 'around' ? '  vec4 c = vec4(0.0);\n  float depth = 1.0;' : '  vec4 c = texelFetch(tColor, at, 0);\n  float depth = texelFetch(tDepth, at, 0).r;'}
@@ -396,11 +452,11 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
   if (hit) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
     c.a = fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y);
-    c.rgb = fogTone(dir, mu) * c.a;
+    c.rgb = fogTone(dir, mu${layered ? ', dist' : ''}) * c.a;
   }
-` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
+` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}${kind === 'traced' && dof && shafts ? '  c.a = max(c.a, fog.a);\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
-    c.rgb = mix(c.rgb, fogTone(dir, mu) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
+    c.rgb = mix(c.rgb, fogTone(dir, mu${layered ? ', dist' : ''}) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
   }
   if (uSky > 0.0 && c.a < 1.0) {
     vec3 sky = gradient(dir, mu) + halo(mu);
@@ -411,11 +467,13 @@ ${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 
     }
     sky = mix(sky, cl.rgb + halo(mu) * 0.7, cl.a);
     // 地平线附近的天空也在雾里，远处的方块化进去时没有接缝
-    if (uFog > 0.0) sky = mix(sky, fogTone(dir, mu), uFog * exp(-max(dir.y, 0.0) * 9.0));
+    if (uFog > 0.0) sky = mix(sky, fogTone(dir, mu${layered ? ', 1e9' : ''}), uFog * ${layered ? 'uFogStops[2].a * ' : ''}exp(-max(dir.y, 0.0) * 9.0));
     float k = uSky * (1.0 - c.a);
     c = vec4(c.rgb + sky * k, c.a + k);
   }
-  outColor = vec4(c.rgb * uExposure, c.a);
+${!shafts || (kind === 'traced' && dof) ? '' : `  vec4 beam = shaftsAt(at, -view.z);
+  c = vec4(c.rgb * (1.0 - beam.a) + beam.rgb, c.a + beam.a * (1.0 - c.a));
+`}  outColor = vec4(c.rgb * uExposure, c.a);
 ${dof ? '  outCoc = vec4(hit ? cocAt(-view.z) : uAperture);' : ''}
 }`;
 
@@ -700,6 +758,8 @@ interface Targets {
   fog: WebGLRenderTarget | null;
   /** 遮蔽：算的一张、平均过的一张 */
   ao: [WebGLRenderTarget, WebGLRenderTarget] | null;
+  /** 光柱：错开取样的一张、平均过的一张 */
+  shafts: [WebGLRenderTarget, WebGLRenderTarget] | null;
   bloom: WebGLRenderTarget[];
   /** 折成合成缓冲像素（每像素 12 字节）的显存 */
   pixels: number;
@@ -714,7 +774,7 @@ export interface LookBudget {
 const halfOf = (n: number) => Math.max(1, Math.ceil(n / 2));
 
 /** 这些设置在 w × h 的缓冲上要多少显存（折成每像素 12 字节的合成缓冲像素） */
-interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean; fog?: boolean }
+interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean; fog?: boolean; shafts?: boolean }
 export function lookPixels(w: number, h: number, on: Parts): number {
   const half = halfOf(w) * halfOf(h);
   let bytes = w * h * (on.dof ? 10 : 8);
@@ -722,6 +782,7 @@ export function lookPixels(w: number, h: number, on: Parts): number {
   if (on.motes) bytes += half * 8;
   if (on.fog) bytes += w * h * 8;
   if (on.ao) bytes += half * 2;
+  if (on.shafts) bytes += half * 16;
   if (on.bloom) bytes += half * 0.25 * 1.34 * 8;
   return Math.ceil(bytes / 12);
 }
@@ -736,6 +797,10 @@ void main() {
   outColor = texelFetch(tColor, ivec2(gl_FragCoord.xy), 0);
   outDepth = vec4(texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r);
 }`;
+const PLAIN_COPY_FRAGMENT = /* glsl */ `${HEAD}
+uniform sampler2D tColor;
+layout(location = 0) out vec4 outColor;
+void main() { outColor = texelFetch(tColor, ivec2(gl_FragCoord.xy), 0); }`;
 const MIRROR_OPTIONS = { type: HalfFloatType, format: RGBAFormat, stencilBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter } as const;
 /** 倒影贴图，带深度 */
 function mirrorMap(w: number, h: number): WebGLRenderTarget {
@@ -744,10 +809,15 @@ function mirrorMap(w: number, h: number): WebGLRenderTarget {
   map.depthTexture.minFilter = map.depthTexture.magFilter = NearestFilter;
   return map;
 }
-const REFLECT_FRAGMENT = (added: boolean) => /* glsl */ `${HEAD}
+const REFLECT_FRAGMENT = (added: boolean, layered: boolean) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
 ${VIEW}${HASH}${SKY_UNIFORMS}layout(location = 0) out vec4 outColor;
-${SKY}${REFLECT_MAIN(added)}`;
+${SKY(layered)}${REFLECT_MAIN(added, layered)}`;
+
+/** 用过 LightRig.values() 的一步画完：不留阴影贴图的引用 */
+function dropShadows(m: RawShaderMaterial): void {
+  for (const k of ['uLitShadow', 'uLitPtShadow', 'uLitArShadow']) if (m.uniforms[k]) m.uniforms[k].value = null;
+}
 
 export class LookRig {
   private readonly scene = new Scene();
@@ -762,6 +832,7 @@ export class LookRig {
   private readonly mirror = new MirrorView();
   private mirrors: { map: WebGLRenderTarget; copy: WebGLRenderTarget; bare: WebGLRenderTarget | null; pixels: number } | null = null;
   private lineTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
+  private bevelTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
   private readonly invProj = new Matrix4();
   private readonly sunDir = new Vector3();
   private readonly sunColor = new Vector3();
@@ -831,7 +902,7 @@ export class LookRig {
   }
 
   private prepare(w: number, h: number, on: Parts): Targets {
-    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}${on.fog ? 'f' : ''}`;
+    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}${on.fog ? 'f' : ''}${on.shafts ? 's' : ''}`;
     if (this.targets?.key === key) return this.targets;
     this.freeTargets();
     const pixels = lookPixels(w, h, on);
@@ -854,6 +925,7 @@ export class LookRig {
       motes: on.motes ? make(hw, hh) : null,
       fog: on.fog ? make(w, h) : null,
       ao: on.ao ? [mask(), mask()] : null,
+      shafts: on.shafts ? [make(hw, hh), make(hw, hh)] : null,
       bloom,
       pixels,
     };
@@ -865,11 +937,12 @@ export class LookRig {
    * rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素。
    * shaded：场景是光影包画的，'sky' 时它连天空也画了。包自己有的雾、遮蔽不再加；太阳由光影的游戏时间决定，和场景的平行光不是一个方向，
    * 所以边缘亮边、太阳盘和光晕也不画。包的输出已经做过色调映射，高光不再压一次。
-   * traced：rt 里的颜色是路径追踪画的（已经有天空和景深），深度仍是实时画的
+   * traced：rt 里的颜色是路径追踪画的（已经有天空和景深），深度仍是实时画的。lights 是 LightRig.values()，画光柱用
    */
-  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false, traced = false): void {
-    const haze = traced && s.fog > 0 && s.blurs;
-    const on = { dof: haze || (s.blurs && !traced), fog: haze, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded && !traced };
+  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false, traced = false, lights: Record<string, unknown> | null = null): void {
+    const beams = s.shafts > 0 && lights !== null && light?.on === true && !shaded;
+    const haze = traced && (s.fog > 0 || beams) && s.blurs;
+    const on = { dof: haze || (s.blurs && !traced), fog: haze, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded && !traced, shafts: beams };
     const sky = s.sky && shaded !== 'sky' && !traced;
     const { width: w, height: h } = rt;
     const T = this.prepare(w, h, on);
@@ -889,6 +962,13 @@ export class LookRig {
       this.pass(T.ao[0], this.material('ao', () => AO_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach });
       this.pass(T.ao[1], this.material('aoBlur', () => AO_BLUR_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach, tAo: T.ao[0].texture });
       Object.assign(surface, { tAo: T.ao[1].texture, uAo: s.occlusion });
+    }
+    if (T.shafts) {
+      const m = this.material('shafts', () => SHAFTS_FRAGMENT(HEAD, VIEW));
+      this.pass(T.shafts[0], m, { ...lights, ...view, uShafts: new Vector3(s.shafts, s.shaftsDistance, s.shaftsForward) });
+      dropShadows(m);
+      this.pass(T.shafts[1], this.material('shaftsBlur', () => SHAFTS_BLUR_FRAGMENT(HEAD, VIEW)), { ...view, tShafts: T.shafts[0].texture });
+      surface.tShafts = T.shafts[1].texture;
     }
     if (edge)
       Object.assign(surface, {
@@ -918,10 +998,10 @@ export class LookRig {
       return { tCoc: T.air.textures[1], tBlur: T.blur!.textures[0], tCover: T.blur!.textures[1], uHalfInv: new Vector2(1 / T.blur!.width, 1 / T.blur!.height) };
     };
     if (haze) {
-      this.pass(T.air, this.material('fog', () => AIR(true, false, false, 'fog')), { ...air, uSky: 0, uExposure: 1 });
+      this.pass(T.air, this.material(`fog${beams}${s.fogLayered}`, () => AIR(true, false, false, 'fog', beams, s.fogLayered)), { ...air, uSky: 0, uExposure: 1 });
       this.pass(T.fog!, this.material('fogBlur', () => FOG_FRAGMENT), { ...source, ...blur(), uInv: new Vector2(1 / w, 1 / h) });
     }
-    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}${traced}`, () => AIR(on.dof, on.ao, edge, traced ? 'traced' : 'scene')), haze ? { ...air, tFog: T.fog!.texture } : air);
+    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}${traced}${beams}${s.fogLayered}`, () => AIR(on.dof, on.ao, edge, traced ? 'traced' : 'scene', beams, s.fogLayered)), haze ? { ...air, tFog: T.fog!.texture } : air);
     const dof = on.dof && !traced;
     if (dof) Object.assign(source, blur());
     if (on.motes) {
@@ -958,7 +1038,7 @@ export class LookRig {
       source.uBloom = s.bloom / total;
     }
     const final = this.material(`final${kind}${on.bloom}`, () => FINAL_FRAGMENT(dof, on.motes, on.bloom));
-    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky || (traced && s.sky) ? 1.5 / 255 : 0 });
+    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky || beams || (traced && s.sky) ? 1.5 / 255 : 0 });
     this.unbind();
   }
 
@@ -1008,7 +1088,7 @@ export class LookRig {
     this.pass(copy, this.material('reflectCopy', () => COPY_FRAGMENT), { tColor: rt.texture, tDepth: depth });
     const sun = this.aim(light);
     this.invProj.copy(camera.projectionMatrixInverse);
-    const m = this.material(added ? 'reflectAdded' : 'reflect', () => REFLECT_FRAGMENT(added));
+    const m = this.material(`${added ? 'reflectAdded' : 'reflect'}${s.fogLayered}`, () => REFLECT_FRAGMENT(added, s.fogLayered));
     m.depthTest = true;
     m.depthWrite = !added;
     m.depthFunc = AlwaysDepth;
@@ -1026,11 +1106,8 @@ export class LookRig {
     this.unbind();
   }
 
-  /**
-   * 画完场景的颜色和深度、做别的画面处理之前：描边。draw 把世界里的东西画成面法线和材质编号。
-   * traced：rt 里的颜色是路径追踪画的，已经有虚化和水面
-   */
-  drawLines(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean, draw: () => void): void {
+  /** 描边和倒角之前：draw 把世界里的东西画成面法线和材质编号 */
+  drawFaces(rt: WebGLRenderTarget, draw: () => void): void {
     const { width: w, height: h } = rt;
     if (this.lineTarget?.rt.width !== w || this.lineTarget.rt.height !== h) {
       this.freeLines();
@@ -1046,6 +1123,44 @@ export class LookRig {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.clear(true, true, false);
     draw();
+  }
+
+  /**
+   * 画完场景的颜色和深度、drawFaces 之后，做别的画面处理之前：棱上的倒角亮边。lights 是 LightRig.values()。
+   * traced：同 drawLines
+   */
+  drawBevel(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean, lights: Record<string, unknown>): void {
+    const { width: w, height: h } = rt;
+    if (this.bevelTarget?.rt.width !== w || this.bevelTarget.rt.height !== h) {
+      this.freeBevel();
+      const pixels = Math.ceil((w * h * 8) / 12);
+      this.budget.reserve(pixels);
+      this.bevelTarget = { rt: new WebGLRenderTarget(w, h, { ...MIRROR_OPTIONS, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }), pixels };
+      this.budget.add(pixels);
+    }
+    const copy = this.bevelTarget!.rt;
+    const ids = this.lineTarget!.rt;
+    this.pass(copy, this.material('bevelCopy', () => PLAIN_COPY_FRAGMENT), { tColor: rt.texture });
+    this.invProj.copy(camera.projectionMatrixInverse);
+    const m = this.material('bevel', () => BEVEL_FRAGMENT(HEAD, VIEW, COC), true);
+    this.pass(rt, m, {
+      ...lights,
+      tColor: copy.texture, tLine: ids.texture, tDepth: ids.depthTexture, uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: camera.projectionMatrix.elements[15] === 1 ? 1 : 0, uSize: new Vector2(w, h),
+      uScale: (camera.projectionMatrix.elements[5]! * h) / 2,
+      uBevel: new Vector2(s.bevelWidth, s.bevel),
+      uLineWater: new Vector3(s.reflectHeight, s.reflectClarity, traced && s.reflect === 'water' ? 1 : 0),
+      uFocus: s.focus, uAperture: (s.aperture * unit) / 2, uBlurred: traced && s.blurs ? 1 : 0,
+    });
+    dropShadows(m);
+    this.unbind();
+  }
+
+  /**
+   * drawFaces 之后：描边。traced：rt 里的颜色是路径追踪画的，已经有虚化和水面
+   */
+  drawLines(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean): void {
+    const { width: w, height: h } = rt;
+    const ids = this.lineTarget!.rt;
     this.invProj.copy(camera.projectionMatrixInverse);
     const m = this.material('lines', () => LINES_FRAGMENT(HEAD, VIEW, COC));
     // 只盖颜色，不动原来的 alpha
@@ -1067,6 +1182,13 @@ export class LookRig {
     this.lineTarget.rt.dispose();
     this.budget.add(-this.lineTarget.pixels);
     this.lineTarget = null;
+  }
+
+  private freeBevel(): void {
+    if (!this.bevelTarget) return;
+    this.bevelTarget.rt.dispose();
+    this.budget.add(-this.bevelTarget.pixels);
+    this.bevelTarget = null;
   }
 
   private freeMirror(): void {
@@ -1108,6 +1230,7 @@ export class LookRig {
       uFogAuto: s.fogAuto ? 1 : 0,
       uFogColor: s.fogColor,
       uFogShape: new Vector4(s.fogNear, s.fogFar, s.fogHeight, s.fogBase),
+      ...(s.fogLayered ? { uFogStops: s.fogStops, uFogSteps: s.fogSteps } : {}),
     };
   }
 
@@ -1122,7 +1245,7 @@ export class LookRig {
     const rt = new WebGLRenderTarget(width, height, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter });
     const kind = around ? 'around' : 'view';
     try {
-      this.pass(rt, this.material(`sky-${kind}`, () => AIR(false, false, false, kind)), {
+      this.pass(rt, this.material(`sky-${kind}${s.fogLayered}`, () => AIR(false, false, false, kind, false, s.fogLayered)), {
         uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: 0, uSize: new Vector2(width, height), uExposure: 1, uSky: around ? 1 : s.skyOpacity,
         ...this.air(s, sun), uFog: around ? 0 : s.fog,
       });
@@ -1152,6 +1275,7 @@ export class LookRig {
 
   free(): void {
     this.freeLines();
+    this.freeBevel();
     this.freeMirror();
     this.freeTargets();
   }
@@ -1159,7 +1283,7 @@ export class LookRig {
   private freeTargets(): void {
     const T = this.targets;
     if (!T) return;
-    for (const rt of [T.air, T.half, T.blur, T.motes, ...(T.ao ?? []), ...T.bloom]) rt?.dispose();
+    for (const rt of [T.air, T.half, T.blur, T.motes, ...(T.ao ?? []), ...(T.shafts ?? []), ...T.bloom]) rt?.dispose();
     this.budget.add(-T.pixels);
     this.targets = null;
   }

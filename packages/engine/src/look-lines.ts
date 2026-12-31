@@ -45,13 +45,22 @@ export function lineIdFor(m: Material): number {
   return drawsLines(m) ? (numbers.get(lineKeyOf(m)) ?? 0) * (m.userData.render === 'cutout' ? -1 : 1) : 0;
 }
 
+/** 描边和倒角共用：读那一遍记下的面法线（相机空间） */
+export const LINE_NORMAL = /* glsl */ `
+uniform sampler2D tLine; // 法线（八面体）、编号（负的是镂空贴图）、有没有东西
+vec3 normalOf(vec2 e) {
+  vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+  return normalize(n * mat3(uCamWorld));
+}
+`;
+
 /**
  * 线。轮廓只画在前面那个东西的里侧，雾和景深才按它自己的深度算；折边和材质交界两侧各画一半。
  * 需要 HEAD、VIEW、COC
  */
 export const LINES_FRAGMENT = (head: string, view: string, coc: string): string => /* glsl */ `${head}
-${view}${coc}
-uniform sampler2D tLine; // 法线（八面体）、编号（负的是镂空贴图）、有没有东西
+${view}${coc}${LINE_NORMAL}
 uniform vec4 uLine; // 宽度（像素）、浓淡、折边角度的余弦、从多远开始变细（0 不变细）
 uniform vec3 uLineOn; // 轮廓、折边、材质交界
 uniform vec3 uLineColor;
@@ -59,11 +68,6 @@ uniform float uScale; // 离镜头 1 远处一个设计单位几个像素
 uniform vec3 uLineWater; // 高质量渲染的水面：高度、看得见多深、有没有
 uniform float uBlurred; // 颜色已经虚化过：失焦的地方不画
 layout(location = 0) out vec4 outColor;
-vec3 normalOf(vec2 e) {
-  vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
-  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-  return normalize(n * mat3(uCamWorld));
-}
 vec3 at3(ivec2 p) { return viewAt((vec2(p) + 0.5) / uSize, texelFetch(tDepth, p, 0).r); }
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);

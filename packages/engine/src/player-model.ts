@@ -16,6 +16,7 @@ import { markLayer } from './shaders/scene';
 import type { PartRotation, PlayerHandle, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
+import { cleanSkin } from './clean-texture';
 import { markPaintable } from './paint';
 import { attachArmor, poseElytra } from './player-armor';
 import { attachCape } from './player-cape';
@@ -385,15 +386,17 @@ export function normalizeSkin(width: number, height: number, pixels: Uint8Array)
 
 type TextureSource = { texture(id: string, warn: (m: string) => void, optional: boolean): Promise<THREE.Texture | null> };
 // 整理过的皮肤贴图跟着原贴图缓存（原贴图由资源缓存管）
-const normalized = new WeakMap<THREE.Texture, THREE.Texture>();
+const normalized = new WeakMap<THREE.Texture, Map<number, THREE.Texture>>();
 
-function skinTexture(tex: THREE.Texture): THREE.Texture {
-  const hit = normalized.get(tex);
+function skinTexture(tex: THREE.Texture, clean: number): THREE.Texture {
+  const made = normalized.get(tex) ?? new Map<number, THREE.Texture>();
+  normalized.set(tex, made);
+  const hit = made.get(clean);
   if (hit) return hit;
   const info = textureInfo(tex);
   const pixels = info && !info.missing ? normalizeSkin(info.width, info.height, info.pixels) : null;
-  const out = pixels ? makeDataTexture(64, 64, pixels) : tex;
-  normalized.set(tex, out);
+  const out = pixels ? makeDataTexture(64, 64, clean > 0 ? cleanSkin(pixels, clean) : pixels) : tex;
+  made.set(clean, out);
   return out;
 }
 
@@ -401,7 +404,8 @@ function skinTexture(tex: THREE.Texture): THREE.Texture {
  * 取皮肤贴图：用户皮肤取不到（被删了、读不了）时退回同一种手臂的默认皮肤并记警告（工程里的引用不动）；
  * 默认皮肤或直接给的贴图 ID 取不到时，optional 返回 null，否则照 resources.texture 用占位贴图并记警告
  */
-export async function loadSkin(resources: TextureSource, skin: PlayerSkin, slimOverride: boolean | undefined, optional: boolean, warn: (m: string) => void): Promise<{ texture: THREE.Texture; slim: boolean } | null> {
+export async function loadSkin(resources: TextureSource, skin: PlayerSkin, slimOverride: boolean | undefined, optional: boolean, warn: (m: string) => void, clean = 0): Promise<{ texture: THREE.Texture; slim: boolean } | null> {
+  if (typeof clean !== 'number' || !(clean >= 0 && clean <= 1)) throw new TypeError('clean must be a number between 0 and 1');
   const model = typeof skin === 'object' && skin !== null ? skin.model : 'wide';
   const slim = slimOverride ?? model === 'slim';
   let tex: THREE.Texture | null = null;
@@ -414,7 +418,7 @@ export async function loadSkin(resources: TextureSource, skin: PlayerSkin, slimO
     }
     tex ??= await resources.texture(DEFAULT_SKIN_TEXTURE[slim ? 'slim' : 'wide'], warn, optional);
   }
-  return tex ? { texture: skinTexture(tex), slim } : null;
+  return tex ? { texture: skinTexture(tex, clean), slim } : null;
 }
 
 /**
@@ -431,7 +435,7 @@ export async function createPlayerHandle(
 ): Promise<PlayerHandle | null> {
   const loaded = opts?.hideBody === true
     ? { texture: null, slim: opts.slim ?? (typeof skin === 'object' && skin?.model === 'slim') }
-    : await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn);
+    : await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn, opts?.clean);
   if (!loaded) return null;
   const model = buildPlayerRig(loaded.texture, loaded.slim);
   model.setLights(LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);

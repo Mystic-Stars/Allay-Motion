@@ -204,6 +204,90 @@ test('T-ENG-LOOK-21 描边：悦灵这种半透明的生物有自己的轮廓，
   expect(drawn(batch)).toBe(drawn(single));
 });
 
+test('T-ENG-LOOK-22 倒角亮边：棱上亮，相邻方块的接缝和面中间不变，被挡住太阳时变暗；强度 0 和没开逐字节相同，乱序一致', async () => {
+  requireStableRenderTargets();
+  // 上沿、右边的轮廓、转过的方块的竖棱、接缝、面的中间
+  const points = [at(-100, 95), at(185, 0), at(500, 0), at(0, 0), at(-100, 0)];
+  const [none, on, shadowed] = [await pixels('bevel none', 0, points), await pixels('bevel', 0, points), await pixels('bevel blocked', 0, points)];
+  const gain = on.map((c, i) => sum(c) - sum(none[i]!));
+  console.log(`[bevel] ${gain.join(' ')}, blocked ${shadowed.map(sum).join(' ')}`);
+  for (const i of [0, 1, 2]) expect(gain[i], String(i)).toBeGreaterThan(30);
+  expect(on[3]).toEqual(none[3]);
+  expect(on[4]).toEqual(none[4]);
+  expect(sum(shadowed[0]!)).toBeLessThan(sum(on[0]!) - 60);
+  const [r] = await call('compCompare', CODE, 'bevel off', 'bevel none', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+  const again = await call('compFrames', CODE, 'bevel', OUT, N8, [5, 0, 5], []);
+  expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
+test('T-ENG-LOOK-23 光柱：聚光灯的锥里亮、锥外没有，板子底下是暗的；太阳只从口子里照进来；强度 0 和没开逐字节相同，乱序一致', async () => {
+  requireStableRenderTargets();
+  // 锥里没挡的一侧、板子底下、锥外、板子上方
+  const points = [at(-60, -100), at(90, -100), at(-700, -100), at(60, 250)];
+  const [beam, through, double] = [await pixels('shafts sky', 0, points), await pixels('shafts sky through', 0, points), await pixels('shafts sky double', 0, points)];
+  const [none] = await pixels('shafts sky none', 0, [at(-60, -100)]);
+  console.log(`[shafts] ${JSON.stringify([beam, through, double].map((p) => p.map(sum)))} none ${sum(none!)}`);
+  expect(sum(beam[0]!)).toBeGreaterThan(sum(none!) + 40);
+  near(beam[2]!, none!, 2);
+  expect(sum(beam[1]!)).toBeLessThan(sum(none!) + 12);
+  expect(sum(beam[3]!)).toBeGreaterThan(sum(none!) + 40);
+  expect(sum(through[1]!)).toBeGreaterThan(sum(none!) + 40);
+  expect(sum(double[0]!)).toBeGreaterThan(sum(beam[0]!) + 20);
+  // 没有天空时画在透明的背景上，看得出不透明度
+  const clear = await pixels('shafts', 0, points);
+  expect(clear[0]![3]!).toBeGreaterThan(8);
+  expect(clear[2]![3]).toBe(0);
+  // 太阳：口子在 x = −100 到 100，边上是板子的影子
+  const sun = await pixels('shafts sun sky', 0, [at(0, 0), at(-400, 0), at(400, 0)]);
+  expect(sum(sun[0]!)).toBeGreaterThan(sum(sun[1]!) + 20);
+  near(sun[1]!, sun[2]!, 3);
+  // 镜头在盖子外面，前面有一段敞亮的空气：口子还是比两边亮
+  const front = await pixels('shafts sun front sky', 0, [at(0, 0), at(-400, 0)]);
+  console.log(`[shafts] sun ${sun.map(sum)} front ${front.map(sum)}`);
+  expect(sum(front[0]!)).toBeGreaterThan(sum(front[1]!) + 3);
+  // 整片空中都照得到时有上限：天空仍看得见，透明的背景只盖上薄薄一层
+  const [open] = await pixels('shafts sun open', 0, [at(0, 0)]);
+  console.log(`[shafts] open ${open}`);
+  expect(open![3]!).toBeGreaterThan(4);
+  expect(open![3]!).toBeLessThan(40);
+  const [r] = await call('compCompare', CODE, 'shafts sky off', 'shafts sky none', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+  const again = await call('compFrames', CODE, 'shafts sky blur', OUT, N8, [5, 0, 5], []);
+  expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
+test('T-ENG-LOOK-24 三层雾：在每一层的距离上是那一层的颜色，起点以内没有，地平线的天空跟着远的一层；乱序一致', async () => {
+  requireStableRenderTargets();
+  const c = lit(await face(), 1);
+  near((await pixels('foglayers', 0, [at(0, 0)]))[0]!, c, 4);
+  near((await pixels('foglayers mid solid', 0, [at(0, 0)]))[0]!, hex(0x00ff00), 3);
+  near((await pixels('foglayers far', 0, [at(0, 0)]))[0]!, hex(0x0000ff), 3);
+  // 中间那层盖住一半：线性空间里方块的颜色剩一半
+  const [half] = await pixels('foglayers mid', 0, [at(0, 0)]);
+  expect(Math.abs(half![0]! - lit(await face(), 0.5)[0]!)).toBeLessThanOrEqual(4);
+  const [sky] = await pixels('foglayers sky', 0, [at(-800, 0)]);
+  expect(sky![2]!).toBeGreaterThan(240);
+  const again = await call('compFrames', CODE, 'foglayers mid sky', OUT, N8, [5, 0, 5], []);
+  expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
+test('T-ENG-SEAM-1 平铺的草方块：侧面的叠加层不盖过旁边方块的顶面，描边和倒角亮边在接缝上不亮', async () => {
+  const out = { width: 640, height: 360, fps: 30 };
+  // 下面四成都是地面，离画面边缘远一点
+  const points: [number, number][] = [];
+  for (let y = 216; y < 346; y++) for (let x = 14; x < 626; x++) points.push([x, y]);
+  const shot = async (scenario: string) => (await call('compFrames', CODE, scenario, out, N1, [0], points)).frames[0]!.pixels;
+  const side = (await shot('seam side')).filter((p) => sum(p) > 60).length;
+  const plain = await shot('seam');
+  const brighter = (p: number[][]) => p.filter((c, i) => sum(c) > sum(plain[i]!) + 12).length;
+  const [edge, bevel] = [brighter(await shot('seam edge')), brighter(await shot('seam bevel'))];
+  console.log(`[seam] side ${side}, edge ${edge}, bevel ${bevel} of ${points.length}`);
+  expect(plain.every((c) => c[3] === 255)).toBe(true);
+  // 几何上贴在一起的两条棱偶尔差一个舍入误差，零星几个像素不成线
+  for (const n of [side, edge, bevel]) expect(n).toBeLessThan(20);
+});
+
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
   const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
   const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);
