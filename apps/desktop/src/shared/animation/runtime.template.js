@@ -4133,7 +4133,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
       };
     }
-    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
+    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.layers ? { layers: { near: { ...fog.layers.near, color: tone(fog.layers.near.color) }, mid: { ...fog.layers.mid, color: tone(fog.layers.mid.color) }, far: { ...fog.layers.far, color: tone(fog.layers.far.color) } } } : fog.color ? { color: tone(fog.color, fog.colorTo, k) } : {}) };
     if (focus) {
       const target = focus.target ? layers[byId.get(focus.target)] : null;
       if (target) focusAt.setFromMatrixPosition(target.world);

@@ -2952,6 +2952,98 @@
               "optional": true,
               "signature": "scatter?: number;",
               "doc": "朝太阳看过去时雾有多亮（0–4，缺省 0）"
+            },
+            {
+              "name": "layers",
+              "kind": "property",
+              "optional": true,
+              "signature": "layers: { … };",
+              "doc": "近、中、远三层，各有颜色和浓淡（amount 0–1，缺省 0.2、0.55、1，再乘上面的 amount）；给了就不看 color。\n近、中两层的 distance 从 near 算起，缺省是 near 到 far 的两成和一半；远的一层在 far",
+              "members": [
+                {
+                  "name": "near",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "near: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "distance",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "distance?: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                },
+                {
+                  "name": "mid",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "mid: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "distance",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "distance?: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                },
+                {
+                  "name": "far",
+                  "kind": "property",
+                  "optional": false,
+                  "signature": "far: { … };",
+                  "doc": "",
+                  "members": [
+                    {
+                      "name": "color",
+                      "kind": "property",
+                      "optional": false,
+                      "signature": "color: number;",
+                      "doc": ""
+                    },
+                    {
+                      "name": "amount",
+                      "kind": "property",
+                      "optional": true,
+                      "signature": "amount?: number",
+                      "doc": ""
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -3152,6 +3244,36 @@
               "kind": "property",
               "optional": true,
               "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "shafts",
+          "kind": "property",
+          "optional": true,
+          "signature": "shafts: { … };",
+          "doc": "光柱：空气里的灰尘接住光，投影子的平行光和所有的聚光灯在空中看得见，被东西挡住的地方没有。strength 0–8；\ndistance 是光在空气里走多远散掉大半（设计单位，缺省 2000），越小近处越浓；forward 0–0.9 越大朝着光看时越亮（缺省 0.4，0 是各个方向一样）",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "distance",
+              "kind": "property",
+              "optional": true,
+              "signature": "distance?: number;",
+              "doc": ""
+            },
+            {
+              "name": "forward",
+              "kind": "property",
+              "optional": true,
+              "signature": "forward?: number",
               "doc": ""
             }
           ]

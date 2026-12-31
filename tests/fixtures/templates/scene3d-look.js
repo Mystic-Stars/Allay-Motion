@@ -48,6 +48,13 @@ export default {
       c.setLook({ tone: 'clip', fog: { amount: 1, color: 0x8060c0, near: 1000, far: has('near') ? 1e6 : 2500, ...(has('low') ? { height: 50, base: -5000 } : {}) } });
       return still();
     }
+    // 三层雾：far 时方块远得只剩雾，mid 时正好在中间那一层
+    if (name === 'foglayers') {
+      await plain(has('far') ? -9000 : has('mid') ? -1000 : 0);
+      const layers = { near: { color: 0xff0000, distance: 500, amount: 0.2 }, mid: { color: 0x00ff00, distance: 1000, amount: has('solid') ? 1 : 0.5 }, far: { color: 0x0000ff, amount: 1 } };
+      c.setLook({ tone: 'clip', ...(has('sky') ? { sky: { top: 0, horizon: 0 } } : {}), fog: { amount: 1, near: 1000, far: 4000, layers } });
+      return still();
+    }
     if (name === 'exposure') {
       await plain();
       return still((t) => c.setLook({ tone: 'clip', exposure: -2 * t }));

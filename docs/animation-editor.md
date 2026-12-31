@@ -1004,7 +1004,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 部分 | 字段 | 可做关键帧的属性（缺省） |
 |---|---|---|
 | `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`curve`：地平线的颜色伸多高；`sunSize`（度）、`sunGlow`；`glowColor`、`glowSize`：太阳那一侧换成的颜色和范围，`glowColorTo` 是它的第二种颜色；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`halo` 光晕强度的倍数（1）、`haloMix` 光晕换到 `glowColorTo`（0，不跟着 `skyMix`）、`clouds` 云量（0.4）、`cloudShift`（0） |
-| `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter` | `fog` 浓度（0.8） |
+| `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter`；`layers`：近、中、远三层，各有 `color` 和 `amount`（再乘浓度），近、中两层的 `distance` 从 `near` 算起、要一层比一层远，远的一层在 `far`。写了 `layers` 就不看 `color`、`colorTo`，地平线附近的天空跟着远的一层 | `fog` 浓度（0.8） |
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
 | `motes` | `count`（1–20000）、`size`、`spread`、`color`、`drift`（每秒飘多远）、`seed`；`shape`（`round` / `square`）、`stretch`：沿运动方向拖长，单位是秒（0–2）；`near`：离镜头比这近的逐渐淡掉（0 是不淡，在界面里新打开时是 200） | `motes` 亮度（4） |

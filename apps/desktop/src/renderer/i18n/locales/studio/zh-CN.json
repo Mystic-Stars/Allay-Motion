@@ -1751,6 +1751,13 @@
         "fog": "雾",
         "fogColor": "雾的颜色",
         "fogAuto": "跟随天空",
+        "fogLayers": "分近中远三层",
+        "fogLayersHint": "近处、中间的距离从雾开始的地方算起，远处在“最浓”的位置。地平线附近的天空跟着远处的颜色。",
+        "fogLayer": {
+          "near": { "color": "近处颜色", "distance": "近处距离", "amount": "近处浓淡" },
+          "mid": { "color": "中间颜色", "distance": "中间距离", "amount": "中间浓淡" },
+          "far": { "color": "远处颜色", "amount": "远处浓淡" }
+        },
         "near": "开始",
         "far": "最浓",
         "height": "雾的高度",

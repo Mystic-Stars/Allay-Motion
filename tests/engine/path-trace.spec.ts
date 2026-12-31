@@ -174,6 +174,19 @@ test('T-ENG-PT-19 光柱：高质量渲染和实时一样亮，不增加噪点�
   }
 });
 
+test('T-ENG-PT-20 三层雾：高质量渲染和实时的颜色一致，有景深时也是', async () => {
+  test.setTimeout(120_000);
+  // 方块正面、画面顶上的天空
+  for (const name of ['foglayers', 'foglayers blur']) {
+    const [f] = await call('tracedFrames', CODE, name, OUT, [0], 32, [[141, 90], [160, 4]]);
+    expect(f!.reason, f!.message).toBeNull();
+    console.log(`[path-trace] ${name} ${JSON.stringify([f!.traced, f!.realtime])}`);
+    for (const i of [0, 1]) for (const k of [0, 1, 2]) expect(Math.abs(f!.traced[i]![k]! - f!.realtime[i]![k]!), `${name} ${i}`).toBeLessThan(14);
+    // 雾是青绿的，方块原来不是
+    expect(f!.traced[0]![1]! - f!.traced[0]![0]!).toBeGreaterThan(60);
+  }
+});
+
 test('T-ENG-PT-18 倒角亮边：高质量渲染和实时亮在同样的棱上', async () => {
   test.setTimeout(120_000);
   const points: [number, number][] = [[141, 70], [141, 71], [141, 72], [141, 90]];

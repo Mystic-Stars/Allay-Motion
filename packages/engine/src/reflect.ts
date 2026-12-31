@@ -105,7 +105,7 @@ const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
  * 接在天空那一段（look.ts 的 SKY）后面。added：画面是路径追踪的，里面已经有世界的倒影，只补上没有追踪的东西（特效、文字、图片）：
  * 倒影取两遍，tMirror 里什么都有，tBare 里只有世界，把两者的差加上去
  */
-export const REFLECT_MAIN = (added: boolean) => /* glsl */ `
+export const REFLECT_MAIN = (added: boolean, layered = false) => /* glsl */ `
 uniform sampler2D tMirror;
 uniform sampler2D tMirrorDepth;
 ${added ? 'uniform sampler2D tBare;\nuniform sampler2D tBareDepth;\n' : ''}uniform mat4 uToMap;
@@ -162,13 +162,13 @@ vec3 glance(sampler2D map, sampler2D deep, ivec2 at, vec3 eye, vec3 p, vec3 dir,
     vec4 cl = clouds(r, mu);
     sky = gradient(r, mu) + halo(mu);
     sky = mix(sky, cl.rgb + halo(mu) * 0.7, cl.a);
-    if (uFog > 0.0) sky = mix(sky, fogTone(r, mu), uFog * exp(-r.y * 9.0));
+    if (uFog > 0.0) sky = mix(sky, fogTone(r, mu${layered ? ', 1e9' : ''}), uFog * ${layered ? 'uFogStops[2].a * ' : ''}exp(-r.y * 9.0));
   }
   if (uFog > 0.0) {
     // 倒影里的东西比水面远：多走的那一段也有雾
     float first = fogAt(dist, eye.y, p.y);
     float more = 1.0 - (1.0 - fogAt(dist + d, eye.y, p.y + r.y * d)) / max(1.0 - first, 0.01);
-    m.rgb = mix(m.rgb, fogTone(r, mu) * m.a, clamp(more, 0.0, 1.0));
+    m.rgb = mix(m.rgb, fogTone(r, mu${layered ? ', dist + d' : ''}) * m.a, clamp(more, 0.0, 1.0));
   }
   vec3 mirror = m.rgb + sky * (1.0 - m.a);
   // 太阳在水面上的闪光

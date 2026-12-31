@@ -248,6 +248,21 @@ test('T-ENG-LOOK-23 光柱：聚光灯的锥里亮、锥外没有，板子底下
   expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
 });
 
+test('T-ENG-LOOK-24 三层雾：在每一层的距离上是那一层的颜色，起点以内没有，地平线的天空跟着远的一层；乱序一致', async () => {
+  requireStableRenderTargets();
+  const c = lit(await face(), 1);
+  near((await pixels('foglayers', 0, [at(0, 0)]))[0]!, c, 4);
+  near((await pixels('foglayers mid solid', 0, [at(0, 0)]))[0]!, hex(0x00ff00), 3);
+  near((await pixels('foglayers far', 0, [at(0, 0)]))[0]!, hex(0x0000ff), 3);
+  // 中间那层盖住一半：线性空间里方块的颜色剩一半
+  const [half] = await pixels('foglayers mid', 0, [at(0, 0)]);
+  expect(Math.abs(half![0]! - lit(await face(), 0.5)[0]!)).toBeLessThanOrEqual(4);
+  const [sky] = await pixels('foglayers sky', 0, [at(-800, 0)]);
+  expect(sky![2]!).toBeGreaterThan(240);
+  const again = await call('compFrames', CODE, 'foglayers mid sky', OUT, N8, [5, 0, 5], []);
+  expect(again.frames[2]!.hash).toBe(again.frames[0]!.hash);
+});
+
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
   const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
   const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);

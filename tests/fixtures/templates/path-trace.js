@@ -57,6 +57,8 @@ export default {
     if (name === 'gloss') c.setLook({ reflection: { kind: 'ground', amount: 1.4, roughness: 0.1 } });
     if (name === 'water') c.setLook({ reflection: { kind: 'water', height: 60, ripple: 0, clarity: 100 } });
     if (name === 'lines') c.setLook({ lines: { width: 12, color: 0x000000 } });
+    // 三层雾，方块在中间那一层
+    if (name === 'foglayers') c.setLook({ sky: { top: 0x3060c0, horizon: 0x80b0d0 }, fog: { amount: 1, near: 600, far: 4000, layers: { near: { color: 0x7fb8b0, distance: 400, amount: 0.3 }, mid: { color: 0x40d0b0, distance: 900, amount: 0.9 }, far: { color: 0xc4eae4 } } }, ...(flags.includes('blur') ? { focus: { distance: 1400, aperture: 8 } } : {}) });
     // 侧面来的聚光灯，穿过方块上方的空中
     if (name === 'shafts') {
       c.setLighting({ ambient: [{ intensity: 0.3 }], spot: [{ position: [-500, 500, 0], direction: [1, -0.45, 0], range: 2000, angle: 25, softness: 0.2, intensity: 4, castShadow: true }] });

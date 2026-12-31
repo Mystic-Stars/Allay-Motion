@@ -1028,6 +1028,11 @@ export interface CompositionLook {
     base?: number;
     /** 朝太阳看过去时雾有多亮（0–4，缺省 0） */
     scatter?: number;
+    /**
+     * 近、中、远三层，各有颜色和浓淡（amount 0–1，缺省 0.2、0.55、1，再乘上面的 amount）；给了就不看 color。
+     * 近、中两层的 distance 从 near 算起，缺省是 near 到 far 的两成和一半；远的一层在 far
+     */
+    layers?: { near: { color: number; distance?: number; amount?: number }; mid: { color: number; distance?: number; amount?: number }; far: { color: number; amount?: number } };
   };
   /** 景深：distance 是对焦面离镜头多远，aperture 是无穷远处糊开的半径（设计单位，0–96） */
   focus?: { distance: number; aperture: number };

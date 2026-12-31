@@ -1762,6 +1762,13 @@
         "fog": "Fog",
         "fogColor": "Fog colour",
         "fogAuto": "Follow the sky",
+        "fogLayers": "Three layers",
+        "fogLayersHint": "Near and middle distances count from where the fog starts. The far layer sits where the fog is thickest. The sky near the horizon takes the far color.",
+        "fogLayer": {
+          "near": { "color": "Near color", "distance": "Near distance", "amount": "Near amount" },
+          "mid": { "color": "Middle color", "distance": "Middle distance", "amount": "Middle amount" },
+          "far": { "color": "Far color", "amount": "Far amount" }
+        },
         "near": "Start",
         "far": "Full",
         "height": "Fog height",
