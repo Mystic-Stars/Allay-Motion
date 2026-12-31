@@ -1,0 +1,40 @@
+[Unit]
+Description=GitHub 到 GitCode 的发行版同步
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/opt/allay-release-sync
+LoadCredential=gitcode.token:/etc/allay-release-sync/gitcode.token
+CacheDirectory=allay-release-sync
+CacheDirectoryMode=0700
+ExecStart=/opt/allay-release-sync/node --max-old-space-size=112 /opt/allay-release-sync/mirror.mjs --sync
+TimeoutStartSec=3h
+TimeoutStopSec=15s
+UMask=0077
+LimitCORE=0
+CPUQuota=15%
+CPUWeight=10
+MemoryHigh=192M
+MemoryMax=256M
+TasksMax=32
+Nice=15
+IOWeight=10
+IOSchedulingClass=idle
+OOMScoreAdjust=800
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SocketBindDeny=any
+InaccessiblePaths=-/etc/allay-activation -/opt/allay-activation -/var/lib/allay-activation -/run/allay-activation

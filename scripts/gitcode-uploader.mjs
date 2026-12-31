@@ -1,15 +1,22 @@
-// GitCode 发行版附件的上传（docs/gitcode-mirror.md）。两处共用：
-// - GitHub Actions 上的 scripts/sync-gitcode-release.mjs（建发行版、写说明；备用时也从 GitHub 上传附件）；
-// - GitCode 流水线上的 scripts/pull-github-release-assets.mjs（从 GitHub 拉安装包，在国内传进 GitCode）。
+// GitCode 发行版附件的上传（docs/gitcode-mirror.md）。独立同步服务与旧的手动脚本共用。
 // 不输出令牌或预签名地址。
 import { createReadStream } from 'node:fs';
 import https from 'node:https';
+import { Readable } from 'node:stream';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const mib = (bytes) => (bytes / 1048576).toFixed(1);
 
 export const CHECKSUMS_NAME = 'SHA256SUMS.txt';
 export const GITCODE_API = 'https://api.gitcode.com/api/v5';
+
+/** 单连接限速。暂停读文件时不积攒额度，避免恢复后一口气占满带宽。 */
+export async function* paced(chunks, bytesPerSecond) {
+  for await (const chunk of chunks) {
+    if (bytesPerSecond) await sleep(Math.ceil(chunk.length * 1000 / bytesPerSecond));
+    yield chunk;
+  }
+}
 
 /**
  * 上传顺序：先校验和，再是应用内自动更新要用的安装包（exe、dmg），最后其他附件（zip 等）；同一类小的先传。
@@ -68,6 +75,8 @@ export function createGitcodeUploader({
   apiBase = GITCODE_API,
   // GitCode 流水线自动生成的 ATOMGIT_TOKEN 按文档用 Authorization 头；个人令牌用 access_token 参数
   authHeader = false,
+  bearer = false,
+  uploadBytesPerSecond = 0,
   userAgent = 'Allay-Motion-GitCode-Mirror',
   uploadAttempts = 3,
   // 这么久一个字节都没发出去（或收不到响应）就放弃这次上传、换一个上传地址重试
@@ -107,12 +116,14 @@ export function createGitcodeUploader({
 
   async function gc(pathname, method = 'GET', body) {
     const url = new URL(base + pathname);
-    url.searchParams.set('access_token', gitcodeToken);
+    if (!bearer) url.searchParams.set('access_token', gitcodeToken);
     return request(url, {
       method,
+      redirect: 'error',
       headers: {
         ...headers,
         ...(authHeader ? { Authorization: `token ${gitcodeToken}` } : {}),
+        ...(bearer ? { Authorization: `Bearer ${gitcodeToken}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -133,6 +144,7 @@ export function createGitcodeUploader({
   function putFile(uploadUrl, headersToSend, file, size, label) {
     const url = new URL(uploadUrl);
     if (url.protocol !== 'https:') throw new Error('GitCode 返回了非 HTTPS 的上传地址');
+    if (bearer && url.origin !== 'https://file.gitcode.com') throw new Error('未知的 GitCode 上传域名');
     return new Promise((resolve, reject) => {
       let settled = false;
       let progress = null;
@@ -166,7 +178,9 @@ export function createGitcodeUploader({
         console.log(`[GitCode] 上传 ${label}：${mib(sent)} / ${mib(size)} MiB，平均 ${rate.toFixed(0)} KiB/s`);
       }, progressLogMs);
       progress.unref?.();
-      const stream = createReadStream(file);
+      const input = createReadStream(file);
+      const stream = uploadBytesPerSecond ? Readable.from(paced(input, uploadBytesPerSecond), { objectMode: false }) : input;
+      req.on('close', () => stream.destroy());
       stream.on('data', (chunk) => {
         sent += chunk.length;
       });

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 在 GitCode 流水线上运行（.gitcode/workflows/pull-release-assets.yml，docs/gitcode-mirror.md）：
+// 旧版全量手动补传工具，含 ZIP；不与独立同步服务同时运行。现行自动同步见 docs/gitcode-mirror.md。
 // 从 GitHub 的公开下载地址拉取发行版的附件，传进 GitCode 上同名的发行版。传进 GitCode 在国内完成，
 // 不再从 GitHub 的机器跨境上传（2026-11-14：那样一个 150 MB 的安装包 50 分钟都传不完）。
 //
-// - 发行版本身（名称、说明、“最新版本”标记）由 GitHub Actions 上的 scripts/sync-gitcode-release.mjs 建好；这里只补附件。
+// - 只补已有发行版的附件。
 // - 要传哪些文件、每个文件的 SHA-256 都以 GitHub 上同一版本的 SHA256SUMS.txt 为准（它本身也传上去）。
 //   不调 GitHub 的 API（共享机器的 IP 很容易撞上未登录的限流），只用 github.com/<仓库>/releases/download/ 的公开地址。
 // - 令牌：优先用仓库密钥 GITCODE_TOKEN（个人令牌），没有时用流水线自动生成的 ATOMGIT_TOKEN。

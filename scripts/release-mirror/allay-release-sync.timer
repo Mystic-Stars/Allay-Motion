@@ -1,0 +1,11 @@
+[Unit]
+Description=定时检查 GitHub 正式发行版
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+Unit=allay-release-sync.service
+
+[Install]
+WantedBy=timers.target

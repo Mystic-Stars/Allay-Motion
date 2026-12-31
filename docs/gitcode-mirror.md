@@ -1,43 +1,65 @@
 # GitCode 镜像与发行版同步
 
-GitHub 是源仓库，[GitCode](https://gitcode.com/Mystic-Stars/Allay-Motion) 是单向分发镜像。同步分两边做，都不依赖开发者电脑或本机 GitCode 登录：
+GitHub 为发布源。[GitCode](https://gitcode.com/Mystic-Stars/Allay-Motion/releases) 保持原生 [Pull 镜像](https://docs.gitcode.com/docs/help/home/org_project/project_manage/project_settings/repository_mirroring/)，它从 GitHub 拉取代码和标签。GitHub Actions 不再推送镜像仓库，避免 `CH.00905403`。从 v0.9.0 这个已核对的正式版开始，由独立 Linux 定时服务追赶新发布，不回填旧版。
 
-| 在哪里运行 | 文件 | 做什么 |
-|---|---|---|
-| GitHub Actions | `.github/workflows/gitcode-mirror.yml`、`scripts/sync-gitcode-release.mjs` | 推送分支和标签；在 GitCode 上建好发行版，同步名称、说明和“最新版本”标记 |
-| GitCode 流水线 | `.gitcode/workflows/pull-release-assets.yml`、`scripts/pull-github-release-assets.mjs` | 从 GitHub 的公开下载地址拉取安装包和 `SHA256SUMS.txt`，传成 GitCode 发行版的附件 |
+## 正常发版
 
-附件改由 GitCode 那边拉取，是因为从 GitHub 的机器跨境上传太慢：2026-11-14 v0.1.1 的第一个 148 MB 安装包传了 50 分钟还没传完。GitCode 流水线的文件放在仓库里，随 GitHub Actions 的代码同步来到 GitCode；GitHub 不运行 `.gitcode/` 下的文件。
+1. 按[发布清单](release-checklist.md)发布 GitHub 正式版。`release.yml` 手动触发只构建。镜像服务只接受已公开、非预发布的 `v主.次.修订` 标签。
+2. 上轮结束约 5 分钟后，`allay-release-sync.timer` 再启动一次检查。两端仓库同名标签解引用到相同提交后才继续。标签尚未拉取时等待下一轮，不创建或强推标签。**5 分钟是检查间隔**，总延迟还包括 GitCode 原生镜像等待时间和文件传输时间。
+3. 校验 GitHub 的 `SHA256SUMS.txt` 和附件元数据，在 GitCode 建预发布版，依次上传原始清单、Windows x64 EXE、Apple 芯片 DMG 和 Intel DMG。GitHub 保留两个 macOS ZIP。清单不改写，自动更新只读取对应安装包的那一行。
+4. 同名文件先比对大小和摘要。相同就跳过，冲突时保留现有文件并报错。失败后下轮补传缺失项。上传后回读四个附件并复核标签、源文件及当前最新版本，再改为正式最新版。服务不运行安装包，不执行发行说明中的内容。
+5. [检查 GitCode 发行版](https://github.com/Mystic-Stars/Allay-Motion/actions/workflows/gitcode-mirror.yml) 每天两次只读比对最新版本和四份附件，也可手动运行。刚发版 3 小时内两端版本不同会提示尚在等待，之后仍落后会报错。检查作业无需 GitCode 密钥，不传文件。
 
-## 一次性设置
+若停机期间有多次正式发布，服务按发布时间从已同步的最新版向前补齐。若找不到该起点、两边提交不同、文件校验冲突或检测到版本回退，先核实 GitHub 与 GitCode 的标签、镜像拉取记录和现有附件。不要删除旧版或重新推送发版标签来触发同步。旧版全量手动工具会包含 ZIP，不要与定时服务并行使用。
 
-1. GitCode 上的 `Mystic-Stars/Allay-Motion` 使用**普通可写仓库**，不要启用 GitCode 的 Pull 镜像：只读镜像仓库可能拒绝创建标签或发行版。不要在 GitCode 手动提交代码或修改标签。
-2. 在 GitCode 个人设置的[访问令牌](https://docs.gitcode.com/docs/help/home/user_center/security_management/user_pat/)中新建令牌，授予对该仓库的代码推送和 Release/API 写入权限，并设置合适的有效期。
-3. 在 GitHub 仓库 **Settings → Secrets and variables → Actions → New repository secret** 中新增 `GITCODE_TOKEN`，值为刚创建的令牌。只保存在 GitHub Secrets，不要提交到仓库或粘贴到公开聊天中。
-4. 将这些工作流和脚本提交到 GitHub 默认分支。在 **Actions → 同步到 GitCode → Run workflow** 手动运行一次，并查看运行日志。留空 `tag` 会检查全部已发布版本；填写标签可只处理该版本。首次同步包含全部分支和标签。
-5. **GitCode 流水线**：GitCode（AtomGit）的代码化流水线目前要[申请内测名额](https://docs.gitcode.com/docs/help/home/org_project/pipeline/quick-start)。开通后，在 GitCode 仓库的“流水线”（Actions）页面确认出现“从 GitHub 拉取发行版附件”，手动运行一次看日志。
-   - 令牌：默认用流水线自动生成的 `ATOMGIT_TOKEN`（工作流里声明了 `repository: write`、`project: write`）。如果日志里获取上传地址或上传失败（HTTP 401/403），在 GitCode 仓库的 **项目设置 → 密钥与变量 → 仓库密钥** 里新建 `GITCODE_TOKEN`（同第 2 步的个人令牌），之后优先用它。
-   - 流水线没开通或用不了时，可以在 GitHub 仓库的 **Settings → Secrets and variables → Actions → Variables** 里新建变量 `GITCODE_ASSETS_FROM`，值为 `github`，退回旧做法：附件由 GitHub Actions 上传（慢）。**两边不要同时开**，否则可能传出重复的附件。
+## 运行与隔离
 
-如果 GitHub 分支被重写，工作流只在确认 GitCode 分支原提交存在于 GitHub 时，用 `--force-with-lease` 跟随更新；来源不明的独立提交、同名标签冲突或受保护分支可能被拒绝，先检查两边差异并处理，再重跑工作流。工作流不会删除 GitCode 的分支、标签、历史发行版或附件，也不会同步 Issue、PR 和仓库设置。分支同步失败时仍会尝试同步标签和发行版；标签同步失败时不会同步发行版，以免版本指向错误提交。
+`scripts/release-mirror/` 包含入口、构建脚本和 systemd 单元。仅限维护者在确认过的主机操作。用现有的 Node 24 和项目锁定的依赖在仓库根目录执行：
 
-## 自动运行
+```sh
+pnpm exec vitest run tests/unit/T-REL-MIRROR.test.ts
+node --test tests/sync-gitcode-release.test.mjs tests/pull-github-release-assets.test.mjs
+pnpm exec tsx scripts/release-mirror/build.ts
+```
 
-**GitHub Actions**
+- 将构建产物 `dist/mirror.mjs` 与一份已核对的独立 Node 24 可执行文件安装到 `/opt/allay-release-sync/`，分别为 root 所有的 0644、0755。服务器另需 Git 和系统 CA。服务无需检出仓库，也不自动执行远端提交的新代码。脚本变更后需重新构建和部署，正常发版不需要重新部署脚本。
+- 令牌保存在 `/etc/allay-release-sync/gitcode.token`，目录与文件均归 root，权限分别为 0700、0600。通过 `LoadCredential` 注入，不写进仓库、命令行参数或日志。服务不读激活配置，不监听端口，不需要修改 Web 服务器或防火墙。
+- 使用 systemd 动态用户、独立缓存目录、低调度优先级和 3 小时超时。CPU 最多占用单核的 15%，内存上限 256 MiB。单文件串行，下载上限 1 MiB/s，上传上限 256 KiB/s。磁盘保留至少 5 GiB，不足时任务失败退出。
+- 首次安装时将两个同名单元安装到 `/etc/systemd/system/`。用 `systemd-analyze verify` 校验后执行 `systemctl daemon-reload`。先按下节只读检查，再执行 `systemctl enable --now allay-release-sync.timer`。只有修改单元文件时才需要重新加载配置。
 
-- 两个作业各自排队：“同步分支和标签”几十秒就完；“同步发行版信息”只调几个 API，也很快。
-- 推送任意分支或标签时同步仓库。GitHub 分支或标签删除后，GitCode 的对应引用会保留；需要时手动清理。
-- `release` 工作流在推送 `v*` 标签时构建并检查 Windows（x64）和 macOS（arm64、x64）的安装包，三份都成功、全部附件上传成功后自动正式发布；手动运行该工作流仅构建产物。
-- GitHub 上正式发布或编辑 Release 时，以及发版工作流结束后，在 GitCode 上建好或更新发行版；草稿不会同步。每天 03:17 UTC（北京时间 11:17）再检查一次。GitHub 的 `GITHUB_TOKEN` 产生的发布事件不会触发其他工作流，因此同时监听发版工作流完成事件。
+## 巡检和暂停
 
-**GitCode 流水线**
+以下命令在服务器的 root 终端执行。最后一条只检查两端标签、版本、说明、清单和附件。若存在待同步项，它会以非零状态退出，不会写入远端。
 
-- 推送 `v*` 标签（GitHub Actions 同步标签）时启动，等 GitHub 上的发版构建完成并发布、GitCode 上的发行版建好（最多等 2 小时，每分钟看一次），然后补附件。
-- 每小时（UTC+8 的第 7 分钟）检查最近 20 个发行版，补上缺的附件；也可以手动运行，填标签只补这个版本。同一时刻只跑一个，后来的排队。
-- 要传哪些文件、每个文件的 SHA-256 以 GitHub 上同一版本的 `SHA256SUMS.txt` 为准（它本身也传上去）。只用 `github.com/<仓库>/releases/download/` 的公开地址，不调 GitHub API（共享机器的 IP 容易撞上未登录的限流）。下载后核对 SHA-256，对不上就重试，最多 3 次。
-- 先传 `SHA256SUMS.txt`，再传自动更新要用的 `*-setup.exe` 和 `*.dmg`，最后传 `*-mac.zip`；同时处理 3 个（`PULL_CONCURRENCY`）。下载和上传 5 分钟没有进度就重试；上传失败时先确认附件没有登记过再重试，避免重复附件。日志里每分钟记一次下载、上传的进度和平均速度。
-- 一个版本失败不影响其他版本；最后有没补齐的就把运行标记为失败，下次运行接着补，不需要重新构建。
+```sh
+systemctl list-timers --all allay-release-sync.timer
+journalctl -u allay-release-sync.service -n 30 --no-pager
+systemd-run --wait --pipe --collect -p DynamicUser=yes -p ProtectHome=yes -p ProtectSystem=strict \
+  -p LoadCredential=gitcode.token:/etc/allay-release-sync/gitcode.token \
+  -E CACHE_DIRECTORY=/var/cache/allay-release-sync \
+  /opt/allay-release-sync/node /opt/allay-release-sync/mirror.mjs --check
+```
 
-已存在且摘要相同的附件会跳过；同名附件摘要不同会报错并保留原文件，核对后可在 GitCode 手动删除该附件再补传。GitCode 上某个版本还缺安装包或 `SHA256SUMS.txt` 时，应用内的自动更新会改从 GitHub 下载（`docs/decisions.md`“自动更新”）。
+需要立即补传时执行 `systemctl start allay-release-sync.service`。暂停后续检查用 `systemctl disable --now allay-release-sync.timer`。如有正在传输的作业也需要停止，只停 `allay-release-sync.service`。已上传且校验通过的文件会保留。
 
-GitHub 的旧草稿不会自动公开；需要发布某个旧草稿时，在 GitHub 手动发布，之后自动同步。
+## 替换 GitCode 令牌
+
+在 GitCode 创建可读取仓库和管理该仓库发行版的[访问令牌](https://docs.gitcode.com/docs/help/home/user_center/security_management/user_pat/)。在服务器的交互式 root Bash 中执行下列命令，看到提示再粘贴。新令牌下次运行自动载入。确认有效后撤销旧令牌。
+
+```bash
+(
+  set -eu
+  umask 077
+  cd /etc/allay-release-sync
+  tmp=$(mktemp .token.XXXXXXXX)
+  trap 'rm -f -- "$tmp"' EXIT
+  read -rsp 'GitCode token: ' token
+  printf '\n'
+  test -n "$token"
+  printf '%s' "$token" > "$tmp"
+  unset token
+  mv -T -- "$tmp" gitcode.token
+)
+```
+
+轮换后可对现有正式版调用[获取上传地址](https://docs.gitcode.com/docs/apis/get-api-v-5-repos-owner-repo-releases-tag-upload-url/)验证权限，无需上传测试附件。不要公开响应中的签名链接或请求头。

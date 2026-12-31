@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-// 在 GitHub Actions 上运行（docs/gitcode-mirror.md）：只同步 GitHub 上已经发布的版本；不使用本机 GitCode 凭据。
-// 默认只在 GitCode 上建好发行版、同步说明和“最新版本”标记；附件（安装包）由 GitCode 流水线
-// （.gitcode/workflows/pull-release-assets.yml）从 GitHub 拉取，因为从 GitHub 的机器跨境上传太慢。
-// GITCODE_ASSETS_FROM=github 时退回旧做法：附件也从这里上传。
+// 旧版全量手动工具，含 ZIP；不与独立同步服务同时运行。现行自动同步见 docs/gitcode-mirror.md。
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
